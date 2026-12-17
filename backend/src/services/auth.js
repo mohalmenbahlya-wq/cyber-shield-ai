@@ -1,0 +1,208 @@
+import crypto from 'node:crypto';
+
+let cachedSecret = null;
+
+const DEFAULT_MAX_ATTEMPTS = 5;
+const DEFAULT_LOCKOUT_MS = 5 * 60 * 1000; // 5 minutes
+const DEFAULT_ATTEMPT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const loginAttemptsByIp = new Map();
+
+function getAuthSecret() {
+  if (process.env.AUTH_SECRET && process.env.AUTH_SECRET.trim()) {
+    return process.env.AUTH_SECRET.trim();
+  }
+  if (!cachedSecret) {
+    cachedSecret = crypto.randomBytes(32).toString('hex');
+  }
+  return cachedSecret;
+}
+
+function getConfiguredAccessCode() {
+  const code = process.env.ADMIN_ACCESS_CODE || process.env.ADMIN_PASSWORD || '';
+  return typeof code === 'string' && code.length > 0 ? code : null;
+}
+
+function getMaxAttempts() {
+  const parsed = Number(process.env.AUTH_MAX_ATTEMPTS);
+  return Number.isFinite(parsed) && parsed >= 2 ? Math.floor(parsed) : DEFAULT_MAX_ATTEMPTS;
+}
+
+function getLockoutMs() {
+  const parsed = Number(process.env.AUTH_LOCKOUT_MS);
+  return Number.isFinite(parsed) && parsed >= 10 ? Math.floor(parsed) : DEFAULT_LOCKOUT_MS;
+}
+
+function sha256Buffer(value) {
+  return crypto.createHash('sha256').update(String(value), 'utf8').digest();
+}
+
+function timingSafeEqualStr(a, b) {
+  const bufA = Buffer.from(String(a), 'utf8');
+  const bufB = Buffer.from(String(b), 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function timingSafeEqualSecret(candidate, expected) {
+  return crypto.timingSafeEqual(sha256Buffer(candidate), sha256Buffer(expected));
+}
+
+function normalizeClientKey(clientIp) {
+  return String(clientIp || 'unknown').split(',')[0].trim() || 'unknown';
+}
+
+function getAttemptState(clientKey, now = Date.now()) {
+  const entry = loginAttemptsByIp.get(clientKey);
+  if (!entry) {
+    return { failures: 0, firstAttemptAt: now, lockedUntil: 0 };
+  }
+  if (entry.lockedUntil && now >= entry.lockedUntil) {
+    loginAttemptsByIp.delete(clientKey);
+    return { failures: 0, firstAttemptAt: now, lockedUntil: 0 };
+  }
+  if (!entry.lockedUntil && now - entry.firstAttemptAt > DEFAULT_ATTEMPT_WINDOW_MS) {
+    loginAttemptsByIp.delete(clientKey);
+    return { failures: 0, firstAttemptAt: now, lockedUntil: 0 };
+  }
+  return entry;
+}
+
+export function resetLoginAttemptsForTests() {
+  loginAttemptsByIp.clear();
+}
+
+export function getLoginAttemptDelayMs(failures) {
+  if (failures <= 0) return 0;
+  return Math.min(failures * 350, 2000);
+}
+
+function issueAdminSessionToken() {
+  const username = (process.env.ADMIN_USERNAME || 'admin').trim() || 'admin';
+  const payload = {
+    sub: username,
+    role: 'admin',
+    iat: Date.now(),
+    exp: Date.now() + 12 * 60 * 60 * 1000 // 12 hours
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', getAuthSecret()).update(encoded).digest('base64url');
+  return {
+    token: `${encoded}.${sig}`,
+    user: { username, role: 'admin' },
+    expiresAt: new Date(payload.exp).toISOString()
+  };
+}
+
+export function authenticateAdminAccessCode({ accessCode, clientIp } = {}) {
+  const expectedCode = getConfiguredAccessCode();
+  if (!expectedCode) {
+    return {
+      ok: false,
+      statusCode: 503,
+      error: 'Administrator access code is not configured on the server.',
+      errorAr: 'لم يتم تهيئة رمز دخول المدير على الخادم.'
+    };
+  }
+
+  const clientKey = normalizeClientKey(clientIp);
+  const now = Date.now();
+  const maxAttempts = getMaxAttempts();
+  const lockoutMs = getLockoutMs();
+  const state = getAttemptState(clientKey, now);
+
+  if (state.lockedUntil && now < state.lockedUntil) {
+    const retryAfterSeconds = Math.max(1, Math.ceil((state.lockedUntil - now) / 1000));
+    return {
+      ok: false,
+      statusCode: 429,
+      locked: true,
+      retryAfterSeconds,
+      attemptsRemaining: 0,
+      error: `Too many failed attempts. Try again in ${retryAfterSeconds}s.`,
+      errorAr: `تم تجاوز الحد المسموح لمحاولات الدخول الخاطئة. يرجى المحاولة بعد ${retryAfterSeconds} ثانية.`
+    };
+  }
+
+  const candidate = typeof accessCode === 'string' ? accessCode : '';
+  const isValid = candidate.length > 0 && timingSafeEqualSecret(candidate, expectedCode);
+
+  if (!isValid) {
+    const failures = state.failures + 1;
+    if (failures >= maxAttempts) {
+      const lockedUntil = now + lockoutMs;
+      loginAttemptsByIp.set(clientKey, {
+        failures,
+        firstAttemptAt: state.firstAttemptAt || now,
+        lockedUntil
+      });
+      const retryAfterSeconds = Math.max(1, Math.ceil(lockoutMs / 1000));
+      return {
+        ok: false,
+        statusCode: 429,
+        locked: true,
+        retryAfterSeconds,
+        attemptsRemaining: 0,
+        delayMs: getLoginAttemptDelayMs(failures),
+        error: `Too many failed attempts. Access temporarily locked for ${retryAfterSeconds}s.`,
+        errorAr: `تم حظر الدخول مؤقتاً بسبب تكرار المحاولات الخاطئة. يرجى الانتظار ${retryAfterSeconds} ثانية.`
+      };
+    }
+
+    loginAttemptsByIp.set(clientKey, {
+      failures,
+      firstAttemptAt: state.firstAttemptAt || now,
+      lockedUntil: 0
+    });
+    const attemptsRemaining = maxAttempts - failures;
+    return {
+      ok: false,
+      statusCode: 401,
+      locked: false,
+      attemptsRemaining,
+      delayMs: getLoginAttemptDelayMs(failures),
+      error: `Invalid administrator access code (${attemptsRemaining} attempts remaining).`,
+      errorAr: `رمز دخول المدير غير صحيح (المحاولات المتبقية: ${attemptsRemaining}).`
+    };
+  }
+
+  loginAttemptsByIp.delete(clientKey);
+  return {
+    ok: true,
+    statusCode: 200,
+    ...issueAdminSessionToken()
+  };
+}
+
+export function verifyAdminToken(token) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) {
+    return null;
+  }
+  const [encoded, sig] = token.split('.');
+  if (!encoded || !sig) return null;
+
+  const expectedSig = crypto.createHmac('sha256', getAuthSecret()).update(encoded).digest('base64url');
+  if (!timingSafeEqualStr(sig, expectedSig)) {
+    return null;
+  }
+
+  try {
+    const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+    if (!payload || payload.role !== 'admin' || Date.now() > Number(payload.exp || 0)) {
+      return null;
+    }
+    return { username: payload.sub, role: payload.role };
+  } catch {
+    return null;
+  }
+}
+
+export function requireAdminAuth(req, res, next) {
+  const authHeader = req.headers.authorization || '';
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const user = verifyAdminToken(bearerToken);
+  if (!user) {
+    return res.status(401).json({ error: 'Admin authentication required.' });
+  }
+  req.adminUser = user;
+  return next();
+}

@@ -1,0 +1,238 @@
+import React, { useEffect, useState } from 'react';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import {
+  LayoutDashboard,
+  Globe,
+  KeyRound,
+  Link2,
+  FileCheck2,
+  ScrollText,
+  Globe2,
+  ShieldCheck,
+  Terminal,
+  Share2,
+  Sun,
+  Moon,
+  Languages,
+  Menu,
+  X,
+  Search,
+  Home,
+  Bell
+} from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
+import { AcademicLogos } from './AcademicLogos';
+import { SimulatedBadge, SimulationNoticeBanner } from './SimulatedBadge';
+import { useApp } from '../context/AppContext';
+import { apiGet } from '../utils/api';
+
+export function AppShell() {
+  const { lang, toggleLang, theme, toggleTheme, t } = useApp();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [apiHealthy, setApiHealthy] = useState(true);
+  const [quickFilter, setQuickFilter] = useState('');
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    apiGet('/health')
+      .then(() => setApiHealthy(true))
+      .catch(() => setApiHealthy(false));
+  }, []);
+
+  const navItems = [
+    { to: '/app', label: t.nav.dashboard, icon: LayoutDashboard, end: true, group: 'overview' },
+    { to: '/app/website-scanner', label: t.nav.websiteScanner, icon: Globe, group: 'modules' },
+    { to: '/app/password-security', label: t.nav.passwordSecurity, icon: KeyRound, group: 'modules' },
+    { to: '/app/phishing-analyzer', label: t.nav.phishingAnalyzer, icon: Link2, group: 'modules' },
+    { to: '/app/file-hash-analyzer', label: t.nav.fileHashAnalyzer, icon: FileCheck2, group: 'modules' },
+    { to: '/app/log-analyzer', label: t.nav.logAnalyzer, icon: ScrollText, group: 'modules' },
+    { to: '/app/ip-reputation', label: t.nav.ipReputation, icon: Globe2, group: 'modules' },
+    { to: '/app/incident-response', label: t.nav.incidentResponse, icon: ShieldCheck, group: 'modules' },
+    { to: '/app/ethical-hacking', label: t.nav.ethicalLab, icon: Terminal, group: 'modules' },
+    { to: '/app/target-links', label: t.nav.targetLinks, icon: Share2, group: 'modules' }
+  ];
+
+  const filteredItems = quickFilter.trim()
+    ? navItems.filter((item) => item.label.toLowerCase().includes(quickFilter.toLowerCase()))
+    : navItems;
+
+  const overviewLinks = filteredItems.filter((i) => i.group === 'overview');
+  const moduleLinks = filteredItems.filter((i) => i.group === 'modules');
+
+  const renderNavLink = (item) => {
+    const Icon = item.icon;
+    return (
+      <NavLink
+        key={item.to}
+        to={item.to}
+        end={item.end}
+        onClick={() => setSidebarOpen(false)}
+        className={({ isActive }) =>
+          `group flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 ${
+            isActive
+              ? 'bg-gradient-to-r from-blue-600/90 to-cyan-500/80 text-white shadow-glow-blue'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-white/5 hover:text-blue-600 dark:hover:text-cyan-300'
+          }`
+        }
+      >
+        <Icon className="w-4 h-4 shrink-0" />
+        <span className="truncate">{item.label}</span>
+      </NavLink>
+    );
+  };
+
+  const sidebarContent = (
+    <div className="flex flex-col h-full">
+      <div className="px-5 py-5 border-b border-slate-200/80 dark:border-cyan-400/15 flex items-center justify-between">
+        <button type="button" onClick={() => navigate('/')} className="text-start">
+          <BrandLogo size={36} />
+        </button>
+        <button
+          type="button"
+          onClick={() => setSidebarOpen(false)}
+          className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-200 dark:hover:bg-white/10"
+          aria-label="Close navigation"
+        >
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-3.5 py-4 space-y-5">
+        {overviewLinks.length > 0 && (
+          <div>
+            <div className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-cyan-300/60">
+              {t.nav.overviewGroup}
+            </div>
+            <div className="space-y-1">{overviewLinks.map(renderNavLink)}</div>
+          </div>
+        )}
+
+        {moduleLinks.length > 0 && (
+          <div>
+            <div className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-cyan-300/60">
+              {t.nav.modulesGroup}
+            </div>
+            <div className="space-y-1">{moduleLinks.map(renderNavLink)}</div>
+          </div>
+        )}
+      </div>
+
+      <div className="p-4 border-t border-slate-200/80 dark:border-cyan-400/15 space-y-3">
+        <button
+          type="button"
+          onClick={() => navigate('/')}
+          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-medium border border-slate-300/80 dark:border-cyan-400/20 text-slate-700 dark:text-slate-200 hover:border-blue-500 dark:hover:border-cyan-400 transition-colors"
+        >
+          <Home className="w-3.5 h-3.5" />
+          <span>{t.nav.backToLanding}</span>
+        </button>
+        <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 px-1">
+          <span className="flex items-center gap-1.5">
+            <span className={`w-2 h-2 rounded-full ${apiHealthy ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+            {apiHealthy ? t.nav.systemStatus : 'API Offline'}
+          </span>
+          <span className="font-mono">v1.0</span>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen flex bg-slate-50 dark:bg-[#030816] cyber-grid-bg">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:flex lg:w-72 lg:flex-col lg:fixed lg:inset-y-0 z-30 bg-white/85 dark:bg-[#071126]/90 backdrop-blur-2xl border-e border-slate-200/80 dark:border-cyan-400/15">
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile Drawer */}
+      {sidebarOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={() => setSidebarOpen(false)} />
+          <aside className="relative w-72 max-w-[85vw] bg-white dark:bg-[#071126] h-full shadow-2xl z-10">
+            {sidebarContent}
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Column */}
+      <div className="flex-1 flex flex-col min-w-0 lg:ps-72">
+        {/* Top Navigation Bar */}
+        <header className="sticky top-0 z-20 h-16 px-4 sm:px-6 flex items-center justify-between gap-4 bg-white/80 dark:bg-[#071126]/80 backdrop-blur-xl border-b border-slate-200/80 dark:border-cyan-400/15">
+          <div className="flex items-center gap-3 flex-1 min-w-0">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="lg:hidden p-2 rounded-xl border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200"
+              aria-label="Open navigation"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+
+            <div className="relative hidden sm:flex items-center flex-1 max-w-md">
+              <Search className="w-4 h-4 text-slate-400 absolute start-3 pointer-events-none" />
+              <input
+                type="text"
+                value={quickFilter}
+                onChange={(e) => setQuickFilter(e.target.value)}
+                placeholder={t.nav.searchPlaceholder}
+                className="w-full ps-9 pe-3 py-1.5 text-sm rounded-xl bg-slate-100/90 dark:bg-navy-900/80 border border-slate-200 dark:border-cyan-400/20 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/40"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-3">
+            <AcademicLogos size="sm" className="hidden md:inline-flex" />
+            <div className="hidden md:block">
+              <SimulatedBadge />
+            </div>
+
+            <button
+              type="button"
+              onClick={toggleLang}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-cyan-400/25 bg-white/70 dark:bg-navy-850/80 text-slate-700 dark:text-cyan-200 hover:border-blue-500 dark:hover:border-cyan-400 transition-colors"
+              title="Switch Language"
+            >
+              <Languages className="w-4 h-4 text-blue-500 dark:text-cyan-400" />
+              <span>{lang === 'en' ? 'العربية' : 'English'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="p-2 rounded-xl border border-slate-200 dark:border-cyan-400/25 bg-white/70 dark:bg-navy-850/80 text-slate-700 dark:text-cyan-300 hover:border-blue-500 dark:hover:border-cyan-400 transition-colors"
+              aria-label="Toggle theme"
+              title="Toggle Light/Dark Hybrid Mode"
+            >
+              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate('/app/phishing-analyzer')}
+              className="relative p-2 rounded-xl border border-slate-200 dark:border-cyan-400/25 bg-white/70 dark:bg-navy-850/80 text-slate-700 dark:text-slate-200 hover:border-blue-500 transition-colors"
+              aria-label="Threat Alerts"
+            >
+              <Bell className="w-4 h-4" />
+              <span className="absolute top-1.5 end-1.5 w-2 h-2 rounded-full bg-cyan-400" />
+            </button>
+          </div>
+        </header>
+
+        {/* Page Body */}
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto flex flex-col">
+          <SimulationNoticeBanner />
+          <div className="flex-1">
+            <Outlet />
+          </div>
+          <footer className="mt-10 pt-5 border-t border-slate-200/80 dark:border-cyan-400/15 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+            <div>
+              <span className="font-semibold text-slate-700 dark:text-slate-200">Muhaimin Qasim Mohammed Salman</span>
+              {' — '}Al-Mustaqbal University, College of Engineering, Cybersecurity Techniques Engineering
+            </div>
+            <AcademicLogos size="sm" />
+          </footer>
+        </main>
+      </div>
+    </div>
+  );
+}

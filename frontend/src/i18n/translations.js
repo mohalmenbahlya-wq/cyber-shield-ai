@@ -1,0 +1,158 @@
+export const translations = {
+  en: {
+    brand: 'CYBER SHIELD AI',
+    tagline: 'Intelligent Security. Complete Protection.',
+    simBadge: 'SIMULATED DEMO',
+    simBanner:
+      'Demonstration Workspace: All security scans, threat feeds, and SOC telemetry shown here are simulated for evaluation and educational purposes.',
+    nav: {
+      home: 'Home',
+      dashboard: 'Main Dashboard',
+      websiteScanner: 'Website Scanner',
+      passwordSecurity: 'Password Security',
+      phishingAnalyzer: 'Phishing URL Analyzer',
+      fileHashAnalyzer: 'File Hash Analyzer',
+      logAnalyzer: 'Security Log Analyzer',
+      ipReputation: 'IP Reputation Checker',
+      incidentResponse: 'Incident Response',
+      ethicalLab: 'Ethical Hacking Lab',
+      targetLinks: 'Target Link Intel',
+      launchPlatform: 'Open Command Center',
+      backToLanding: 'Landing Page',
+      modulesGroup: 'Security Modules',
+      overviewGroup: 'Command Center',
+      systemStatus: 'API Connected (Demo)',
+      searchPlaceholder: 'Search modules, CVEs, or playbooks...'
+    },
+    landing: {
+      eyebrow: 'NEXT-GEN AUTONOMOUS CYBER DEFENSE',
+      heroTitle: 'Intelligent Security.',
+      heroTitleAccent: 'Complete Protection.',
+      heroSubtitle:
+        'Unify web posture audits, AI-assisted SOC triage, network visibility, digital forensics, and threat intelligence inside one futuristic SaaS command platform.',
+      primaryCta: 'Launch Security Dashboard',
+      secondaryCta: 'Explore 8 Security Modules',
+      architectureNote: 'React + Node.js Full-Stack SaaS • EN / AR Bilingual • Hybrid Dark & Light',
+      trustMetrics: [
+        { value: '8', label: 'Integrated Security Modules' },
+        { value: '24/7', label: 'Simulated Threat Telemetry' },
+        { value: 'EN / AR', label: 'Full RTL & LTR Support' },
+        { value: '100%', label: 'Transparent Demo Data Labeling' }
+      ],
+      featuresHeading: 'Eight Core Defense Modules. One Unified Glassmorphic Console.',
+      featuresSubheading:
+        'Designed with hybrid dark-navy & crisp light visual balance for modern security operations teams.',
+      hybridHeading: 'Built for Modern Security Teams',
+      hybridDesc:
+        'Switch seamlessly between Deep Navy Command Mode and Hybrid Light Executive Mode, with instant English and Arabic RTL localization across every screen.',
+      footerText: '© 2026 CYBER SHIELD AI — Demonstration Cybersecurity SaaS Architecture.'
+    },
+    dashboard: {
+      title: 'Security Command Dashboard',
+      subtitle: 'Unified overview of simulated security posture, recent assessments, and live threat telemetry.',
+      modulesTitle: '8 Core Security Services',
+      modulesSubtitle: 'Click any module card to launch its interactive workspace.',
+      openModule: 'Launch Module',
+      recentScansTitle: 'Recent Simulated Scans',
+      threatPanelTitle: 'Threat Monitoring Panel',
+      aiPanelTitle: 'AI Security Copilot',
+      aiPanelPlaceholder: 'Ask about OWASP, incident triage, router hardening...',
+      aiSend: 'Ask AI',
+      tableTarget: 'Target Asset',
+      tableModule: 'Module',
+      tableScore: 'Demo Score',
+      tableTime: 'Timestamp'
+    },
+    common: {
+      runDemo: 'Run Simulated Check',
+      loading: 'Analyzing...',
+      simulatedTag: 'SIMULATED OUTPUT',
+      statusPass: 'PASS',
+      statusWarn: 'REVIEW',
+      statusFail: 'ATTENTION',
+      severityCritical: 'CRITICAL',
+      severityHigh: 'HIGH',
+      severityMedium: 'MEDIUM',
+      severityLow: 'LOW',
+      severityInfo: 'INFO'
+    }
+  },
+  ar: {
+    brand: 'CYBER SHIELD AI',
+    tagline: 'أمان ذكي. حماية متكاملة.',
+    simBadge: 'محاكاة تجريبية',
+    simBanner:
+      'بيئة عرض تجريبية: جميع الفحوصات الأمنية ومؤشرات التهديد ونتائج مركز العمليات المعروضة هنا هي بيانات محاكاة لأغراض العرض والتقييم التعليمي فقط.',
+    nav: {
+      home: 'الرئيسية',
+      dashboard: 'لوحة التحكم الرئيسية',
+      websiteScanner: 'فاحص أمان المواقع',
+      passwordSecurity: 'أمان كلمات المرور',
+      phishingAnalyzer: 'محلل روابط التصيد',
+      fileHashAnalyzer: 'محلل بصمة الملفات',
+      logAnalyzer: 'محلل السجلات الأمنية',
+      ipReputation: 'فاحص سمعة IP',
+      incidentResponse: 'مساعد الاستجابة للحوادث',
+      ethicalLab: 'مختبر الاختراق الأخلاقي',
+      targetLinks: 'مولّد روابط الأجهزة',
+      launchPlatform: 'دخول مركز العمليات',
+      backToLanding: 'الصفحة التعريفية',
+      modulesGroup: 'الوحدات الأمنية',
+      overviewGroup: 'مركز القيادة',
+      systemStatus: 'الخادم متصل (تجريبي)',
+      searchPlaceholder: 'ابحث عن وحدة، ثغرة، أو خطة استجابة...'
+    },
+    landing: {
+      eyebrow: 'الجيل القادم من الدفاع السيبراني الذكي',
+      heroTitle: 'أمان ذكي.',
+      heroTitleAccent: 'حماية متكاملة.',
+      heroSubtitle:
+        'اجمع فحص المواقع، ومحلل الذكاء الاصطناعي لمركز العمليات، ومراقبة الشبكات، والتحقيق الرقمي، واستخبارات التهديدات في منصة SaaS مستقبلية موحدة.',
+      primaryCta: 'تشغيل لوحة التحكم الأمنية',
+      secondaryCta: 'استكشف الوحدات الثمانية',
+      architectureNote: 'بنية React + Node.js متكاملة • عربي / إنكليزي • توازن داكن وفاتح',
+      trustMetrics: [
+        { value: '8', label: 'وحدات أمنية متكاملة' },
+        { value: '24/7', label: 'مراقبة تهديدات محاكاة' },
+        { value: 'AR / EN', label: 'دعم كامل للعربية RTL' },
+        { value: '100%', label: 'توضيح شفاف لبيانات المحاكاة' }
+      ],
+      featuresHeading: 'ثماني وحدات دفاعية متقدمة في واجهة زجاجية موحدة.',
+      featuresSubheading:
+        'مصممة بتوازن بصري هجين يجمع عمق الأزرق الداكن مع وضوح الأسطح الفاتحة لفرق الأمن السيبراني.',
+      hybridHeading: 'مصممة لفرق الأمن الحديثة',
+      hybridDesc:
+        'بدّل بسلاسة بين الوضع الداكن البحري العميق والوضع الفاتح الهجين، مع دعم فوري للغتين العربية (RTL) والإنكليزية في جميع الصفحات.',
+      footerText: '© 2026 CYBER SHIELD AI — منصة أمن سيبراني تجريبية بتصميم SaaS متكامل.'
+    },
+    dashboard: {
+      title: 'لوحة قيادة الأمان الرئيسية',
+      subtitle: 'نظرة شاملة على مؤشرات الجاهزية المحاكاة، آخر الفحوصات، ورصد التهديدات.',
+      modulesTitle: 'الخدمات الأمنية الثمانية',
+      modulesSubtitle: 'اضغط على أي بطاقة خدمة لفتح مساحتها التفاعلية.',
+      openModule: 'فتح الوحدة',
+      recentScansTitle: 'أحدث الفحوصات التجريبية',
+      threatPanelTitle: 'لوحة مراقبة التهديدات',
+      aiPanelTitle: 'مساعد الذكاء الاصطناعي الأمني',
+      aiPanelPlaceholder: 'اسأل عن OWASP، الاستجابة للحوادث، تحصين الراوتر...',
+      aiSend: 'اسأل المساعد',
+      tableTarget: 'الأصل المستهدف',
+      tableModule: 'الوحدة',
+      tableScore: 'النتيجة التجريبية',
+      tableTime: 'الوقت'
+    },
+    common: {
+      runDemo: 'تشغيل فحص محاكى',
+      loading: 'جاري التحليل...',
+      simulatedTag: 'مخرجات محاكاة',
+      statusPass: 'ناجح',
+      statusWarn: 'مراجعة',
+      statusFail: 'تنبيه',
+      severityCritical: 'حرج',
+      severityHigh: 'مرتفع',
+      severityMedium: 'متوسط',
+      severityLow: 'منخفض',
+      severityInfo: 'معلومة'
+    }
+  }
+};

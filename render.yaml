@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: cyber-shield-ai
+    runtime: node
+    plan: free
+    buildCommand: npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SCANNER_ALLOW_PRIVATE_TARGETS
+        value: "false"
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_ACCESS_CODE
+        sync: false
+      - key: DATABASE_URL
+        sync: false
