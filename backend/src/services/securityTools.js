@@ -538,6 +538,77 @@ function isPrivateIpAddress(ip) {
   return lower === '::1' || lower.startsWith('fe80:') || lower.startsWith('fc') || lower.startsWith('fd');
 }
 
+export async function resolvePublicGeoInfo(ip) {
+  // 1. Primary: ipwho.is
+  try {
+    const r = await fetch(`https://ipwho.is/${encodeURIComponent(ip)}`, { signal: AbortSignal.timeout(5000) });
+    const g = await r.json();
+    if (g?.success && g.country) {
+      return {
+        ok: true,
+        provider: 'ipwho.is ASN & Geo',
+        country: g.country,
+        countryCode: g.country_code || null,
+        region: g.region || null,
+        city: g.city || null,
+        asn: g.connection?.asn ? `AS${g.connection.asn}` : null,
+        isp: g.connection?.isp || g.connection?.org || null,
+        domain: g.connection?.domain || null
+      };
+    }
+  } catch {
+    // Fallback below
+  }
+
+  // 2. Fallback: ip-api.com (reliable from shared cloud IPs like Render)
+  try {
+    const r = await fetch(
+      `http://ip-api.com/json/${encodeURIComponent(ip)}?fields=status,country,countryCode,regionName,city,isp,org,as`,
+      { signal: AbortSignal.timeout(5000) }
+    );
+    const g = await r.json();
+    if (g?.status === 'success' && g.country) {
+      const asnMatch = /^(AS\d+)/i.exec(String(g.as || ''));
+      return {
+        ok: true,
+        provider: 'ip-api ASN & Geo',
+        country: g.country,
+        countryCode: g.countryCode || null,
+        region: g.regionName || null,
+        city: g.city || null,
+        asn: asnMatch ? asnMatch[1].toUpperCase() : null,
+        isp: g.isp || g.org || null,
+        domain: null
+      };
+    }
+  } catch {
+    // Fallback below
+  }
+
+  // 3. Secondary Fallback: ipapi.co
+  try {
+    const r = await fetch(`https://ipapi.co/${encodeURIComponent(ip)}/json/`, { signal: AbortSignal.timeout(5000) });
+    const g = await r.json();
+    if (!g?.error && g?.country_name) {
+      return {
+        ok: true,
+        provider: 'ipapi.co ASN & Geo',
+        country: g.country_name,
+        countryCode: g.country_code || null,
+        region: g.region || null,
+        city: g.city || null,
+        asn: g.asn || null,
+        isp: g.org || null,
+        domain: null
+      };
+    }
+  } catch {
+    // Exhausted fallbacks
+  }
+
+  return { ok: false, provider: 'Public ASN & Geo', error: 'Lookup unavailable from external providers' };
+}
+
 export async function checkIpReputation(rawIp) {
   const ip = String(rawIp || '').trim();
   const version = net.isIP(ip);
@@ -569,7 +640,7 @@ export async function checkIpReputation(rawIp) {
 
   const [rdnsRes, geoRes, sansRes, feodoRes] = await Promise.allSettled([
     dns.reverse(ip),
-    fetch(`https://ipwho.is/${encodeURIComponent(ip)}`, { signal: AbortSignal.timeout(7000) }).then((r) => r.json()),
+    resolvePublicGeoInfo(ip),
     fetch(`https://isc.sans.edu/api/ip/${encodeURIComponent(ip)}?json`, { signal: AbortSignal.timeout(7000) }).then((r) => r.json()),
     getFeodoIpSet()
   ]);
@@ -577,27 +648,27 @@ export async function checkIpReputation(rawIp) {
   const sources = [];
   let geolocation = null;
 
-  if (geoRes.status === 'fulfilled' && geoRes.value?.success) {
+  if (geoRes.status === 'fulfilled' && geoRes.value?.ok) {
     const g = geoRes.value;
     geolocation = {
       country: g.country,
-      countryCode: g.country_code,
+      countryCode: g.countryCode,
       region: g.region,
       city: g.city,
-      asn: g.connection?.asn ? `AS${g.connection.asn}` : null,
-      isp: g.connection?.isp || g.connection?.org || null,
-      domain: g.connection?.domain || null
+      asn: g.asn,
+      isp: g.isp,
+      domain: g.domain
     };
     sources.push({
-      name: 'ipwho.is ASN & Geo',
+      name: g.provider,
       status: 'reachable',
       detail: `${g.country || 'Unknown'} • ${geolocation.asn || ''} ${geolocation.isp || ''}`.trim()
     });
   } else {
     sources.push({
-      name: 'ipwho.is ASN & Geo',
+      name: 'Public ASN & Geo',
       status: 'unavailable',
-      detail: geoRes.status === 'rejected' ? geoRes.reason?.message : 'Lookup unsuccessful'
+      detail: geoRes.status === 'rejected' ? geoRes.reason?.message : geoRes.value?.error || 'Lookup unsuccessful'
     });
   }
 

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import net from 'node:net';
+import { resolvePublicGeoInfo } from './securityTools.js';
 import {
   dbListSessions,
   dbInsertSession,
@@ -79,21 +80,14 @@ async function resolvePublicIpGeo(ip) {
       isp: 'Local Environment'
     };
   }
-  try {
-    const res = await fetch(`https://ipwho.is/${encodeURIComponent(ip)}`, {
-      signal: AbortSignal.timeout(5000)
-    });
-    const data = await res.json();
-    if (data?.success) {
-      return {
-        isLocal: false,
-        country: data.country || 'Unknown',
-        region: [data.city, data.region].filter(Boolean).join(', ') || 'Unknown',
-        isp: data.connection?.isp || data.connection?.org || 'Unknown ISP'
-      };
-    }
-  } catch {
-    // Graceful fallback if external geo API unreachable
+  const g = await resolvePublicGeoInfo(ip);
+  if (g.ok) {
+    return {
+      isLocal: false,
+      country: g.country || 'Unknown',
+      region: [g.city, g.region].filter(Boolean).join(', ') || 'Unknown',
+      isp: g.isp || 'Unknown ISP'
+    };
   }
   return {
     isLocal: false,
