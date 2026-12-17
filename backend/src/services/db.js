@@ -16,10 +16,27 @@ export function isPostgresConfigured() {
   return Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.trim());
 }
 
+export function normalizeDatabaseUrl(rawUrl) {
+  const connString = String(rawUrl || '').trim();
+  try {
+    const parsed = new URL(connString);
+    // Heal accidental trailing-s truncation ("/postgre" -> "/postgres") or missing Supabase DB path
+    if (parsed.pathname === '/postgre' || (/supabase\.(co|com)$/i.test(parsed.hostname) && (parsed.pathname === '' || parsed.pathname === '/'))) {
+      parsed.pathname = '/postgres';
+      return parsed.toString();
+    }
+  } catch {
+    if (/\/postgre(\?.*)?$/i.test(connString)) {
+      return connString.replace(/\/postgre(\?.*)?$/i, '/postgres$1');
+    }
+  }
+  return connString;
+}
+
 function getPool() {
   if (!isPostgresConfigured()) return null;
   if (!pool) {
-    const connString = process.env.DATABASE_URL.trim();
+    const connString = normalizeDatabaseUrl(process.env.DATABASE_URL);
     const isLocalDb = /localhost|127\.0\.0\.1/i.test(connString);
     pool = new Pool({
       connectionString: connString,

@@ -14,6 +14,7 @@ import {
   listTargetLinkSessions
 } from '../src/services/targetLinks.js';
 import { generateTargetLinkPdf } from '../src/services/pdfReport.js';
+import { normalizeDatabaseUrl } from '../src/services/db.js';
 
 test('Admin passcode authentication verifies dynamic env code, blocks brute-force, and recovers after lockout', async () => {
   const testCode = crypto.randomBytes(12).toString('hex');
@@ -117,4 +118,15 @@ test('Target Link Intelligence enforces consent-first telemetry, PDF export, and
   // Clean delete
   const del = await deleteTargetLinkSession(session.id);
   assert.equal(del.deleted, true);
+});
+
+test('normalizeDatabaseUrl repairs truncated Supabase /postgre path safely', () => {
+  assert.equal(
+    normalizeDatabaseUrl('postgresql://postgres.abc:pass@aws-0-eu-central-1.pooler.supabase.com:5432/postgre'),
+    'postgresql://postgres.abc:pass@aws-0-eu-central-1.pooler.supabase.com:5432/postgres'
+  );
+  assert.equal(
+    normalizeDatabaseUrl('postgresql://user:pass@localhost:5432/customdb'),
+    'postgresql://user:pass@localhost:5432/customdb'
+  );
 });
