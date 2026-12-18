@@ -17,7 +17,11 @@ import {
   resetLabProgress
 } from '../services/ethicalLab.js';
 import { performWebsiteScan, SCAN_STAGES } from '../services/websiteScanner.js';
-import { generatePassiveScanPdf, generateIpReputationPdf, generateTargetLinkPdf } from '../services/pdfReport.js';
+import { generatePassiveScanPdf, generateIpReputationPdf, generateTargetLinkPdf, generateUsbInspectionPdf } from '../services/pdfReport.js';
+import { analyzeUsbDeviceSnapshot } from '../services/usbInspector.js';
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { authenticateAdminAccessCode, requireAdminAuth } from '../services/auth.js';
 import { checkDatabaseHealth } from '../services/db.js';
 import {
@@ -40,6 +44,9 @@ import {
 } from '../services/securityTools.js';
 
 const router = express.Router();
+const __apiFilename = fileURLToPath(import.meta.url);
+const __apiDirname = path.dirname(__apiFilename);
+const USB_AGENT_FILE = path.resolve(__apiDirname, '../agents/cyber-shield-usb-agent.mjs');
 const liveWebsiteScanHistory = [];
 
 router.get('/health', async (_req, res) => {
@@ -674,6 +681,61 @@ router.post('/target-links/public/:token/consent', async (req, res) => {
   } catch (err) {
     return res.status(err.statusCode || 400).json({ error: err.message || 'Failed to submit consent telemetry.' });
   }
+});
+
+// USB DEVICE SECURITY INSPECTOR — Real Snapshot Analysis, PDF Report & Local Agent Download
+router.post('/usb-inspector/analyze', (req, res) => {
+  try {
+    const report = analyzeUsbDeviceSnapshot(req.body || {});
+    return res.json(report);
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ error: err.message || 'USB device analysis failed.' });
+  }
+});
+
+router.post('/usb-inspector/pdf', async (req, res) => {
+  const report = req.body?.report;
+  if (!report || !report.inspectionId) {
+    return res.status(400).json({ error: 'Valid USB inspection report payload is required.' });
+  }
+  try {
+    const pdfBuffer = await generateUsbInspectionPdf(report);
+    const safeId = String(report.inspectionId).replace(/[^a-zA-Z0-9_-]/g, '_');
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="CyberShieldAI-USB-Report-${safeId}.pdf"`);
+    res.setHeader('Content-Length', pdfBuffer.length);
+    return res.send(pdfBuffer);
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Failed to generate USB inspection PDF.' });
+  }
+});
+
+router.get('/usb-inspector/agent-download', (_req, res) => {
+  if (!fs.existsSync(USB_AGENT_FILE)) {
+    return res.status(404).json({ error: 'Local USB Agent file not found on server.' });
+  }
+  res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="cyber-shield-usb-agent.mjs"');
+  return res.sendFile(USB_AGENT_FILE);
+});
+
+router.get('/usb-inspector/agent-launcher', (_req, res) => {
+  const bat = [
+    '@echo off',
+    'title CYBER SHIELD AI - Local USB Security Agent',
+    'echo Starting CYBER SHIELD AI Local USB Agent on 127.0.0.1:47821...',
+    'where node >nul 2>nul',
+    'if %errorlevel% neq 0 (',
+    '  echo [ERROR] Node.js is not installed. Please install Node.js from https://nodejs.org',
+    '  pause',
+    '  exit /b 1',
+    ')',
+    'node "%~dp0cyber-shield-usb-agent.mjs"',
+    'pause'
+  ].join('\r\n');
+  res.setHeader('Content-Type', 'application/x-bat; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="start-usb-agent.bat"');
+  return res.send(bat);
 });
 
 // Threat Intelligence

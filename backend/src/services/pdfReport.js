@@ -382,3 +382,103 @@ export function generateIpReputationPdf(report) {
     doc.end();
   });
 }
+
+export function generateUsbInspectionPdf(report) {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({
+      size: 'A4',
+      margin: 45,
+      bufferPages: true,
+      info: {
+        Title: `CYBER SHIELD AI - USB Device Security Report (${report.inspectionId || 'USB'})`,
+        Author: 'CYBER SHIELD AI — Muhaimin Qasim Mohammed Salman',
+        Subject: 'USB Device Security & Compromise Indicators Assessment'
+      }
+    });
+
+    const chunks = [];
+    doc.on('data', (chunk) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    const pageWidth = doc.page.width;
+
+    doc.rect(0, 0, pageWidth, 112).fill('#040B1E');
+    doc.rect(0, 112, pageWidth, 4).fill('#38BDF8');
+
+    doc.font('Helvetica-Bold').fontSize(18).fillColor('#FFFFFF').text('CYBER SHIELD AI', 45, 22);
+    doc.font('Helvetica').fontSize(9.5).fillColor('#7DD3FC').text('USB DEVICE SECURITY INSPECTOR — REAL HARDWARE REPORT', 45, 45);
+    doc.font('Helvetica-Bold').fontSize(11).fillColor('#E2E8F0').text(`Device: ${report.device?.name || 'Connected Device'} (${report.device?.osVersion || ''})`, 45, 65);
+    doc.font('Helvetica').fontSize(8.5).fillColor('#94A3B8').text(`Inspection ID: ${report.inspectionId} • Transport: ${report.transport} • Date: ${report.analyzedAt}`, 45, 84);
+
+    const univLogoPath = path.join(LOGOS_DIR, 'university-logo.png');
+    const collegeLogoPath = path.join(LOGOS_DIR, 'college-logo.png');
+    if (fs.existsSync(univLogoPath)) {
+      doc.image(univLogoPath, pageWidth - 155, 20, { fit: [48, 48], align: 'center', valign: 'center' });
+    }
+    if (fs.existsSync(collegeLogoPath)) {
+      doc.image(collegeLogoPath, pageWidth - 98, 20, { fit: [48, 48], align: 'center', valign: 'center' });
+    }
+
+    doc.y = 132;
+
+    drawSectionHeading(doc, 'Device Identity & Security Posture');
+    const dev = report.device || {};
+    const m = report.metrics || {};
+    const metaLines = [
+      `Device Name / Model: ${dev.name || 'Unknown'} (${dev.model || 'N/A'})`,
+      `Platform & OS: ${String(report.platform || '').toUpperCase()} — ${dev.osVersion || 'Unknown'} (Patch/Build: ${dev.securityPatch || 'N/A'})`,
+      `Serial (Masked): ${dev.serialMasked || 'N/A'} • Boot/Integrity: ${dev.verifiedBootState || 'Unknown'} • Crypto: ${dev.cryptoState || 'Unknown'}`,
+      `Metrics: 3rd-Party Apps: ${m.thirdPartyAppsCount ?? 0} | Sideloaded: ${m.sideloadedAppsCount ?? 0} | Stalkerware Hits: ${m.stalkerwareMatchesCount ?? 0} | User CA/Profiles: ${m.userCaCertsCount ?? 0}`
+    ];
+    metaLines.forEach((ln) => {
+      doc.font('Helvetica').fontSize(8.5).fillColor('#1E293B').text(`• ${ln}`);
+    });
+
+    const counts = report.summary?.counts || {};
+    drawSectionHeading(
+      doc,
+      `Verified Findings (Critical: ${counts.critical || 0}, High: ${counts.high || 0}, Medium: ${counts.medium || 0}, Low: ${counts.low || 0}, Pass: ${counts.pass || 0})`
+    );
+
+    const findings = Array.isArray(report.findings) ? report.findings : [];
+    findings.forEach((f, idx) => {
+      ensureSpace(doc, 95);
+      const sevLabel = String(f.severity || 'info').toUpperCase();
+      const sevColor = SEVERITY_COLORS[sevLabel] || '#0284C7';
+      doc.font('Helvetica-Bold').fontSize(9.5).fillColor(sevColor).text(`${idx + 1}. [${sevLabel}] ${f.title?.en || f.id}`);
+      if (f.evidence) {
+        doc.font('Courier').fontSize(8).fillColor('#475569').text(`   Evidence: ${f.evidence}`);
+      }
+      if (f.description?.en) {
+        doc.font('Helvetica').fontSize(8.5).fillColor('#334155').text(`   Detail: ${f.description.en}`);
+      }
+      if (f.remediation?.en) {
+        doc.font('Helvetica-Oblique').fontSize(8.5).fillColor('#0F766E').text(`   Remediation: ${f.remediation.en}`);
+      }
+      doc.moveDown(0.45);
+    });
+
+    drawSectionHeading(doc, 'Assessment Scope & Limitations');
+    doc
+      .font('Helvetica')
+      .fontSize(8.5)
+      .fillColor('#475569')
+      .text(report.limitations?.en || 'Read-only USB security inspection report. Does not guarantee detection of kernel-level zero-day implants.');
+
+    const range = doc.bufferedPageRange();
+    for (let i = range.start; i < range.start + range.count; i += 1) {
+      doc.switchToPage(i);
+      doc
+        .font('Helvetica')
+        .fontSize(8)
+        .fillColor('#64748B')
+        .text(`CYBER SHIELD AI • USB Security Report (${report.inspectionId}) • Page ${i + 1} of ${range.count}`, 45, doc.page.height - 34, {
+          align: 'center',
+          width: pageWidth - 90
+        });
+    }
+
+    doc.end();
+  });
+}

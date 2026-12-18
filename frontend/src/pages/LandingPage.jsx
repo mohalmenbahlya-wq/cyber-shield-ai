@@ -19,7 +19,8 @@ const fallbackModules = [
   { id: 'ip-reputation', route: '/app/ip-reputation', icon: 'router-wave', title: { en: 'IP Reputation Checker', ar: 'فاحص سمعة عناوين IP' }, shortDesc: { en: 'Query public ASN, geolocation, reverse DNS, SANS DShield, and Feodo blocklist reputation.', ar: 'فحص معلومات وسمعة عناوين IP عبر SANS DShield وFeodo Tracker وASN.' } },
   { id: 'incident-response', route: '/app/incident-response', icon: 'cpu-shield', title: { en: 'Incident Response Assistant', ar: 'مساعد الاستجابة للحوادث' }, shortDesc: { en: 'Interactive triage assistant generating NIST SP 800-61 playbooks and exportable incident reports.', ar: 'مساعد تفاعلي لتشخيص الحوادث الأمنية وتوليد خطوات الاستجابة وتقارير التوثيق.' } },
   { id: 'ethical-hacking', route: '/app/ethical-hacking', icon: 'terminal-shield', title: { en: 'Ethical Hacking Lab', ar: 'مختبر الاختراق الأخلاقي' }, shortDesc: { en: 'Interactive sandboxed security challenges with live vulnerable vs patched code simulation and XP.', ar: 'مختبر تعليمي معزول لمحاكاة الثغرات ومعالجتها برمجياً خطوة بخطوة.' } },
-  { id: 'target-links', route: '/app/target-links', icon: 'device-link', status: 'live', title: { en: 'Device Link Generator', ar: 'مولّد روابط الأجهزة' }, shortDesc: { en: 'Create device diagnostic links and manage authorized sessions.', ar: 'إنشاء روابط تشخيص الأجهزة وإدارة الجلسات المصرح بها' } }
+  { id: 'target-links', route: '/app/target-links', icon: 'device-link', status: 'live', title: { en: 'Device Link Generator', ar: 'مولّد روابط الأجهزة' }, shortDesc: { en: 'Create device diagnostic links and manage authorized sessions.', ar: 'إنشاء روابط تشخيص الأجهزة وإدارة الجلسات المصرح بها' } },
+  { id: 'usb-inspector', route: '/app/usb-inspector', icon: 'usb-shield', status: 'live', title: { en: 'USB Device Inspector', ar: 'فاحص الأجهزة عبر USB' }, shortDesc: { en: 'Inspect connected Android & iPhone devices over USB cable for spyware indicators and risky permissions.', ar: 'فحص هواتف أندرويد وآيفون عبر كابل USB لكشف تطبيقات التجسس والصلاحيات الخطيرة' } }
 ];
 
 export function LandingPage() {
@@ -111,7 +112,7 @@ export function LandingPage() {
                   <div className="w-12 h-12 rounded-xl bg-navy-900 dark:bg-navy-800 border border-cyan-400/25 flex items-center justify-center group-hover:shadow-glow transition-shadow">
                     <ServiceIcon name={mod.icon} className="w-7 h-7" />
                   </div>
-                  {mod.id === 'target-links' && mod.status === 'live' && (
+                  {(mod.id === 'target-links' || mod.id === 'usb-inspector') && mod.status === 'live' && (
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 text-emerald-500 text-[10px] font-bold tracking-wider">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                       <span>LIVE</span>

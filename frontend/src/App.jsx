@@ -14,6 +14,7 @@ import { IpReputationPage } from './pages/IpReputationPage';
 import { IncidentResponsePage } from './pages/IncidentResponsePage';
 import { TargetLinkPage } from './pages/TargetLinkPage';
 import { TargetConsentPage } from './pages/TargetConsentPage';
+import { UsbInspectorPage } from './pages/UsbInspectorPage';
 
 export default function App() {
   return (
@@ -33,6 +34,7 @@ export default function App() {
             <Route path="incident-response" element={<IncidentResponsePage />} />
             <Route path="ethical-hacking" element={<EthicalLabPage />} />
             <Route path="target-links" element={<TargetLinkPage />} />
+            <Route path="usb-inspector" element={<UsbInspectorPage />} />
             {/* Redirect legacy routes cleanly so bookmarks never break */}
             <Route path="ai-analyst" element={<Navigate to="/app/incident-response" replace />} />
             <Route path="digital-forensics" element={<Navigate to="/app/file-hash-analyzer" replace />} />

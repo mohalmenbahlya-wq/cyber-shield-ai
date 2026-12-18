@@ -73,6 +73,14 @@ const CARD_THEMES = [
     peak: '#CFFAFE',
     glow: 'rgba(6, 182, 212, 0.6)',
     borderTint: 'rgba(6, 182, 212, 0.26)'
+  },
+  // 10: Glowing Electric Indigo
+  {
+    core: '#6366F1',
+    tail: 'rgba(99, 102, 241, 0.24)',
+    peak: '#E0E7FF',
+    glow: 'rgba(99, 102, 241, 0.58)',
+    borderTint: 'rgba(99, 102, 241, 0.26)'
   }
 ];
 

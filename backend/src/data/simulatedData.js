@@ -111,6 +111,18 @@ export const serviceModules = [
       en: 'Create device diagnostic links and manage authorized sessions.',
       ar: 'إنشاء روابط تشخيص الأجهزة وإدارة الجلسات المصرح بها'
     }
+  },
+  {
+    id: 'usb-inspector',
+    route: '/app/usb-inspector',
+    icon: 'usb-shield',
+    accent: 'indigo',
+    status: 'live',
+    title: { en: 'USB Device Inspector', ar: 'فاحص الأجهزة عبر USB' },
+    shortDesc: {
+      en: 'Inspect connected Android & iPhone devices over USB cable for spyware indicators and risky permissions.',
+      ar: 'فحص هواتف أندرويد وآيفون عبر كابل USB لكشف تطبيقات التجسس والصلاحيات الخطيرة'
+    }
   }
 ];
 

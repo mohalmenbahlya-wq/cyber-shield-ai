@@ -87,6 +87,22 @@ export function ServiceIcon({ name, className = 'w-7 h-7' }) {
         />
         <path d="M15 15.5H21.5" stroke="#38BDF8" strokeWidth="1.8" strokeLinecap="round" />
       </svg>
+    ),
+    'usb-shield': (
+      <svg viewBox="0 0 32 32" fill="none" className={className}>
+        <rect x="4.5" y="5.5" width="13" height="21" rx="3" stroke="#38BDF8" strokeWidth="1.8" />
+        <path d="M9.5 8.5H12.5" stroke="#60A5FA" strokeWidth="1.6" strokeLinecap="round" />
+        <circle cx="11" cy="23" r="1.2" fill="#22D3EE" />
+        <path d="M11 12.5V18.5" stroke="#22D3EE" strokeWidth="1.7" strokeLinecap="round" />
+        <path d="M11 15L8.5 13.5M11 16.5L13.5 15" stroke="#60A5FA" strokeWidth="1.5" strokeLinecap="round" />
+        <path
+          d="M23 13L28.5 15.2V19.6C28.5 23.3 26.2 26.2 23 27.4C19.8 26.2 17.5 23.3 17.5 19.6V15.2L23 13Z"
+          fill="#071126"
+          stroke="#22D3EE"
+          strokeWidth="1.8"
+        />
+        <path d="M20.8 20.1L22.3 21.6L25.4 18.4" stroke="#34D399" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
     )
   };
 

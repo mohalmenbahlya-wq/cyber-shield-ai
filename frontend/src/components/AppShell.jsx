@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Terminal,
   Share2,
+  Usb,
   Sun,
   Moon,
   Languages,
@@ -49,7 +50,8 @@ export function AppShell() {
     { to: '/app/ip-reputation', label: t.nav.ipReputation, icon: Globe2, group: 'modules' },
     { to: '/app/incident-response', label: t.nav.incidentResponse, icon: ShieldCheck, group: 'modules' },
     { to: '/app/ethical-hacking', label: t.nav.ethicalLab, icon: Terminal, group: 'modules' },
-    { to: '/app/target-links', label: t.nav.targetLinks, icon: Share2, group: 'modules' }
+    { to: '/app/target-links', label: t.nav.targetLinks, icon: Share2, group: 'modules' },
+    { to: '/app/usb-inspector', label: t.nav.usbInspector, icon: Usb, group: 'modules' }
   ];
 
   const filteredItems = quickFilter.trim()
