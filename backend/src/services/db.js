@@ -42,8 +42,12 @@ function getPool() {
       connectionString: connString,
       ssl: isLocalDb ? false : { rejectUnauthorized: false },
       max: 5,
-      idleTimeoutMillis: 30000,
+      idleTimeoutMillis: 20000,
       connectionTimeoutMillis: 10000
+    });
+    // Prevent idle Supabase/Postgres pooler disconnects from crashing the Node process (502 Bad Gateway)
+    pool.on('error', (err) => {
+      console.error('[DB Pool] Idle client error (non-fatal):', err.message);
     });
   }
   return pool;

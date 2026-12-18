@@ -62,11 +62,21 @@ if (fs.existsSync(frontendDist)) {
 }
 
 const server = http.createServer(app);
+// Recommended by Render docs to prevent 502 Bad Gateway proxy keep-alive race conditions
+server.keepAliveTimeout = 120000;
+server.headersTimeout = 125000;
 
 // Authenticated WebSocket server for real-time TARGET LINK INTELLIGENCE updates
 const wss = new WebSocketServer({ server, path: '/ws/target-links' });
 
+wss.on('error', (err) => {
+  console.error('[WebSocketServer] Non-fatal error:', err.message);
+});
+
 wss.on('connection', (ws, req) => {
+  ws.on('error', (err) => {
+    console.error('[WebSocket Client] Socket error:', err.message);
+  });
   try {
     const reqUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     const token = reqUrl.searchParams.get('token') || '';
@@ -86,9 +96,21 @@ setTargetLinksBroadcaster((event) => {
   const payload = JSON.stringify(event);
   wss.clients.forEach((client) => {
     if (client.readyState === 1 && client.isAdmin) {
-      client.send(payload);
+      try {
+        client.send(payload);
+      } catch {
+        // Ignore broken client socket
+      }
     }
   });
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[Process] Unhandled Rejection:', reason);
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('[Process] Uncaught Exception:', err);
 });
 
 server.listen(PORT, '0.0.0.0', () => {
