@@ -174,7 +174,7 @@ async function detectCapabilities() {
 async function listWindowsMtpPhones() {
   if (process.platform !== 'win32') return [];
   const psCmd =
-    "Get-PnpDevice -PresentOnly -Class WPD -ErrorAction SilentlyContinue | Select-Object FriendlyName, InstanceId | ConvertTo-Json -Compress";
+    "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Get-PnpDevice -PresentOnly -Class WPD -ErrorAction SilentlyContinue | Select-Object FriendlyName, InstanceId | ConvertTo-Json -Compress";
   const r = await runCmd('powershell.exe', ['-NoProfile', '-Command', psCmd], 5000);
   if (!r.ok || !r.stdout.trim()) return [];
   try {
