@@ -144,8 +144,25 @@ function listIosLocalBackups() {
   return backups;
 }
 
+function resolveAdbBinary() {
+  if (process.platform === 'win32') {
+    const localApp = process.env.LOCALAPPDATA || '';
+    const candidates = [
+      path.join(localApp, 'Programs', 'platform-tools', 'adb.exe'),
+      path.join(localApp, 'Android', 'Sdk', 'platform-tools', 'adb.exe'),
+      'C:\\platform-tools\\adb.exe'
+    ];
+    for (const c of candidates) {
+      if (c && fs.existsSync(c)) return c;
+    }
+  }
+  return 'adb';
+}
+
+const ADB_BIN = resolveAdbBinary();
+
 async function detectCapabilities() {
-  const [adbRes, iosIdRes] = await Promise.all([runCmd('adb', ['version'], 4000), runCmd('idevice_id', ['-v'], 4000)]);
+  const [adbRes, iosIdRes] = await Promise.all([runCmd(ADB_BIN, ['version'], 4000), runCmd('idevice_id', ['-v'], 4000)]);
   const iosBackups = listIosLocalBackups();
   return {
     adb: adbRes.ok,
@@ -154,11 +171,31 @@ async function detectCapabilities() {
   };
 }
 
+async function listWindowsMtpPhones() {
+  if (process.platform !== 'win32') return [];
+  const psCmd =
+    "Get-PnpDevice -PresentOnly -Class WPD -ErrorAction SilentlyContinue | Select-Object FriendlyName, InstanceId | ConvertTo-Json -Compress";
+  const r = await runCmd('powershell.exe', ['-NoProfile', '-Command', psCmd], 5000);
+  if (!r.ok || !r.stdout.trim()) return [];
+  try {
+    const parsed = JSON.parse(r.stdout.trim());
+    const arr = Array.isArray(parsed) ? parsed : [parsed];
+    return arr
+      .filter((d) => d && d.FriendlyName)
+      .map((d) => ({
+        name: String(d.FriendlyName).trim(),
+        instanceId: String(d.InstanceId || '')
+      }));
+  } catch {
+    return [];
+  }
+}
+
 async function listAllDevices() {
   const devices = [];
 
   // 1. Android devices via local ADB
-  const adbRes = await runCmd('adb', ['devices', '-l'], 6000);
+  const adbRes = await runCmd(ADB_BIN, ['devices', '-l'], 6000);
   if (adbRes.ok) {
     const lines = adbRes.stdout.split(/\r?\n/).slice(1);
     for (const raw of lines) {
@@ -179,6 +216,23 @@ async function listAllDevices() {
         name: modelName,
         model: modelName,
         status: state === 'device' ? 'ready' : state // 'unauthorized' | 'offline' | 'ready'
+      });
+    }
+  }
+
+  // 1b. If no ADB Android devices are seen yet, detect MTP-connected Windows phones so user sees their phone name + guidance
+  if (devices.filter((d) => d.platform === 'android').length === 0) {
+    const mtpPhones = await listWindowsMtpPhones();
+    for (const p of mtpPhones) {
+      const isApple = /iphone|ipad|apple/i.test(p.name) || /VID_05AC/i.test(p.instanceId);
+      devices.push({
+        id: `mtp:${p.instanceId}`,
+        serial: p.instanceId,
+        platform: isApple ? 'ios' : 'android',
+        source: 'usb-mtp-only',
+        name: p.name,
+        model: p.name,
+        status: isApple ? 'needs-ios-trust-or-backup' : 'enable-usb-debugging'
       });
     }
   }
@@ -220,7 +274,7 @@ async function listAllDevices() {
 
 async function inspectAndroidDevice(serial) {
   const shell = async (cmd) => {
-    const r = await runCmd('adb', ['-s', serial, 'shell', cmd], 15000);
+    const r = await runCmd(ADB_BIN, ['-s', serial, 'shell', cmd], 15000);
     return r.ok ? r.stdout.trim() : '';
   };
 

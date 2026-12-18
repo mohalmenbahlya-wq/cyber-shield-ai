@@ -812,9 +812,17 @@ export function UsbInspectorPage() {
                             ? lang === 'ar'
                               ? 'فحص الجهاز'
                               : 'Scan'
-                            : lang === 'ar'
-                              ? 'وافق على الهاتف'
-                              : dev.status}
+                            : dev.status === 'enable-usb-debugging'
+                              ? lang === 'ar'
+                                ? 'فعّل USB Debugging'
+                                : 'Enable USB Debugging'
+                              : dev.status === 'needs-ios-trust-or-backup'
+                                ? lang === 'ar'
+                                  ? 'أضف نسخة iOS أو Trust'
+                                  : 'Trust / iOS Backup'
+                                : lang === 'ar'
+                                  ? 'وافق على الهاتف'
+                                  : dev.status}
                         </span>
                       </button>
                     </div>
