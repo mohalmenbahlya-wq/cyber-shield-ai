@@ -227,9 +227,20 @@ export function AppShell() {
             <Outlet />
           </div>
           <footer className="mt-10 pt-5 border-t border-slate-200/80 dark:border-cyan-400/15 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
-            <div>
-              <span className="font-semibold text-slate-700 dark:text-slate-200">Muhaimin Qasim Mohammed Salman</span>
-              {' — '}Al-Mustaqbal University, College of Engineering, Cybersecurity Techniques Engineering
+            <div className="flex items-center gap-2.5 flex-wrap justify-center sm:justify-start">
+              <img
+                src="/developer/muhaimin.jpg"
+                alt="Muhaimin Qasim Mohammed Salman"
+                className="w-7 h-7 rounded-full object-cover object-top border border-cyan-400/50 shrink-0"
+              />
+              <div>
+                <span className="font-semibold text-slate-700 dark:text-slate-200">Muhaimin Qasim Mohammed Salman</span>
+                {' • '}
+                <a href="tel:07866630360" className="font-mono text-blue-600 dark:text-cyan-300 hover:underline" dir="ltr">
+                  07866630360
+                </a>
+                {' — '}Al-Mustaqbal University, College of Engineering, Cybersecurity Techniques Engineering &copy; 2026
+              </div>
             </div>
             <AcademicLogos size="sm" />
           </footer>

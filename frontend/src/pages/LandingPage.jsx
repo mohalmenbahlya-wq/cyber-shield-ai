@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowLeft, ShieldCheck, Sun, Moon, Languages, Layers, Cpu } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { AcademicLogos } from '../components/AcademicLogos';
+import { DeveloperShowcase } from '../components/DeveloperShowcase';
 import { GlowingServiceCard } from '../components/GlowingServiceCard';
 import { LiveThreatRadar } from '../components/LiveThreatRadar';
 import { ServiceIcon } from '../components/ServiceIcon';
@@ -246,14 +247,20 @@ export function LandingPage() {
         </div>
       </section>
 
+      {/* Grand Developer Identity, Contact & Copyright Showcase */}
+      <DeveloperShowcase lang={lang} />
+
       <footer className="border-t border-slate-200/80 dark:border-cyan-400/15 py-8 px-4 sm:px-6 bg-white/40 dark:bg-[#040B1D]/60">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4 text-center md:text-start">
           <div className="space-y-1">
             <div className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100">
-              Developed by Muhaimin Qasim Mohammed Salman
+              Developed &amp; Created by Muhaimin Qasim Mohammed Salman &bull;{' '}
+              <a href="tel:07866630360" className="font-mono text-blue-600 dark:text-cyan-300 hover:underline" dir="ltr">
+                07866630360
+              </a>
             </div>
             <div className="text-xs text-slate-500 dark:text-slate-400">
-              Al-Mustaqbal University &bull; College of Engineering &bull; Cybersecurity Techniques Engineering
+              Al-Mustaqbal University &bull; College of Engineering &bull; Cybersecurity Techniques Engineering &bull; &copy; 2026 All Rights Reserved
             </div>
           </div>
           <div className="flex items-center gap-3">
