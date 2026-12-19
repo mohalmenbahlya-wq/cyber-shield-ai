@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useState } from 'react';
 import {
   ShieldCheck,
   ShieldAlert,
@@ -208,6 +208,32 @@ function buildTopThreeReasons(analysis, breachState) {
 }
 
 export function PasswordSecurityPage() {
+  // Always open strictly at the very top of the page on both desktop & mobile (never restore previous scroll)
+  useLayoutEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    if ('scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
+    const html = document.documentElement;
+    const prevBehavior = html.style.scrollBehavior;
+    html.style.scrollBehavior = 'auto';
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    html.scrollTop = 0;
+    document.body.scrollTop = 0;
+
+    const rafId = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      html.scrollTop = 0;
+      document.body.scrollTop = 0;
+      html.style.scrollBehavior = prevBehavior;
+    });
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      html.style.scrollBehavior = prevBehavior;
+    };
+  }, []);
+
   // Progressive Disclosure state: Simple Mode is strictly the default!
   const [mode, setMode] = useState('beginner'); // 'beginner' | 'pro'
   const [detailsOpen, setDetailsOpen] = useState(false);
