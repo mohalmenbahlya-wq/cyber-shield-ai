@@ -835,6 +835,223 @@
   mask-composite: intersect;
 }
 
+/* ==========================================================================
+   CYBER SHIELD AI — OFFICIAL LOGO ANIMATED LED EFFECTS (ZERO GREEN)
+   1. Eagle Eye Electric-Blue Pulse + Living Glint
+   2. Padlock & 5 Circuit Paths Traveling Electric-Blue & Silver LED Pulses
+   3. AI Orbital Ribbon Flowing Blue & Royal-Purple LED Stream
+   ========================================================================== */
+@keyframes ledEyePulse {
+  0%, 100% {
+    opacity: 0.24;
+    transform: scale(0.86);
+  }
+  48% {
+    opacity: 0.96;
+    transform: scale(1.12);
+  }
+  65% {
+    opacity: 0.72;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes ledEyeGlintTwinkle {
+  0%, 100% {
+    opacity: 0.28;
+    transform: scale(0.75) rotate(0deg);
+  }
+  48% {
+    opacity: 1;
+    transform: scale(1.12) rotate(12deg);
+  }
+  70% {
+    opacity: 0.55;
+    transform: scale(0.92) rotate(4deg);
+  }
+}
+
+@keyframes ledPadlockBreathe {
+  0%, 100% {
+    opacity: 0.26;
+  }
+  50% {
+    opacity: 0.82;
+  }
+}
+
+@keyframes ledPadlockTrace {
+  0% {
+    stroke-dashoffset: 100;
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.92;
+  }
+  100% {
+    stroke-dashoffset: -100;
+    opacity: 0.35;
+  }
+}
+
+@keyframes ledCircuitFlow {
+  0% {
+    stroke-dashoffset: 118;
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.95;
+  }
+  78% {
+    opacity: 0.9;
+  }
+  100% {
+    stroke-dashoffset: -28;
+    opacity: 0;
+  }
+}
+
+@keyframes ledNodeFlare {
+  0%, 55%, 100% {
+    opacity: 0.25;
+  }
+  76% {
+    opacity: 1;
+  }
+}
+
+@keyframes ledAiBaseGlow {
+  0%, 100% {
+    opacity: 0.32;
+  }
+  50% {
+    opacity: 0.68;
+  }
+}
+
+@keyframes ledAiArcFlow {
+  0% {
+    stroke-dashoffset: 120;
+    opacity: 0.2;
+  }
+  20% {
+    opacity: 0.95;
+  }
+  80% {
+    opacity: 0.9;
+  }
+  100% {
+    stroke-dashoffset: -35;
+    opacity: 0.2;
+  }
+}
+
+@keyframes ledAiCometFlow {
+  0% {
+    stroke-dashoffset: 115;
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.95;
+  }
+  82% {
+    opacity: 0.85;
+  }
+  100% {
+    stroke-dashoffset: -20;
+    opacity: 0;
+  }
+}
+
+.led-eye-halo {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ledEyePulse 3.2s ease-in-out infinite;
+}
+
+.led-eye-iris {
+  animation: ledPadlockBreathe 3.2s ease-in-out infinite;
+}
+
+.led-eye-glint {
+  animation: ledEyeGlintTwinkle 3.2s ease-in-out infinite;
+}
+
+.led-padlock-aura {
+  animation: ledPadlockBreathe 3.8s ease-in-out infinite;
+}
+
+.led-padlock-breathe {
+  animation: ledPadlockBreathe 3.4s ease-in-out infinite;
+}
+
+.led-padlock-trace {
+  stroke-dasharray: 24 76;
+  animation: ledPadlockTrace 4.2s linear infinite;
+}
+
+.led-circuit-pulse {
+  stroke-dasharray: 26 120;
+  animation: ledCircuitFlow 2.9s cubic-bezier(0.35, 0, 0.25, 1) infinite;
+}
+
+.led-circuit-d1 { animation-delay: 0s; }
+.led-circuit-d2 { animation-delay: 0.45s; }
+.led-circuit-d3 { animation-delay: 0.9s; }
+.led-circuit-d4 { animation-delay: 1.35s; }
+.led-circuit-d5 { animation-delay: 1.8s; }
+
+.led-node-flare {
+  animation: ledNodeFlare 2.9s ease-in-out infinite;
+}
+
+.led-node-d1 { animation-delay: 0s; }
+.led-node-d2 { animation-delay: 0.45s; }
+.led-node-d4 { animation-delay: 1.35s; }
+.led-node-d5 { animation-delay: 1.8s; }
+
+.led-ai-base-glow {
+  animation: ledAiBaseGlow 3.8s ease-in-out infinite;
+}
+
+.led-ai-arc-flow {
+  stroke-dasharray: 38 115;
+  animation: ledAiArcFlow 3.4s ease-in-out infinite;
+}
+
+.led-ai-arc-comet {
+  stroke-dasharray: 14 120;
+  animation: ledAiCometFlow 3.4s ease-in-out infinite;
+}
+
+.led-ai-tail-flow {
+  stroke-dasharray: 42 115;
+  animation: ledAiArcFlow 3.4s ease-in-out infinite -1.55s;
+}
+
+.led-ai-tail-comet {
+  stroke-dasharray: 18 120;
+  animation: ledAiCometFlow 3.4s ease-in-out infinite -1.55s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .led-eye-halo,
+  .led-eye-iris,
+  .led-eye-glint,
+  .led-padlock-aura,
+  .led-padlock-breathe,
+  .led-padlock-trace,
+  .led-circuit-pulse,
+  .led-node-flare,
+  .led-ai-base-glow,
+  .led-ai-arc-flow,
+  .led-ai-arc-comet,
+  .led-ai-tail-flow,
+  .led-ai-tail-comet {
+    animation: none !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pwd-shield-3d-body {
     animation: none !important;

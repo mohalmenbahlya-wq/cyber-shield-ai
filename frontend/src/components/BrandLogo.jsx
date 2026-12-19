@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 export function BrandLogo({ size = 44, showText = true, lightText = false }) {
+  const uid = useId();
+  const eyeGradId = `miniLedEye-${uid.replace(/:/g, '')}`;
   const mobileSize = Math.min(size, 36);
   return (
     <div className="group flex items-center gap-2 sm:gap-3 select-none min-w-0">
@@ -28,6 +30,26 @@ export function BrandLogo({ size = 44, showText = true, lightText = false }) {
           />
           {/* Masked Metallic Chrome Sheen Sweep strictly on shield silhouette */}
           <span aria-hidden="true" className="brand-eagle-sheen" />
+          {/* Synchronized Micro LED Overlay on Compact Crest (Eagle Eye Pulse + Padlock Glow) */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 512 512"
+            fill="none"
+            className="pointer-events-none absolute inset-0 w-full h-full mix-blend-screen"
+          >
+            <defs>
+              <radialGradient id={eyeGradId} cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="#FFFFFF" stopOpacity="1" />
+                <stop offset="35%" stopColor="#38BDF8" stopOpacity="0.82" />
+                <stop offset="100%" stopColor="#2563EB" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+            {/* Eagle Eye Living Electric-Blue Pulse */}
+            <circle cx="321.6" cy="146" r="24" fill={`url(#${eyeGradId})`} className="led-eye-halo" />
+            <circle cx="321.6" cy="146" r="6" fill="#E0F2FE" className="led-eye-iris" />
+            {/* Lower Shield Padlock & Circuit Blue LED Breathe */}
+            <ellipse cx="263.6" cy="358" rx="44" ry="48" fill={`url(#${eyeGradId})`} className="led-padlock-aura" />
+          </svg>
         </div>
       </div>
 

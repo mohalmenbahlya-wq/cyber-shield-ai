@@ -1,4 +1,5 @@
 import React from 'react';
+import { OfficialHeroLogoLed } from './OfficialHeroLogoLed';
 
 function PillarIcon3D({ kind }) {
   if (kind === 'detection') {
@@ -208,21 +209,8 @@ export function SecurityPillarsSection({ lang = 'ar' }) {
               className="pointer-events-none absolute -inset-x-6 top-1/2 -translate-y-1/2 h-[82%] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(56,189,248,0.22)_0%,rgba(168,85,247,0.16)_46%,transparent_76%)] blur-3xl"
             />
 
-            {/* Frameless Edge-Feathered Official CYBER SHIELD AI Lockup */}
-            <div className="hero-lockup-feather relative w-full max-w-[920px] mx-auto overflow-hidden">
-              <img
-                src="/logos/cyber-shield-hero-lockup.jpg"
-                alt="CYBER SHIELD AI — أمانك الرقمي أولويتنا"
-                width={1672}
-                height={941}
-                loading="eager"
-                decoding="async"
-                draggable="false"
-                className="w-full h-auto block select-none transition-transform duration-700 hover:scale-[1.015]"
-              />
-              {/* Subtle Animated Electric-Blue & Chrome Light Sweep */}
-              <div aria-hidden="true" className="royal-banner-sheen" />
-            </div>
+            {/* Frameless Edge-Feathered Official CYBER SHIELD AI Lockup with Animated LED Effects */}
+            <OfficialHeroLogoLed />
 
             {/* Subtle Luminous Reflection Bar Under Lockup */}
             <div className="relative z-10 mt-3 flex items-center justify-center gap-2">
