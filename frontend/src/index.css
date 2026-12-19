@@ -688,6 +688,15 @@
 
 .brand-eagle-stage {
   perspective: 650px;
+  width: var(--eagle-size-sm, 36px);
+  height: var(--eagle-size-sm, 36px);
+}
+
+@media (min-width: 640px) {
+  .brand-eagle-stage {
+    width: var(--eagle-size-lg, 46px);
+    height: var(--eagle-size-lg, 46px);
+  }
 }
 
 .brand-eagle-aura {
