@@ -2,11 +2,74 @@ import PDFDocument from 'pdfkit';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import reshaper from 'arabic-persian-reshaper';
+import bidiFactory from 'bidi-js';
+
+const { ArabicShaper } = reshaper;
+const bidi = bidiFactory();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const LOGOS_DIR = path.resolve(__dirname, '../../../frontend/public/logos');
+const FONTS_DIR = path.resolve(__dirname, '../assets/fonts');
+const ARABIC_FONT_REGULAR = path.join(FONTS_DIR, 'Tajawal-Regular.ttf');
+const ARABIC_FONT_BOLD = path.join(FONTS_DIR, 'Tajawal-Bold.ttf');
+
+function shapeArabicVisualLine(line) {
+  const clean = String(line || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  try {
+    const shaped = ArabicShaper.convertArabic(clean);
+    const levels = bidi.getEmbeddingLevels(shaped, 'rtl');
+    return bidi.getReorderedString(shaped, levels);
+  } catch {
+    return clean;
+  }
+}
+
+function drawArabicWrapped(doc, text, { x = 45, y = null, width = 505, fontSize = 10, bold = false, color = '#0F172A', align = 'right', lineGap = 4 } = {}) {
+  const fontName = bold ? 'ArabicBold' : 'ArabicRegular';
+  doc.font(fontName).fontSize(fontSize).fillColor(color);
+  const startY = y !== null ? y : doc.y;
+  const paragraphs = String(text || '').split(/\r?\n/);
+  let cursorY = startY;
+  const lineHeight = fontSize * 1.48 + lineGap;
+
+  for (const para of paragraphs) {
+    const words = para.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) {
+      cursorY += lineHeight * 0.5;
+      continue;
+    }
+
+    const lines = [];
+    let current = words[0];
+    for (let i = 1; i < words.length; i += 1) {
+      const candidate = `${current} ${words[i]}`;
+      if (doc.widthOfString(shapeArabicVisualLine(candidate)) <= width) {
+        current = candidate;
+      } else {
+        lines.push(current);
+        current = words[i];
+      }
+    }
+    lines.push(current);
+
+    for (const line of lines) {
+      if (cursorY + lineHeight > doc.page.height - 55) {
+        doc.addPage();
+        doc.font(fontName).fontSize(fontSize).fillColor(color);
+        cursorY = 50;
+      }
+      doc.text(shapeArabicVisualLine(line), x, cursorY, { width, align, lineBreak: false });
+      cursorY += lineHeight;
+    }
+  }
+
+  doc.y = cursorY;
+  return cursorY;
+}
 
 const SEVERITY_COLORS = {
   Critical: '#DC2626',
@@ -477,6 +540,270 @@ export function generateUsbInspectionPdf(report) {
           align: 'center',
           width: pageWidth - 90
         });
+    }
+
+    doc.end();
+  });
+}
+
+/**
+ * Generates an official Arabic RTL PDF security report for CYBER SHIELD AI – PASSWORD SECURITY LAB.
+ * NEVER accepts, stores, or prints the user's raw password.
+ */
+export function generatePasswordSecurityPdf(report = {}) {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({
+      size: 'A4',
+      margin: 45,
+      bufferPages: true,
+      info: {
+        Title: 'CYBER SHIELD AI — Arabic Password Security Lab Report',
+        Author: 'CYBER SHIELD AI — Muhaimin Qasim Mohammed Salman',
+        Subject: 'Password Security Assessment Report (Zero Password Stored)'
+      }
+    });
+
+    if (fs.existsSync(ARABIC_FONT_REGULAR)) doc.registerFont('ArabicRegular', ARABIC_FONT_REGULAR);
+    if (fs.existsSync(ARABIC_FONT_BOLD)) doc.registerFont('ArabicBold', ARABIC_FONT_BOLD);
+
+    const hasArabicFonts = fs.existsSync(ARABIC_FONT_REGULAR) && fs.existsSync(ARABIC_FONT_BOLD);
+    const chunks = [];
+    doc.on('data', (chunk) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    const pageWidth = doc.page.width;
+    const contentWidth = pageWidth - 90;
+
+    // 1. Luxury Obsidian / Navy / Electric Blue Header Banner
+    doc.rect(0, 0, pageWidth, 122).fill('#040818');
+    doc.rect(0, 122, pageWidth, 4).fill('#38BDF8');
+
+    const eaglePath = path.join(LOGOS_DIR, 'cyber-shield-eagle.png');
+    if (fs.existsSync(eaglePath)) {
+      doc.image(eaglePath, 45, 22, { fit: [66, 66], align: 'center', valign: 'center' });
+    }
+
+    if (hasArabicFonts) {
+      drawArabicWrapped(doc, 'CYBER SHIELD AI — مختبر أمان كلمات المرور', {
+        x: 125,
+        y: 22,
+        width: pageWidth - 170,
+        fontSize: 16,
+        bold: true,
+        color: '#FFFFFF',
+        align: 'right',
+        lineGap: 2
+      });
+      drawArabicWrapped(doc, 'تقرير الفحص الأمني لكلمة المرور (تقرير عربي معتمد)', {
+        x: 125,
+        y: 52,
+        width: pageWidth - 170,
+        fontSize: 11.5,
+        bold: true,
+        color: '#38BDF8',
+        align: 'right',
+        lineGap: 2
+      });
+      drawArabicWrapped(doc, 'سياسة الخصوصية: لم يتم تضمين أو حفظ كلمة المرور الأصلية في هذا التقرير أو في الخادم.', {
+        x: 125,
+        y: 78,
+        width: pageWidth - 170,
+        fontSize: 9,
+        bold: false,
+        color: '#CBD5E1',
+        align: 'right',
+        lineGap: 1
+      });
+    } else {
+      doc.font('Helvetica-Bold').fontSize(16).fillColor('#FFFFFF').text('CYBER SHIELD AI — PASSWORD SECURITY LAB', 125, 32);
+    }
+
+    // 2. Summary Result Card
+    const cardTop = 140;
+    const ratingLevel = Number(report.rating?.level ?? 0);
+    const badgeColor =
+      ratingLevel >= 4 ? '#059669' : ratingLevel === 3 ? '#0284C7' : ratingLevel === 2 ? '#D97706' : ratingLevel === 1 ? '#EA580C' : '#DC2626';
+
+    doc.roundedRect(45, cardTop, contentWidth, 118, 10).fillAndStroke('#F8FAFC', '#CBD5E1');
+    doc.rect(pageWidth - 53, cardTop, 8, 118).fill(badgeColor);
+
+    const inspectedAt = report.analyzedAt ? new Date(report.analyzedAt) : new Date();
+    const dateStr = Number.isNaN(inspectedAt.getTime())
+      ? new Date().toISOString().slice(0, 16).replace('T', ' ')
+      : inspectedAt.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+
+    const ratingAr = report.rating?.labelAr || 'غير محدد';
+    const riskAr = report.rating?.riskAr || 'متوسط';
+    const score = Number(report.score ?? 0);
+    const length = Number(report.length ?? 0);
+
+    const breachObj = report.breach || {};
+    let breachSummaryAr = 'لم يُنفذ فحص التسريبات أو الخدمة غير متاحة حالياً.';
+    if (breachObj.status === 'pwned' && Number(breachObj.count) > 0) {
+      breachSummaryAr = `تنبيه حرج: ظهرت كلمة المرور في تسريبات حقيقية (${Number(breachObj.count).toLocaleString('en-US')} مرة) عبر Have I Been Pwned.`;
+    } else if (breachObj.status === 'clean') {
+      breachSummaryAr = 'لم يُعثر عليها في قواعد التسريبات المعروفة عبر فحص Have I Been Pwned (k-Anonymity).';
+    } else if (breachObj.status === 'unavailable') {
+      breachSummaryAr = 'تعذر الاتصال بخدمة Have I Been Pwned وقت الفحص (الفحص غير متاح حالياً).';
+    }
+
+    if (hasArabicFonts) {
+      drawArabicWrapped(doc, `نتيجة الفحص: ${ratingAr} (${score}/100)  |  مستوى الخطورة: ${riskAr}`, {
+        x: 56,
+        y: cardTop + 14,
+        width: contentWidth - 26,
+        fontSize: 12.5,
+        bold: true,
+        color: badgeColor,
+        align: 'right'
+      });
+      drawArabicWrapped(doc, `تاريخ ووقت الفحص: ${dateStr}  |  طول كلمة المرور: ${length} خانة  |  محرك التحليل: zxcvbn`, {
+        x: 56,
+        y: cardTop + 42,
+        width: contentWidth - 26,
+        fontSize: 9.5,
+        bold: false,
+        color: '#334155',
+        align: 'right'
+      });
+      drawArabicWrapped(doc, `حالة فحص التسريبات: ${breachSummaryAr}`, {
+        x: 56,
+        y: cardTop + 64,
+        width: contentWidth - 26,
+        fontSize: 9.5,
+        bold: true,
+        color: breachObj.status === 'pwned' ? '#DC2626' : '#0F172A',
+        align: 'right'
+      });
+    }
+
+    doc.y = cardTop + 132;
+
+    const drawArabicHeading = (title) => {
+      if (doc.y + 42 > doc.page.height - 55) doc.addPage();
+      drawArabicWrapped(doc, title, {
+        x: 45,
+        y: doc.y + 4,
+        width: contentWidth,
+        fontSize: 12,
+        bold: true,
+        color: '#0B1936',
+        align: 'right',
+        lineGap: 2
+      });
+      const lineY = doc.y + 1;
+      doc.moveTo(45, lineY).lineTo(pageWidth - 45, lineY).lineWidth(1.2).strokeColor('#38BDF8').stroke();
+      doc.y = lineY + 8;
+    };
+
+    if (hasArabicFonts) {
+      drawArabicHeading('ملخص التقييم الأمني');
+      drawArabicWrapped(doc, report.plainSummaryAr || 'تم تقييم كلمة المرور باستخدام محرك zxcvbn وتحليل الأنماط العربية والعالمية.', {
+        x: 45,
+        width: contentWidth,
+        fontSize: 10,
+        color: '#1E293B',
+        align: 'right'
+      });
+      doc.y += 6;
+
+      const sims = Array.isArray(report.crackSimulation) ? report.crackSimulation : [];
+      if (sims.length > 0) {
+        drawArabicHeading('محاكاة زمن التخمين التوضيحية (وفق افتراضات معلنة)');
+        for (const sc of sims) {
+          drawArabicWrapped(doc, `• ${sc.titleAr}: ${sc.displayAr} — (${sc.assumptionAr})`, {
+            x: 45,
+            width: contentWidth,
+            fontSize: 9.2,
+            color: '#334155',
+            align: 'right',
+            lineGap: 3
+          });
+        }
+        doc.y += 6;
+      }
+
+      const issues = Array.isArray(report.issues) ? report.issues : [];
+      drawArabicHeading(`أسباب الضعف والمخاطر المكتشفة (${issues.length})`);
+      if (issues.length === 0) {
+        drawArabicWrapped(doc, 'لم يتم اكتشاف نقاط ضعف واضحة في بنية كلمة المرور وفق الفحوصات المنجزة.', {
+          x: 45,
+          width: contentWidth,
+          fontSize: 9.5,
+          color: '#059669',
+          align: 'right'
+        });
+      } else {
+        issues.forEach((iss, idx) => {
+          drawArabicWrapped(doc, `${idx + 1}. [${iss.riskAr || 'تنبيه'}] ${iss.problemAr}`, {
+            x: 45,
+            width: contentWidth,
+            fontSize: 10,
+            bold: true,
+            color: iss.severity === 'critical' ? '#DC2626' : '#0F172A',
+            align: 'right',
+            lineGap: 2
+          });
+          if (iss.whyAr) {
+            drawArabicWrapped(doc, `لماذا تعتبر مشكلة؟ ${iss.whyAr}`, {
+              x: 45,
+              width: contentWidth - 10,
+              fontSize: 9.2,
+              color: '#475569',
+              align: 'right',
+              lineGap: 2
+            });
+          }
+          if (iss.fixAr) {
+            drawArabicWrapped(doc, `طريقة الإصلاح: ${iss.fixAr}`, {
+              x: 45,
+              width: contentWidth - 10,
+              fontSize: 9.2,
+              bold: true,
+              color: '#0369A1',
+              align: 'right',
+              lineGap: 4
+            });
+          }
+        });
+      }
+      doc.y += 6;
+
+      const recs = Array.isArray(report.recommendationsAr) ? report.recommendationsAr : [];
+      if (recs.length > 0) {
+        drawArabicHeading('التوصيات الأمنية العملية');
+        recs.forEach((rec, idx) => {
+          drawArabicWrapped(doc, `${idx + 1}. ${rec}`, {
+            x: 45,
+            width: contentWidth,
+            fontSize: 9.5,
+            color: '#0F172A',
+            align: 'right',
+            lineGap: 3
+          });
+        });
+      }
+    }
+
+    const range = doc.bufferedPageRange();
+    for (let i = range.start; i < range.start + range.count; i += 1) {
+      doc.switchToPage(i);
+      if (hasArabicFonts) {
+        drawArabicWrapped(
+          doc,
+          `CYBER SHIELD AI — مختبر أمان كلمات المرور • جامعة المستقبل • صفحة ${i + 1} من ${range.count}`,
+          {
+            x: 45,
+            y: doc.page.height - 34,
+            width: contentWidth,
+            fontSize: 8,
+            color: '#64748B',
+            align: 'center',
+            lineGap: 0
+          }
+        );
+      }
     }
 
     doc.end();

@@ -36,7 +36,8 @@ export function AppShell() {
   const [quickFilter, setQuickFilter] = useState('');
   const navigate = useNavigate();
   const location = useLocation();
-  const isLiveCtiRoute = location.pathname === '/app/iraq-threat-map';
+  const isLiveCtiRoute =
+    location.pathname === '/app/iraq-threat-map' || location.pathname === '/app/password-security';
 
   useEffect(() => {
     apiGet('/health')

@@ -17,7 +17,8 @@ import {
   resetLabProgress
 } from '../services/ethicalLab.js';
 import { performWebsiteScan, SCAN_STAGES } from '../services/websiteScanner.js';
-import { generatePassiveScanPdf, generateIpReputationPdf, generateTargetLinkPdf, generateUsbInspectionPdf } from '../services/pdfReport.js';
+import { generatePassiveScanPdf, generateIpReputationPdf, generateTargetLinkPdf, generateUsbInspectionPdf, generatePasswordSecurityPdf } from '../services/pdfReport.js';
+import { evaluatePasswordSecurity, queryHibpRange, checkHibpRateLimit } from '../services/passwordLab.js';
 import { analyzeUsbDeviceSnapshot } from '../services/usbInspector.js';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -422,67 +423,62 @@ router.post('/forensics/analyze-ioc', (req, res) => {
   });
 });
 
-// Password Security (Real local mathematical entropy + simulated breach corpus note)
+// Password Security Lab (Real zxcvbn + Arabic patterns + HIBP k-Anonymity range proxy + Arabic PDF report; NEVER stores or logs passwords)
 router.post('/password/analyze', (req, res) => {
-  const password = String(req.body?.password || '');
-  if (!password) {
-    return res.status(400).json({ error: 'Password input is required for local analysis.' });
+  try {
+    const result = evaluatePasswordSecurity(req.body?.password);
+    return res.json(result);
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ error: err.message || 'Password analysis failed.' });
+  }
+});
+
+router.get('/password/breach-range/:prefix', async (req, res) => {
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const limit = checkHibpRateLimit(clientIp);
+  if (!limit.ok) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    return res.status(429).json({
+      available: false,
+      error: `Rate limit exceeded. Try again in ${limit.retryAfterSeconds}s.`,
+      errorAr: `تم تجاوز حد الطلبات لفحص التسريبات. يرجى المحاولة بعد ${limit.retryAfterSeconds} ثانية.`
+    });
   }
 
-  const hasLower = /[a-z]/.test(password);
-  const hasUpper = /[A-Z]/.test(password);
-  const hasDigit = /\d/.test(password);
-  const hasSymbol = /[^a-zA-Z0-9]/.test(password);
+  try {
+    const data = await queryHibpRange(req.params.prefix);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json(data);
+  } catch (err) {
+    const statusCode = err.statusCode || 503;
+    return res.status(statusCode).json({
+      available: false,
+      error: err.message || 'Have I Been Pwned breach check is currently unavailable.',
+      errorAr:
+        statusCode === 400
+          ? 'معرف الفحص (SHA-1 prefix) غير صالح.'
+          : 'خدمة فحص التسريبات (Have I Been Pwned) غير متاحة حالياً. لم يتم افتراض سلامة كلمة المرور.'
+    });
+  }
+});
 
-  let poolSize = 0;
-  if (hasLower) poolSize += 26;
-  if (hasUpper) poolSize += 26;
-  if (hasDigit) poolSize += 10;
-  if (hasSymbol) poolSize += 32;
-
-  const entropyBits = poolSize > 0 ? Math.round(password.length * Math.log2(poolSize) * 10) / 10 : 0;
-  const hasCommonPattern = /(1234|password|qwerty|admin|letmein|0000|1111)/i.test(password);
-  const hasRepeatedChars = /(.)\1\1/.test(password);
-
-  let score = Math.min(100, Math.round((entropyBits / 90) * 100));
-  if (hasCommonPattern) score = Math.max(10, score - 35);
-  if (hasRepeatedChars) score = Math.max(10, score - 15);
-  if (password.length < 8) score = Math.min(score, 30);
-
-  let strength = 'weak';
-  if (score >= 80) strength = 'strong';
-  else if (score >= 55) strength = 'moderate';
-
-  // Estimated offline GPU crack order-of-magnitude at 10^10 guesses/sec (illustrative math)
-  const effectiveBits = Math.max(4, hasCommonPattern ? Math.min(entropyBits, 24) : entropyBits);
-  const seconds = Math.pow(2, effectiveBits - 1) / 1e10;
-  let crackEstimate = { en: 'Instant (< 1 second)', ar: 'فوري (أقل من ثانية)' };
-  if (seconds > 31536000 * 1000) crackEstimate = { en: 'Millennia+', ar: 'آلاف السنين+' };
-  else if (seconds > 31536000) crackEstimate = { en: `${Math.round(seconds / 31536000)} years`, ar: `${Math.round(seconds / 31536000)} سنة` };
-  else if (seconds > 86400) crackEstimate = { en: `${Math.round(seconds / 86400)} days`, ar: `${Math.round(seconds / 86400)} يوم` };
-  else if (seconds > 3600) crackEstimate = { en: `${Math.round(seconds / 3600)} hours`, ar: `${Math.round(seconds / 3600)} ساعة` };
-  else if (seconds > 60) crackEstimate = { en: `${Math.round(seconds / 60)} minutes`, ar: `${Math.round(seconds / 60)} دقيقة` };
-
-  return res.json({
-    simulatedBreachCheck: true,
-    notice: SIMULATION_NOTICE,
-    // Never echo password back
-    length: password.length,
-    entropyBits,
-    score,
-    strength,
-    crackEstimate,
-    checks: {
-      hasLower,
-      hasUpper,
-      hasDigit,
-      hasSymbol,
-      noCommonPattern: !hasCommonPattern,
-      noRepeatedSequence: !hasRepeatedChars,
-      minLength12: password.length >= 12
-    },
-    simulatedBreachMatch: hasCommonPattern
-  });
+router.post('/password/report/pdf', async (req, res) => {
+  const report = req.body?.report;
+  if (!report || typeof report !== 'object' || !report.rating) {
+    return res.status(400).json({ error: 'Valid sanitized password assessment payload is required.' });
+  }
+  // Explicitly strip any accidental password field before passing to PDF generator
+  const { password: _ignored, rawPassword: _ignored2, ...sanitizedReport } = report;
+  try {
+    const pdfBuffer = await generatePasswordSecurityPdf(sanitizedReport);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename="CyberShieldAI-Password-Security-Report.pdf"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Length', pdfBuffer.length);
+    return res.send(pdfBuffer);
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Failed to generate Arabic PDF report.' });
+  }
 });
 
 // Live Global Threat Radar (Public CTI Feeds: SANS ISC, abuse.ch Feodo, OpenPhish, CISA KEV)
