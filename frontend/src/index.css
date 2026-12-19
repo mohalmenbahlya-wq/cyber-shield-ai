@@ -1190,6 +1190,139 @@
   animation: awakeningBtnProgress 3.9s linear 0s 1 forwards;
 }
 
+/* ==========================================================================
+   GREAT IRAQ — 3D METALLIC PATRIOTIC SHOWCASE (CALM IRAQI FLAG LIGHTING)
+   ========================================================================== */
+@keyframes greatIraqFloat {
+  0%, 100% {
+    transform: rotateX(17deg) rotateY(-5deg) rotateZ(-2deg) translateY(0px);
+  }
+  50% {
+    transform: rotateX(15deg) rotateY(4deg) rotateZ(-1deg) translateY(-6px);
+  }
+}
+
+@keyframes greatIraqOrbitSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes greatIraqChromeSheen {
+  0%, 58% {
+    transform: translateX(-180px) skewX(-20deg);
+    opacity: 0;
+  }
+  70% {
+    opacity: 0.9;
+  }
+  88% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translateX(920px) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+@keyframes greatIraqGlowBreathe {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.82;
+  }
+}
+
+@keyframes greatIraqCapitalPulse {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.55);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.15);
+  }
+}
+
+@keyframes greatIraqStarTwinkle {
+  0%, 100% {
+    opacity: 0.42;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.great-iraq-map-stage {
+  perspective: 950px;
+}
+
+.great-iraq-3d-body {
+  transform-style: preserve-3d;
+  animation: greatIraqFloat 8.5s ease-in-out infinite;
+  transition: filter 0.4s ease;
+}
+
+.great-iraq-orbital-halo {
+  background: radial-gradient(
+      circle at 28% 18%,
+      rgba(206, 17, 38, 0.16) 0%,
+      transparent 46%
+    ),
+    radial-gradient(
+      circle at 50% 48%,
+      rgba(168, 85, 247, 0.18) 0%,
+      transparent 54%
+    ),
+    radial-gradient(
+      circle at 74% 82%,
+      rgba(0, 132, 61, 0.17) 0%,
+      transparent 48%
+    );
+  filter: blur(28px);
+  animation: greatIraqGlowBreathe 7.5s ease-in-out infinite;
+}
+
+.great-iraq-star-a {
+  animation: greatIraqStarTwinkle 3.6s ease-in-out infinite;
+}
+
+.great-iraq-star-b {
+  animation: greatIraqStarTwinkle 4.9s ease-in-out infinite -1.7s;
+}
+
+.great-iraq-star-c {
+  animation: greatIraqStarTwinkle 6.2s ease-in-out infinite -3.2s;
+}
+
+.great-iraq-orbit-arc {
+  animation: greatIraqOrbitSpin 18s linear infinite;
+}
+
+.great-iraq-chrome-sheen {
+  animation: greatIraqChromeSheen 8.2s cubic-bezier(0.25, 0.6, 0.35, 1) infinite;
+}
+
+.great-iraq-backglow {
+  animation: greatIraqGlowBreathe 6.8s ease-in-out infinite;
+}
+
+.great-iraq-glow-soft {
+  animation: greatIraqGlowBreathe 9s ease-in-out infinite;
+}
+
+.great-iraq-glow-soft-alt {
+  animation: greatIraqGlowBreathe 9s ease-in-out infinite -4.5s;
+}
+
+.great-iraq-capital-pulse {
+  animation: greatIraqCapitalPulse 3.4s ease-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .led-eye-halo,
   .led-eye-iris,
@@ -1210,7 +1343,18 @@
   .awakening-shield-surge,
   .awakening-chrome-sweep,
   .awakening-eq-bar,
-  .awakening-btn-progress {
+  .awakening-btn-progress,
+  .great-iraq-3d-body,
+  .great-iraq-orbital-halo,
+  .great-iraq-orbit-arc,
+  .great-iraq-chrome-sheen,
+  .great-iraq-backglow,
+  .great-iraq-glow-soft,
+  .great-iraq-glow-soft-alt,
+  .great-iraq-capital-pulse,
+  .great-iraq-star-a,
+  .great-iraq-star-b,
+  .great-iraq-star-c {
     animation: none !important;
   }
 }
