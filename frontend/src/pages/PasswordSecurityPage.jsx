@@ -1054,15 +1054,19 @@ export function PasswordSecurityPage() {
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <div className="rounded-xl bg-[#060B1D]/90 border border-slate-500/20 p-3.5">
                   <div className="text-[11px] text-slate-400">zxcvbn Score</div>
-                  <div className="font-mono text-xl font-extrabold text-sky-300 mt-1">{analysis.zxcvbnScore} / 4</div>
+                  <div className="font-mono text-xl font-extrabold text-sky-300 mt-1" dir="ltr">
+                    {analysis.zxcvbnScore} / 4
+                  </div>
                 </div>
                 <div className="rounded-xl bg-[#060B1D]/90 border border-slate-500/20 p-3.5">
                   <div className="text-[11px] text-slate-400">Estimated Guesses (log10)</div>
-                  <div className="font-mono text-xl font-extrabold text-purple-300 mt-1">10^{analysis.guessesLog10}</div>
+                  <div className="font-mono text-xl font-extrabold text-purple-300 mt-1" dir="ltr">
+                    10^{analysis.guessesLog10}
+                  </div>
                 </div>
                 <div className="rounded-xl bg-[#060B1D]/90 border border-slate-500/20 p-3.5">
                   <div className="text-[11px] text-slate-400">Effective / Charset Entropy</div>
-                  <div className="font-mono text-base sm:text-lg font-extrabold text-white mt-1">
+                  <div className="font-mono text-base sm:text-lg font-extrabold text-white mt-1" dir="ltr">
                     {analysis.effectiveEntropyBits} / {analysis.charsetEntropyBits} bits
                   </div>
                 </div>
@@ -1093,8 +1097,8 @@ export function PasswordSecurityPage() {
                           <td className="py-2.5 px-3 text-slate-400">{tok.index}</td>
                           <td className="py-2.5 px-3 text-sky-300 font-bold">{tok.pattern}</td>
                           <td className="py-2.5 px-3 text-purple-200">{tok.dictionaryName || '—'}</td>
-                          <td className="py-2.5 px-3 text-white">{tok.length} chars</td>
-                          <td className="py-2.5 px-3 text-amber-300">
+                          <td className="py-2.5 px-3 text-white" dir="ltr">{tok.length} chars</td>
+                          <td className="py-2.5 px-3 text-amber-300" dir="ltr">
                             {tok.guesses.toLocaleString('en-US')} (10^{tok.guessesLog10})
                           </td>
                         </tr>
