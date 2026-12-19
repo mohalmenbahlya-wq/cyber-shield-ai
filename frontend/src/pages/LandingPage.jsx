@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ArrowLeft, ShieldCheck, Sun, Moon, Languages, Layers, Cpu } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Sun, Moon, Languages, Layers, Cpu } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { AcademicLogos } from '../components/AcademicLogos';
-import { DeveloperShowcase } from '../components/DeveloperShowcase';
+import { AboutFounderSection } from '../components/AboutFounderSection';
 import { SecurityPillarsSection } from '../components/SecurityPillarsSection';
 import { GlowingServiceCard } from '../components/GlowingServiceCard';
 import { LiveThreatRadar } from '../components/LiveThreatRadar';
@@ -178,64 +178,8 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* University Branding & About Project Section */}
-      <section id="about-project" className="py-8 pb-12 px-4 sm:px-6 max-w-7xl mx-auto">
-        <div className="relative overflow-hidden rounded-3xl border border-cyan-400/20 bg-gradient-to-br from-[#040B1E] via-[#081533] to-[#091D42] p-6 sm:p-8 lg:p-10 shadow-2xl shadow-blue-950/40 backdrop-blur-2xl">
-          <div className="pointer-events-none absolute -top-24 -start-24 h-64 w-64 rounded-full bg-blue-600/15 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-24 -end-24 h-64 w-64 rounded-full bg-cyan-500/15 blur-3xl" />
-
-          <div className="relative z-10 grid lg:grid-cols-12 gap-6 lg:gap-10 items-center">
-            {/* University Identity Column */}
-            <div className="lg:col-span-6 flex flex-col items-center text-center pb-6 lg:pb-0 border-b lg:border-b-0 lg:border-e border-cyan-400/15 lg:pe-8">
-              <AcademicLogos size="lg" />
-
-              <div className="w-28 h-px bg-gradient-to-r from-transparent via-cyan-400/50 to-transparent my-4" />
-
-              <div className="space-y-1">
-                <h3 className="font-display text-lg sm:text-xl font-bold text-white tracking-wide">
-                  Al-Mustaqbal University
-                </h3>
-                <p className="text-xs sm:text-sm font-semibold text-cyan-300">
-                  College of Engineering
-                </p>
-                <p className="text-xs text-slate-300/90">
-                  Cybersecurity Techniques Engineering
-                </p>
-              </div>
-            </div>
-
-            {/* Project & Developer Information Column */}
-            <div className="lg:col-span-6 space-y-4 text-center lg:text-start">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-400/25 text-[11px] font-semibold uppercase tracking-[0.16em] text-cyan-300">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>{lang === 'ar' ? 'حول المشروع' : 'About Project'}</span>
-              </div>
-
-              <h3 className="font-display text-2xl sm:text-3xl font-bold text-white">
-                CYBER SHIELD <span className="text-cyan-400">AI</span>
-              </h3>
-
-              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                {lang === 'ar'
-                  ? 'منصة أمن سيبراني متكاملة تضم فحص أمان المواقع، محلل الذكاء الاصطناعي، مختبر الاختراق الأخلاقي، أمن الشبكات والراوتر، التحقيق الرقمي، أمان كلمات المرور، واستخبارات التهديدات.'
-                  : 'An integrated cybersecurity SaaS platform combining authorized website security scanning, AI security analysis, ethical hacking labs, network & router diagnostics, digital forensics, password entropy analysis, and threat intelligence.'}
-              </p>
-
-              <div className="pt-3 border-t border-cyan-400/15 space-y-1">
-                <div className="text-[11px] uppercase tracking-[0.16em] text-cyan-300/80 font-medium">
-                  {lang === 'ar' ? 'تطوير وإعداد' : 'Developed By'}
-                </div>
-                <div className="font-display text-base sm:text-xl font-bold bg-gradient-to-r from-white via-cyan-100 to-cyan-300 bg-clip-text text-transparent">
-                  Muhaimin Qasim Mohammed Salman
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Grand Developer Identity, Contact & Copyright Showcase */}
-      <DeveloperShowcase lang={lang} />
+      {/* Unified About Platform & Founder Section */}
+      <AboutFounderSection lang={lang} />
 
       <footer className="border-t border-slate-200/80 dark:border-cyan-400/15 py-8 px-4 sm:px-6 bg-white/40 dark:bg-[#040B1D]/60">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4 text-center md:text-start">
