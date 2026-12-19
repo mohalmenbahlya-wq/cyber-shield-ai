@@ -4,6 +4,7 @@ import { ArrowRight, ArrowLeft, ShieldCheck, Sun, Moon, Languages, Layers, Cpu }
 import { BrandLogo } from '../components/BrandLogo';
 import { AcademicLogos } from '../components/AcademicLogos';
 import { DeveloperShowcase } from '../components/DeveloperShowcase';
+import { SecurityPillarsSection } from '../components/SecurityPillarsSection';
 import { GlowingServiceCard } from '../components/GlowingServiceCard';
 import { LiveThreatRadar } from '../components/LiveThreatRadar';
 import { ServiceIcon } from '../components/ServiceIcon';
@@ -84,27 +85,13 @@ export function LandingPage() {
       {/* Full-Screen SOC Threat Intelligence Command Display */}
       <section className="relative w-full">
         <LiveThreatRadar lang={lang} />
-
-        {/* Metrics Strip */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 mt-8 mb-6 grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {t.landing.trustMetrics.map((m, idx) => (
-            <div key={idx} className="glass-panel rounded-2xl p-5 text-center">
-              <div className="font-display text-2xl sm:text-3xl font-bold bg-gradient-to-r from-blue-600 to-cyan-500 dark:from-blue-400 dark:to-cyan-300 bg-clip-text text-transparent">
-                {m.value}
-              </div>
-              <div className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1">{m.label}</div>
-            </div>
-          ))}
-        </div>
       </section>
 
-      {/* 8 Security Modules Grid */}
-      <section id="modules-grid" className="py-12 px-4 sm:px-6 max-w-7xl mx-auto">
-        <div className="text-center max-w-3xl mx-auto mb-12 space-y-3">
-          <h2 className="font-display text-3xl sm:text-4xl font-bold">{t.landing.featuresHeading}</h2>
-          <p className="text-slate-600 dark:text-slate-300 text-sm sm:text-base">{t.landing.featuresSubheading}</p>
-        </div>
+      {/* Futuristic Digital Safety Pillars Showcase */}
+      <SecurityPillarsSection lang={lang} />
 
+      {/* Security Modules Grid */}
+      <section id="modules-grid" className="py-10 px-4 sm:px-6 max-w-7xl mx-auto">
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {modules.map((mod, idx) => (
             <GlowingServiceCard key={mod.id} to={mod.route} index={idx}>
