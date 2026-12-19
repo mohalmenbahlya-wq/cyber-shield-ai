@@ -1,5 +1,139 @@
 import React from 'react';
 
+function RoyalShieldCrownCrest() {
+  return (
+    <svg
+      viewBox="0 0 180 156"
+      fill="none"
+      aria-hidden="true"
+      className="royal-crest-float w-28 h-24 sm:w-36 sm:h-32 mx-auto"
+    >
+      <defs>
+        <linearGradient id="royalGoldMain" x1="25" y1="8" x2="155" y2="148" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFFDF2" />
+          <stop offset="22%" stopColor="#FDE68A" />
+          <stop offset="48%" stopColor="#EAB308" />
+          <stop offset="68%" stopColor="#9A670E" />
+          <stop offset="88%" stopColor="#FACC15" />
+          <stop offset="100%" stopColor="#FFF3C4" />
+        </linearGradient>
+        <linearGradient id="royalGoldDark" x1="40" y1="30" x2="140" y2="140" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#A16207" />
+          <stop offset="50%" stopColor="#451A03" />
+          <stop offset="100%" stopColor="#713F12" />
+        </linearGradient>
+        <linearGradient id="royalPurpleNeon" x1="30" y1="20" x2="150" y2="140" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#E9D5FF" />
+          <stop offset="35%" stopColor="#C084FC" />
+          <stop offset="70%" stopColor="#9333EA" />
+          <stop offset="100%" stopColor="#581C87" />
+        </linearGradient>
+        <radialGradient id="shieldCoreBg" cx="50%" cy="45%" r="55%">
+          <stop offset="0%" stopColor="#3B0764" stopOpacity="0.95" />
+          <stop offset="58%" stopColor="#120524" stopOpacity="0.98" />
+          <stop offset="100%" stopColor="#04020A" />
+        </radialGradient>
+        <filter id="royalNeonBlur" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="4" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+
+      {/* Ambient Purple-Gold Aura Behind Crest */}
+      <ellipse cx="90" cy="86" rx="66" ry="52" fill="#9333EA" fillOpacity="0.16" filter="url(#royalNeonBlur)" />
+
+      {/* Royal 5-Point Sculpted Crown (Gold Metallic + Amethyst Gems) */}
+      <g filter="url(#royalNeonBlur)">
+        <path
+          d="M52 43L43 19L67 31L90 10L113 31L137 19L128 43H52Z"
+          fill="url(#royalGoldMain)"
+          stroke="#FFF7CC"
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        />
+        <path d="M55 43H125L122 50H58L55 43Z" fill="url(#royalGoldDark)" stroke="url(#royalGoldMain)" strokeWidth="1.3" />
+        {/* Crown Tip Jewels */}
+        <circle cx="90" cy="9" r="3.4" fill="#FDE047" stroke="#FFFBEB" strokeWidth="1" />
+        <circle cx="43" cy="18" r="2.6" fill="#C084FC" stroke="#FDE68A" strokeWidth="0.9" />
+        <circle cx="137" cy="18" r="2.6" fill="#C084FC" stroke="#FDE68A" strokeWidth="0.9" />
+        {/* Crown Center Amethyst Diamond */}
+        <path d="M90 24L96 32L90 39L84 32L90 24Z" fill="url(#royalPurpleNeon)" stroke="#FEF08A" strokeWidth="1" />
+        <circle cx="68" cy="35" r="2.4" fill="#C084FC" />
+        <circle cx="112" cy="35" r="2.4" fill="#C084FC" />
+      </g>
+
+      {/* 3D Extruded Outer Cyber Shield Rim */}
+      <path
+        d="M90 48L142 63V96C142 122 119 141 90 151C61 141 38 122 38 96V63L90 48Z"
+        fill="url(#royalGoldDark)"
+        stroke="url(#royalGoldMain)"
+        strokeWidth="3.2"
+        strokeLinejoin="round"
+      />
+      {/* Neon Purple Inner Bevel Rim */}
+      <path
+        d="M90 54L135 67V95.5C135 117.5 115 134 90 143.5C65 134 45 117.5 45 95.5V67L90 54Z"
+        fill="url(#shieldCoreBg)"
+        stroke="url(#royalPurpleNeon)"
+        strokeWidth="2.1"
+        strokeLinejoin="round"
+      />
+
+      {/* Digital Cyber Circuit Veins Inside Shield */}
+      <path
+        d="M54 78H66L71 84M126 78H114L109 84M56 106H68L73 101M124 106H112L107 101M90 56V69M90 124V139"
+        stroke="#C084FC"
+        strokeOpacity="0.6"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+      <circle cx="54" cy="78" r="2" fill="#E9D5FF" />
+      <circle cx="126" cy="78" r="2" fill="#E9D5FF" />
+      <circle cx="56" cy="106" r="2" fill="#FDE047" />
+      <circle cx="124" cy="106" r="2" fill="#FDE047" />
+
+      {/* 3D Digital Padlock Inside Shield */}
+      <g filter="url(#royalNeonBlur)">
+        {/* Shackle */}
+        <path
+          d="M78 90V80C78 73.4 83.4 68 90 68C96.6 68 102 73.4 102 80V90"
+          stroke="url(#royalGoldMain)"
+          strokeWidth="4.2"
+          strokeLinecap="round"
+        />
+        {/* Lock Body */}
+        <rect
+          x="70"
+          y="88"
+          width="40"
+          height="32"
+          rx="7"
+          fill="url(#royalGoldMain)"
+          stroke="#FFF7CC"
+          strokeWidth="1.4"
+        />
+        {/* Inner Purple-Obsidian Core Plate */}
+        <rect
+          x="75"
+          y="93"
+          width="30"
+          height="22"
+          rx="4.5"
+          fill="#16062B"
+          stroke="#C084FC"
+          strokeWidth="1.2"
+        />
+        {/* Glowing Digital Keyhole */}
+        <circle cx="90" cy="101.5" r="3.4" fill="#FDE047" />
+        <path d="M90 104.5V110.5" stroke="#E9D5FF" strokeWidth="2.6" strokeLinecap="round" />
+      </g>
+    </svg>
+  );
+}
+
 function PillarIcon3D({ kind }) {
   if (kind === 'detection') {
     return (
@@ -177,17 +311,156 @@ export function SecurityPillarsSection({ lang = 'ar' }) {
         {/* Luminous Top Edge Hairline */}
         <div className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-cyan-400/80 to-transparent" />
 
-        {/* Header */}
-        <div className="relative z-10 text-center max-w-3xl mx-auto mb-10 space-y-3.5">
-          <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight bg-gradient-to-r from-white via-cyan-100 to-sky-300 bg-clip-text text-transparent drop-shadow-[0_0_24px_rgba(34,211,238,0.28)]">
-            {lang === 'ar' ? 'أمانك الرقمي.. أولويتنا' : 'Your Digital Safety.. Our Priority'}
-          </h2>
-          <p className="text-sm sm:text-base lg:text-lg text-slate-300/95 leading-relaxed">
+        {/* Luxury Royal 3D Arabic Calligraphy Emblem Stage */}
+        <div className="relative z-10 max-w-5xl mx-auto mb-10">
+          <div className="royal-emblem-stage relative overflow-hidden rounded-[1.75rem] px-4 sm:px-8 lg:px-12 pt-7 pb-8 sm:pt-9 sm:pb-10 text-center">
+            {/* Orbiting Cinematic Neon Purple & Metallic Gold Light Trails */}
+            <svg
+              viewBox="0 0 1000 320"
+              fill="none"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 w-full h-full"
+            >
+              <defs>
+                <linearGradient id="orbitGoldGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#FDE047" stopOpacity="0" />
+                  <stop offset="35%" stopColor="#FACC15" stopOpacity="0.95" />
+                  <stop offset="50%" stopColor="#FFFDF2" stopOpacity="1" />
+                  <stop offset="65%" stopColor="#D97706" stopOpacity="0.9" />
+                  <stop offset="100%" stopColor="#FDE047" stopOpacity="0" />
+                </linearGradient>
+                <linearGradient id="orbitPurpleGrad" x1="100%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor="#A855F7" stopOpacity="0" />
+                  <stop offset="40%" stopColor="#C084FC" stopOpacity="0.95" />
+                  <stop offset="55%" stopColor="#F5D0FE" stopOpacity="1" />
+                  <stop offset="75%" stopColor="#7E22CE" stopOpacity="0.85" />
+                  <stop offset="100%" stopColor="#9333EA" stopOpacity="0" />
+                </linearGradient>
+                <filter id="orbitGlow" x="-20%" y="-20%" width="140%" height="140%">
+                  <feGaussianBlur stdDeviation="3.5" result="b" />
+                  <feMerge>
+                    <feMergeNode in="b" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
+
+              {/* Soft Static Base Ellipses */}
+              <ellipse
+                cx="500"
+                cy="195"
+                rx="435"
+                ry="88"
+                transform="rotate(-4 500 195)"
+                stroke="#9333EA"
+                strokeOpacity="0.28"
+                strokeWidth="1.5"
+              />
+              <ellipse
+                cx="500"
+                cy="195"
+                rx="410"
+                ry="76"
+                transform="rotate(4 500 195)"
+                stroke="#EAB308"
+                strokeOpacity="0.24"
+                strokeWidth="1.2"
+              />
+
+              {/* Animated Orbiting Luminous Streaks */}
+              <ellipse
+                cx="500"
+                cy="195"
+                rx="435"
+                ry="88"
+                transform="rotate(-4 500 195)"
+                stroke="url(#orbitPurpleGrad)"
+                strokeWidth="3.2"
+                strokeLinecap="round"
+                filter="url(#orbitGlow)"
+                className="royal-orbit-purple"
+              />
+              <ellipse
+                cx="500"
+                cy="195"
+                rx="410"
+                ry="76"
+                transform="rotate(4 500 195)"
+                stroke="url(#orbitGoldGrad)"
+                strokeWidth="2.8"
+                strokeLinecap="round"
+                filter="url(#orbitGlow)"
+                className="royal-orbit-gold"
+              />
+
+              {/* Cinematic Lens Sparkles */}
+              <circle cx="122" cy="182" r="2.8" fill="#FEF08A" filter="url(#orbitGlow)" />
+              <circle cx="878" cy="176" r="3" fill="#E9D5FF" filter="url(#orbitGlow)" />
+              <circle cx="268" cy="98" r="2" fill="#C084FC" filter="url(#orbitGlow)" />
+              <circle cx="732" cy="102" r="2.2" fill="#FDE047" filter="url(#orbitGlow)" />
+            </svg>
+
+            {/* Luxury Top & Bottom Metallic Hairlines */}
+            <div className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/75 to-transparent" />
+            <div className="pointer-events-none absolute inset-x-16 bottom-0 h-px bg-gradient-to-r from-transparent via-purple-400/75 to-transparent" />
+
+            {/* Bespoke 3D Cyber Shield + Digital Lock + Royal Crown Crest */}
+            <div className="relative z-10 mb-1 sm:mb-2">
+              <RoyalShieldCrownCrest />
+            </div>
+
+            {/* Monumental 3-Layer 3D Metallic Gold + Neon Purple Typography */}
+            <div className="relative z-10 flex justify-center items-center overflow-visible">
+              <div className="relative inline-grid place-items-center max-w-full overflow-visible">
+                {/* Back 3D Metallic Depth + Neon Purple Aura */}
+                <span
+                  aria-hidden="true"
+                  dir={lang === 'ar' ? 'rtl' : 'ltr'}
+                  className={`col-start-1 row-start-1 select-none pointer-events-none royal-3d-depth ${
+                    lang === 'ar'
+                      ? 'royal-arabic-type text-4xl sm:text-6xl lg:text-[4.4rem]'
+                      : 'royal-latin-type text-2xl sm:text-5xl lg:text-6xl font-extrabold'
+                  }`}
+                >
+                  {lang === 'ar' ? 'أمانك الرقمي — أولويتنا' : 'Your Digital Safety — Our Priority'}
+                </span>
+
+                {/* Main Semantic Heading: Royal Metallic Gold Sculpted Face */}
+                <h2
+                  dir={lang === 'ar' ? 'rtl' : 'ltr'}
+                  className={`col-start-1 row-start-1 relative z-10 royal-3d-gold-face ${
+                    lang === 'ar'
+                      ? 'royal-arabic-type text-4xl sm:text-6xl lg:text-[4.4rem]'
+                      : 'royal-latin-type text-2xl sm:text-5xl lg:text-6xl font-extrabold'
+                  }`}
+                >
+                  {lang === 'ar' ? 'أمانك الرقمي — أولويتنا' : 'Your Digital Safety — Our Priority'}
+                </h2>
+
+                {/* Animated Cinematic Light Sweep Reflection */}
+                <span
+                  aria-hidden="true"
+                  dir={lang === 'ar' ? 'rtl' : 'ltr'}
+                  className={`col-start-1 row-start-1 relative z-20 select-none pointer-events-none royal-3d-shine ${
+                    lang === 'ar'
+                      ? 'royal-arabic-type text-4xl sm:text-6xl lg:text-[4.4rem]'
+                      : 'royal-latin-type text-2xl sm:text-5xl lg:text-6xl font-extrabold'
+                  }`}
+                >
+                  {lang === 'ar' ? 'أمانك الرقمي — أولويتنا' : 'Your Digital Safety — Our Priority'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Section Subtitle Below Royal Emblem */}
+          <p className="text-center text-sm sm:text-base lg:text-lg text-slate-300/95 leading-relaxed mt-6 max-w-3xl mx-auto">
             {lang === 'ar'
               ? 'منصة متكاملة للحماية والتحليل في عالم الأمن السيبراني.'
               : 'An integrated platform for protection and analysis in the world of cybersecurity.'}
           </p>
-          <div className="mx-auto w-28 h-1 rounded-full bg-gradient-to-r from-blue-500 via-cyan-400 to-sky-300 shadow-[0_0_16px_rgba(34,211,238,0.75)]" />
+          <div className="mx-auto mt-3.5 w-32 h-1 rounded-full bg-gradient-to-r from-purple-500 via-amber-300 to-cyan-400 shadow-[0_0_18px_rgba(168,85,247,0.7)]" />
         </div>
 
         {/* 4 Balanced Futuristic Glassmorphism Cards */}

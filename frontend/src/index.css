@@ -151,6 +151,140 @@
     drop-shadow(0 0 30px rgba(56, 189, 248, 0.58));
 }
 
+/* Luxury 3D Arabic Royal Emblem (Gold Metallic + Neon Purple Reflections) */
+@keyframes royalShimmerSweep {
+  0% {
+    background-position: 180% 50%;
+  }
+  45%,
+  100% {
+    background-position: -80% 50%;
+  }
+}
+
+@keyframes royalOrbitFlow {
+  0% {
+    stroke-dashoffset: 420;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes royalCrestFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.royal-emblem-stage {
+  background:
+    radial-gradient(ellipse 68% 58% at 50% 44%, rgba(126, 34, 206, 0.28) 0%, rgba(59, 7, 100, 0.16) 40%, rgba(3, 2, 8, 0.98) 78%),
+    radial-gradient(circle at 50% 24%, rgba(250, 204, 21, 0.14) 0%, transparent 45%),
+    #030208;
+  box-shadow:
+    inset 0 0 60px rgba(147, 51, 234, 0.18),
+    0 24px 70px -18px rgba(88, 28, 135, 0.55),
+    0 0 0 1px rgba(212, 175, 55, 0.25);
+}
+
+.royal-crest-float {
+  animation: royalCrestFloat 4.8s ease-in-out infinite;
+  filter:
+    drop-shadow(0 0 18px rgba(168, 85, 247, 0.65))
+    drop-shadow(0 10px 22px rgba(0, 0, 0, 0.9));
+}
+
+.royal-orbit-gold {
+  stroke-dasharray: 95 215;
+  animation: royalOrbitFlow 7.5s linear infinite;
+}
+
+.royal-orbit-purple {
+  stroke-dasharray: 120 190;
+  animation: royalOrbitFlow 5.8s linear infinite reverse;
+}
+
+.royal-arabic-type {
+  font-family: 'Rakkas', 'Cairo', serif;
+  line-height: 1.55;
+  letter-spacing: 0;
+  padding: 0.28em 0.35em;
+  display: inline-block;
+}
+
+.royal-latin-type {
+  font-family: 'Space Grotesk', 'Inter', sans-serif;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  padding: 0.2em 0.25em;
+  display: inline-block;
+}
+
+.royal-3d-depth {
+  color: #3d1f06;
+  -webkit-text-stroke: 1.5px rgba(88, 28, 135, 0.65);
+  text-shadow:
+    0 1px 0 #8a6214,
+    0 2px 0 #704b0e,
+    0 3px 0 #58360b,
+    0 4px 0 #45231c,
+    0 5px 0 #3b135c,
+    0 6px 0 #2b0c49,
+    0 8px 12px rgba(0, 0, 0, 0.95),
+    0 0 22px rgba(250, 204, 21, 0.45),
+    0 0 38px rgba(168, 85, 247, 0.8),
+    0 0 72px rgba(147, 51, 234, 0.48);
+}
+
+.royal-3d-gold-face {
+  background-image: linear-gradient(
+    180deg,
+    #fffdf4 0%,
+    #fef08a 16%,
+    #f5cb42 36%,
+    #b47610 52%,
+    #fde047 68%,
+    #e9d5ff 83%,
+    #d4a017 94%,
+    #fff7cc 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 0.65px rgba(255, 246, 200, 0.55);
+  filter: drop-shadow(0 1px 1px rgba(255, 251, 235, 0.25));
+}
+
+.royal-3d-shine {
+  background-image: linear-gradient(
+    112deg,
+    transparent 24%,
+    rgba(192, 132, 252, 0.55) 42%,
+    rgba(255, 255, 255, 0.96) 50%,
+    rgba(253, 224, 71, 0.72) 57%,
+    transparent 74%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: royalShimmerSweep 4.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .royal-3d-shine,
+  .royal-orbit-gold,
+  .royal-orbit-purple,
+  .royal-crest-float {
+    animation: none;
+  }
+}
+
 /* Subtle custom scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
