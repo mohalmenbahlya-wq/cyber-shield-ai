@@ -1034,6 +1034,162 @@
   animation: ledAiCometFlow 3.4s ease-in-out infinite -1.55s;
 }
 
+/* ==========================================================================
+   ROYAL EAGLE AWAKENING (3.90s SYNCHRONIZED CINEMATIC LOGO SURGE — ZERO GREEN)
+   ========================================================================== */
+@keyframes awakeningWingWave {
+  0% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  22% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.95);
+  }
+}
+
+@keyframes awakeningEyeFlare {
+  0%, 16% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  26% {
+    opacity: 1;
+    transform: scale(1.38);
+  }
+  48% {
+    opacity: 0.85;
+    transform: scale(1.12);
+  }
+  66% {
+    opacity: 0.4;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+
+@keyframes awakeningShieldSurge {
+  0%, 46% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  62% {
+    opacity: 0.78;
+    transform: scale(1.12);
+  }
+  74% {
+    opacity: 0.95;
+    transform: scale(1.22);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+@keyframes awakeningChromeSweep {
+  0%, 66% {
+    transform: translateX(-120px) skewX(-18deg);
+    opacity: 0;
+  }
+  74% {
+    opacity: 0.95;
+  }
+  94% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translateX(2250px) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes awakeningEqPulse {
+  0%, 100% {
+    height: 4px;
+  }
+  50% {
+    height: 14px;
+  }
+}
+
+@keyframes awakeningBtnProgress {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.led-awakening-active {
+  filter: drop-shadow(0 0 28px rgba(56, 189, 248, 0.34)) drop-shadow(0 0 18px rgba(168, 85, 247, 0.24));
+}
+
+.led-awakening-active .led-circuit-pulse {
+  animation-duration: 1.15s;
+}
+
+.led-awakening-active .led-padlock-trace {
+  animation-duration: 1.5s;
+}
+
+.led-awakening-active .led-ai-arc-flow,
+.led-awakening-active .led-ai-arc-comet,
+.led-awakening-active .led-ai-tail-flow,
+.led-awakening-active .led-ai-tail-comet {
+  animation-duration: 1.45s;
+}
+
+.awakening-wing-wave-1 {
+  opacity: 0;
+  animation: awakeningWingWave 0.68s cubic-bezier(0.18, 0.65, 0.25, 1) 0.04s 1 forwards;
+}
+
+.awakening-wing-wave-2 {
+  opacity: 0;
+  animation: awakeningWingWave 0.72s cubic-bezier(0.18, 0.65, 0.25, 1) 0.48s 1 forwards;
+}
+
+.awakening-eye-flare {
+  opacity: 0;
+  animation: awakeningEyeFlare 3.9s ease-out 0s 1 forwards;
+}
+
+.awakening-shield-surge {
+  opacity: 0;
+  animation: awakeningShieldSurge 3.9s ease-out 0s 1 forwards;
+}
+
+.awakening-chrome-sweep {
+  opacity: 0;
+  animation: awakeningChromeSweep 3.9s cubic-bezier(0.22, 0.61, 0.36, 1) 0s 1 forwards;
+}
+
+.awakening-eq-bar {
+  width: 2.5px;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to top, #38bdf8, #e0f2fe, #c084fc);
+  animation: awakeningEqPulse 0.68s ease-in-out infinite;
+}
+
+.awakening-eq-1 { animation-delay: 0s; }
+.awakening-eq-2 { animation-delay: 0.14s; }
+.awakening-eq-3 { animation-delay: 0.28s; }
+.awakening-eq-4 { animation-delay: 0.42s; }
+
+.awakening-btn-progress {
+  transform-origin: left center;
+  animation: awakeningBtnProgress 3.9s linear 0s 1 forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .led-eye-halo,
   .led-eye-iris,
@@ -1047,7 +1203,14 @@
   .led-ai-arc-flow,
   .led-ai-arc-comet,
   .led-ai-tail-flow,
-  .led-ai-tail-comet {
+  .led-ai-tail-comet,
+  .awakening-wing-wave-1,
+  .awakening-wing-wave-2,
+  .awakening-eye-flare,
+  .awakening-shield-surge,
+  .awakening-chrome-sweep,
+  .awakening-eq-bar,
+  .awakening-btn-progress {
     animation: none !important;
   }
 }

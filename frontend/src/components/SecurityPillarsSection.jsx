@@ -209,8 +209,8 @@ export function SecurityPillarsSection({ lang = 'ar' }) {
               className="pointer-events-none absolute -inset-x-6 top-1/2 -translate-y-1/2 h-[82%] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(56,189,248,0.22)_0%,rgba(168,85,247,0.16)_46%,transparent_76%)] blur-3xl"
             />
 
-            {/* Frameless Edge-Feathered Official CYBER SHIELD AI Lockup with Animated LED Effects */}
-            <OfficialHeroLogoLed />
+            {/* Frameless Edge-Feathered Official CYBER SHIELD AI Lockup with Animated LED Effects & Royal Eagle Awakening Audio */}
+            <OfficialHeroLogoLed lang={lang} />
 
             {/* Subtle Luminous Reflection Bar Under Lockup */}
             <div className="relative z-10 mt-3 flex items-center justify-center gap-2">
