@@ -276,11 +276,55 @@
   animation: royalShimmerSweep 4.8s ease-in-out infinite;
 }
 
+@keyframes royalBannerSheen {
+  0% {
+    transform: translateX(-120%) skewX(-22deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.7;
+  }
+  45% {
+    transform: translateX(220%) skewX(-22deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(220%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.royal-banner-frame {
+  background-color: #030107;
+  box-shadow:
+    0 24px 70px -18px rgba(126, 34, 206, 0.55),
+    0 0 36px -12px rgba(250, 204, 21, 0.3),
+    0 0 0 1px rgba(212, 175, 55, 0.32);
+}
+
+.royal-banner-sheen {
+  position: absolute;
+  inset: 0;
+  width: 42%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(192, 132, 252, 0.14) 30%,
+    rgba(255, 252, 232, 0.24) 50%,
+    rgba(250, 204, 21, 0.14) 70%,
+    transparent 100%
+  );
+  mix-blend-mode: screen;
+  animation: royalBannerSheen 6.5s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .royal-3d-shine,
   .royal-orbit-gold,
   .royal-orbit-purple,
-  .royal-crest-float {
+  .royal-crest-float,
+  .royal-banner-sheen {
     animation: none;
   }
 }
