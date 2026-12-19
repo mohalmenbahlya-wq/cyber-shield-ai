@@ -579,7 +579,7 @@ export function generatePasswordSecurityPdf(report = {}) {
     doc.rect(0, 0, pageWidth, 122).fill('#040818');
     doc.rect(0, 122, pageWidth, 4).fill('#38BDF8');
 
-    const eaglePath = path.join(LOGOS_DIR, 'cyber-shield-eagle.png');
+    const eaglePath = path.join(LOGOS_DIR, 'cyber-shield-official-crest.png');
     if (fs.existsSync(eaglePath)) {
       doc.image(eaglePath, 45, 22, { fit: [66, 66], align: 'center', valign: 'center' });
     }

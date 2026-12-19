@@ -18,8 +18,8 @@ export function BrandLogo({ size = 44, showText = true, lightText = false }) {
         {/* 3D Floating Shield Image */}
         <div className="brand-eagle-3d relative w-full h-full flex items-center justify-center">
           <img
-            src="/logos/cyber-shield-eagle.png"
-            alt="CYBER SHIELD AI Eagle Emblem"
+            src="/logos/cyber-shield-official-crest.png"
+            alt="CYBER SHIELD AI Official Crest"
             width={size}
             height={size}
             decoding="async"

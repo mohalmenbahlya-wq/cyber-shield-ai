@@ -267,17 +267,54 @@ export function TargetLinkPage() {
           onSubmit={handleLogin}
           className="relative overflow-hidden hybrid-navy-surface rounded-3xl p-8 space-y-6 shadow-2xl border border-cyan-400/25"
         >
-          <div className="pointer-events-none absolute -top-20 -end-20 w-48 h-48 rounded-full bg-cyan-500/15 blur-3xl" />
+          <div className="pointer-events-none absolute -top-20 -end-20 w-48 h-48 rounded-full bg-sky-500/15 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-20 -start-20 w-48 h-48 rounded-full bg-purple-500/15 blur-3xl" />
+
+          {/* Official CYBER SHIELD AI Crest Identity on Login Page */}
+          <div className="relative z-10 flex flex-col items-center text-center pb-5 border-b border-slate-400/20">
+            <div className="group mb-3">
+              <div
+                className="brand-eagle-stage relative mx-auto flex items-center justify-center"
+                style={{ '--eagle-size-sm': '68px', '--eagle-size-lg': '76px' }}
+              >
+                <span aria-hidden="true" className="brand-eagle-aura" />
+                <div className="brand-eagle-3d relative w-full h-full flex items-center justify-center">
+                  <img
+                    src="/logos/cyber-shield-official-crest.png"
+                    alt="CYBER SHIELD AI Official Crest"
+                    width={76}
+                    height={76}
+                    decoding="async"
+                    draggable="false"
+                    className="brand-eagle-img w-full h-full object-contain select-none"
+                  />
+                  <span aria-hidden="true" className="brand-eagle-sheen" />
+                </div>
+              </div>
+            </div>
+            <div
+              dir="ltr"
+              className="font-display text-xl sm:text-2xl font-extrabold tracking-[0.12em] bg-gradient-to-r from-white via-slate-200 to-slate-300 bg-clip-text text-transparent"
+            >
+              CYBER SHIELD{' '}
+              <span className="bg-gradient-to-r from-sky-300 via-cyan-300 to-purple-400 bg-clip-text text-transparent">
+                AI
+              </span>
+            </div>
+            <div className="text-xs font-semibold text-sky-200/90 mt-1">
+              {lang === 'ar' ? 'أمانك الرقمي أولويتنا' : 'Your Digital Safety Is Our Priority'}
+            </div>
+          </div>
 
           <div className="relative z-10 flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600/30 to-cyan-500/20 border border-cyan-400/40 flex items-center justify-center shadow-glow">
-              <Lock className="w-6 h-6 text-cyan-300" />
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-600/30 to-purple-500/20 border border-sky-400/40 flex items-center justify-center shadow-glow shrink-0">
+              <Lock className="w-5 h-5 text-sky-300" />
             </div>
             <div>
-              <h1 className="font-display text-xl font-bold text-white">
+              <h1 className="font-display text-lg sm:text-xl font-bold text-white">
                 {lang === 'ar' ? 'مولّد روابط الأجهزة' : 'Device Link Generator'}
               </h1>
-              <p className="text-xs text-cyan-200/80">
+              <p className="text-xs text-sky-200/80">
                 {lang === 'ar' ? 'حماية برمز دخول المدير' : 'Protected by Administrator Access Code'}
               </p>
             </div>

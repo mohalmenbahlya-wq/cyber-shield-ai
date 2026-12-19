@@ -168,8 +168,8 @@ export function SecurityPillarsSection({ lang = 'ar' }) {
       id="digital-safety-pillars"
       className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-12 pb-6"
     >
-      <div className="relative overflow-hidden rounded-[2rem] border border-purple-400/25 bg-gradient-to-b from-[#070416] via-[#0C0826] to-[#050C22] p-7 sm:p-10 lg:p-12 shadow-[0_25px_75px_-20px_rgba(147,51,234,0.32)]">
-        {/* Subtle Electronic Circuit Lines SVG Overlay (Harmonized Violet & Gold) */}
+      <div className="relative overflow-hidden rounded-[2rem] border border-sky-400/20 bg-gradient-to-b from-[#040A18] via-[#060B20] to-[#070822] p-6 sm:p-10 lg:p-12 shadow-[0_25px_75px_-20px_rgba(56,189,248,0.22),0_18px_60px_-20px_rgba(147,51,234,0.28)]">
+        {/* Subtle Electronic Circuit Lines SVG Overlay (Harmonized Electric Blue & Purple) */}
         <svg
           aria-hidden="true"
           viewBox="0 0 1200 420"
@@ -177,92 +177,67 @@ export function SecurityPillarsSection({ lang = 'ar' }) {
           preserveAspectRatio="none"
           className="pointer-events-none absolute inset-0 w-full h-full opacity-25"
         >
-          <path d="M0 70 H210 L250 110 H430" stroke="#A855F7" strokeWidth="1" strokeOpacity="0.48" />
-          <circle cx="430" cy="110" r="3" fill="#C084FC" />
+          <path d="M0 70 H210 L250 110 H430" stroke="#38BDF8" strokeWidth="1" strokeOpacity="0.48" />
+          <circle cx="430" cy="110" r="3" fill="#38BDF8" />
           <path d="M1200 85 H970 L930 125 H760" stroke="#A855F7" strokeWidth="1" strokeOpacity="0.45" />
-          <circle cx="760" cy="125" r="3" fill="#FDE047" />
-          <path d="M0 350 H180 L220 310 H360" stroke="#9333EA" strokeWidth="1" strokeOpacity="0.35" />
-          <path d="M1200 340 H1010 L970 300 H820" stroke="#C084FC" strokeWidth="1" strokeOpacity="0.35" />
+          <circle cx="760" cy="125" r="3" fill="#C084FC" />
+          <path d="M0 350 H180 L220 310 H360" stroke="#38BDF8" strokeWidth="1" strokeOpacity="0.35" />
+          <path d="M1200 340 H1010 L970 300 H820" stroke="#A855F7" strokeWidth="1" strokeOpacity="0.35" />
         </svg>
 
-        {/* Ambient Royal Purple & Subtle Gold Aurora Glows */}
-        <div className="pointer-events-none absolute -top-28 start-1/2 -translate-x-1/2 w-[36rem] h-56 rounded-full bg-purple-600/22 blur-[100px]" />
+        {/* Ambient Electric Blue & Soft Royal Purple Glows */}
+        <div className="pointer-events-none absolute -top-28 start-1/2 -translate-x-1/2 w-[38rem] h-56 rounded-full bg-sky-500/16 blur-[105px]" />
         <div className="pointer-events-none absolute -bottom-24 -start-20 w-80 h-80 rounded-full bg-purple-700/20 blur-[95px]" />
-        <div className="pointer-events-none absolute -bottom-24 -end-20 w-80 h-80 rounded-full bg-fuchsia-600/14 blur-[95px]" />
+        <div className="pointer-events-none absolute -bottom-24 -end-20 w-80 h-80 rounded-full bg-sky-600/14 blur-[95px]" />
 
         {/* Luminous Top Edge Hairline */}
-        <div className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-purple-400/80 via-50% to-amber-300/60" />
+        <div className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-sky-400/80 via-50% to-purple-400/75" />
 
-        {/* Seamless Floating Royal 3D Gold & Neon Purple Banner (Frameless Native Integration) */}
-        <div className="relative z-10 max-w-6xl mx-auto mb-10">
+        {/* New Official CYBER SHIELD AI 3D Silver Eagle & Shield Hero Lockup (Exact Uploaded Artwork, Seamlessly Blended) */}
+        <div className="relative z-10 max-w-5xl mx-auto mb-10">
           <h2 className="sr-only">
-            {lang === 'ar' ? 'أمانك الرقمي — أولويتنا' : 'Your Digital Safety — Our Priority'}
+            {lang === 'ar'
+              ? 'CYBER SHIELD AI — أمانك الرقمي أولويتنا'
+              : 'CYBER SHIELD AI — Your Digital Safety Is Our Priority'}
           </h2>
 
-          <div className="royal-banner-integrated relative py-2 sm:py-4">
-            {/* Ambient Royal Purple, Warm Gold & Cyan Atmospheric Halo Behind Emblem */}
+          <div className="relative flex flex-col items-center">
+            {/* Soft Electric-Blue & Violet Atmospheric Aura Behind Official Lockup */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -inset-x-6 top-1/2 -translate-y-1/2 h-[82%] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(147,51,234,0.28)_0%,rgba(234,179,8,0.12)_38%,rgba(34,211,238,0.08)_62%,transparent_78%)] blur-3xl"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute start-[18%] top-1/2 -translate-y-1/2 w-56 h-40 rounded-full bg-purple-600/20 blur-[70px]"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute end-[18%] top-1/2 -translate-y-1/2 w-64 h-40 rounded-full bg-amber-400/12 blur-[75px]"
+              className="pointer-events-none absolute -inset-x-6 top-1/2 -translate-y-1/2 h-[82%] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(56,189,248,0.22)_0%,rgba(168,85,247,0.16)_46%,transparent_76%)] blur-3xl"
             />
 
-            {/* Ultra-Subtle Transparent Cyber Circuit & Electronic Lines Behind Emblem */}
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 1200 380"
-              fill="none"
-              preserveAspectRatio="none"
-              className="pointer-events-none absolute -inset-x-4 inset-y-0 w-[calc(100%+2rem)] h-full opacity-20"
-            >
-              <path d="M0 110 H145 L185 150 H320" stroke="#A855F7" strokeWidth="1" strokeOpacity="0.65" />
-              <circle cx="320" cy="150" r="2.5" fill="#C084FC" />
-              <path d="M0 265 H115 L155 225 H265" stroke="#38BDF8" strokeWidth="1" strokeOpacity="0.55" />
-              <circle cx="265" cy="225" r="2.2" fill="#38BDF8" />
-              <path d="M1200 105 H1045 L1005 145 H875" stroke="#FACC15" strokeWidth="1" strokeOpacity="0.55" />
-              <circle cx="875" cy="145" r="2.5" fill="#FDE047" />
-              <path d="M1200 265 H1075 L1035 225 H915" stroke="#A855F7" strokeWidth="1" strokeOpacity="0.6" />
-              <circle cx="915" cy="225" r="2.2" fill="#E9D5FF" />
-              <ellipse cx="600" cy="190" rx="515" ry="132" stroke="#38BDF8" strokeOpacity="0.16" strokeWidth="1" strokeDasharray="6 10" />
-            </svg>
-
-            {/* Frameless Edge-Feathered Emblem Layer */}
-            <div className="royal-banner-feather overflow-hidden">
+            {/* Frameless Edge-Feathered Official CYBER SHIELD AI Lockup */}
+            <div className="hero-lockup-feather relative w-full max-w-[920px] mx-auto overflow-hidden">
               <img
-                src="/banners/digital-safety-royal-banner.jpg"
-                alt="أمانك الرقمي — أولويتنا"
-                width={2000}
-                height={666}
+                src="/logos/cyber-shield-hero-lockup.jpg"
+                alt="CYBER SHIELD AI — أمانك الرقمي أولويتنا"
+                width={1672}
+                height={941}
                 loading="eager"
                 decoding="async"
-                className="royal-banner-img w-full h-auto block select-none"
+                draggable="false"
+                className="w-full h-auto block select-none transition-transform duration-700 hover:scale-[1.015]"
               />
-
-              {/* Elegant Animated Light Beam Sweeping Over Emblem (Feathered With Edges) */}
+              {/* Subtle Animated Electric-Blue & Chrome Light Sweep */}
               <div aria-hidden="true" className="royal-banner-sheen" />
             </div>
 
-            {/* Subtle Floating Ground Shadow Glow Under Emblem */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none mx-auto -mt-3 h-5 w-3/4 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(147,51,234,0.34)_0%,rgba(6,182,212,0.14)_52%,transparent_75%)] blur-xl"
-            />
+            {/* Subtle Luminous Reflection Bar Under Lockup */}
+            <div className="relative z-10 mt-3 flex items-center justify-center gap-2">
+              <span className="h-px w-16 sm:w-24 bg-gradient-to-r from-transparent to-sky-400/80" />
+              <span className="w-2 h-2 rotate-45 bg-gradient-to-tr from-sky-400 to-purple-400 shadow-[0_0_12px_rgba(56,189,248,0.9)]" />
+              <span className="h-px w-16 sm:w-24 bg-gradient-to-l from-transparent to-purple-400/80" />
+            </div>
           </div>
 
-          {/* Section Subtitle Below Royal Banner */}
-          <p className="text-center text-sm sm:text-base lg:text-lg text-purple-100/85 leading-relaxed mt-6 max-w-3xl mx-auto">
+          {/* Concise Section Subtitle */}
+          <p className="text-center text-sm sm:text-base text-slate-300/90 leading-relaxed mt-4 max-w-2xl mx-auto">
             {lang === 'ar'
               ? 'منصة متكاملة للحماية والتحليل في عالم الأمن السيبراني.'
               : 'An integrated platform for protection and analysis in the world of cybersecurity.'}
           </p>
-          <div className="mx-auto mt-3.5 w-32 h-1 rounded-full bg-gradient-to-r from-purple-500 via-amber-300 to-purple-400 shadow-[0_0_18px_rgba(168,85,247,0.75)]" />
         </div>
 
         {/* 4 Royal Purple Cyber Luxury Glassmorphism Cards */}

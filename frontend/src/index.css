@@ -753,8 +753,8 @@
   inset: 0;
   pointer-events: none;
   overflow: hidden;
-  -webkit-mask-image: url('/logos/cyber-shield-eagle.png');
-  mask-image: url('/logos/cyber-shield-eagle.png');
+  -webkit-mask-image: url('/logos/cyber-shield-official-crest.png');
+  mask-image: url('/logos/cyber-shield-official-crest.png');
   -webkit-mask-size: contain;
   mask-size: contain;
   -webkit-mask-repeat: no-repeat;
@@ -821,6 +821,18 @@
 .pwd-shield-3d-body {
   transform-style: preserve-3d;
   animation: pwdShieldFloat 5.6s ease-in-out infinite;
+}
+
+/* Seamless edge-feathering for the Official CYBER SHIELD AI Hero Lockup */
+.hero-lockup-feather {
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0%, #000 7%, #000 93%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 8%, #000 86%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent 0%, #000 7%, #000 93%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 8%, #000 86%, transparent 100%);
+  mask-composite: intersect;
 }
 
 @media (prefers-reduced-motion: reduce) {
