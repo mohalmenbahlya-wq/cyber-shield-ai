@@ -722,87 +722,592 @@ export async function checkIpReputation(rawIp) {
   };
 }
 
-// 5. INCIDENT RESPONSE ASSISTANT (NIST SP 800-61 Engine + Optional Backend Gemini API)
-const PLAYBOOKS = {
-  phishing: {
-    title: { en: 'Phishing & Credential Compromise', ar: 'تصيد إلكتروني وتسرب بيانات اعتماد' },
-    triage: {
-      en: ['Inspect email headers (SPF/DKIM/DMARC) and sender infrastructure.', 'Identify all recipients who clicked links or submitted credentials.'],
-      ar: ['فحص ترويسات البريد الإلكتروني (SPF/DKIM/DMARC) ونطاق المرسل.', 'حصر جميع المستخدمين الذين فتحوا الرابط أو أدخلوا بياناتهم.']
-    },
-    containment: {
-      en: ['Quarantine the malicious message across all mailboxes.', 'Revoke active sessions/tokens and reset passwords for impacted accounts.', 'Block verified malicious sender domains/URLs at the email & web proxy.'],
-      ar: ['عزل الرسالة الخبيثة من جميع صناديق البريد فوراً.', 'إلغاء جميع الجلسات النشطة وتغيير كلمات مرور الحسابات المتأثرة.', 'حظر نطاقات وروابط التصيد المؤكدة في بوابة البريد والوكيل الشبكي.']
-    },
-    eradication: {
-      en: ['Audit inbox forwarding rules and OAuth app grants for persistence.', 'Enforce phishing-resistant MFA (FIDO2 / Authenticator) on affected accounts.'],
-      ar: ['تدقيق قواعد إعادة توجيه البريد وتفويضات تطبيقات OAuth.', 'تفعيل المصادقة متعددة العوامل المقاومة للتصيد.']
-    }
-  },
-  malware: {
-    title: { en: 'Malware / Ransomware Containment', ar: 'برمجيات خبيثة أو فدية' },
-    triage: {
-      en: ['Compute SHA-256 hash of suspicious binaries and inspect active network connections.', 'Identify patient-zero endpoint and lateral movement indicators.'],
-      ar: ['حساب بصمة SHA-256 للملفات المشبوهة وفحص الاتصالات النشطة.', 'تحديد الجهاز الأول المصاب ومؤشرات الانتقال الجانبي.']
-    },
-    containment: {
-      en: ['Isolate affected host(s) from corporate network/VLAN without powering off volatile memory.', 'Disable compromised service accounts and block observed C2 IPs/domains.'],
-      ar: ['عزل الأجهزة المصابة عن الشبكة فوراً مع إبقاء الذاكرة الحية للفحص الجنائي.', 'تعطيل الحسابات المخترقة وحظر عناوين التحكم والسيطرة (C2).']
-    },
-    eradication: {
-      en: ['Preserve forensic logs/hashes, wipe and re-image compromised endpoints from clean golden images.', 'Verify immutable offline backups before restoring production data.'],
-      ar: ['حفظ الأدلة والسجلات وإعادة تهيئة الأنظمة المصابة من نسخ نظيفة.', 'التحقق من سلامة النسخ الاحتياطية المعزولة قبل الاستعادة.']
-    }
-  },
-  bruteforce: {
-    title: { en: 'Brute Force / Unauthorized Access', ar: 'هجوم تخمين دخول أو وصول غير مصرح به' },
-    triage: {
-      en: ['Review authentication logs for high-frequency failed logins followed by accepted sessions.', 'Check IP reputation and ASN ownership of attacking sources.'],
-      ar: ['مراجعة سجلات الدخول لرصد محاولات الفشل المتكررة وما إذا تبعها دخول ناجح.', 'فحص سمعة عناوين IP المهاجمة والجهة المالكة لها.']
-    },
-    containment: {
-      en: ['Apply rate limiting / Fail2Ban or temporary WAF/firewall IP blocks.', 'Lock or reset any account with suspicious successful logins from unfamiliar IPs.'],
-      ar: ['تفعيل تقييد المحاولات أو حظر العناوين المهاجمة في الجدار الناري.', 'تجميد أو إعادة تعيين أي حساب سجل دخولاً ناجحاً من موقع غير معتاد.']
-    },
-    eradication: {
-      en: ['Disable password-only SSH/RDP exposure; require VPN + SSH keys + MFA.', 'Rotate exposed API keys or secrets on impacted hosts.'],
-      ar: ['إيقاف الدخول بكلمة مرور فقط على SSH/RDP واشتراط VPN والمفاتيح والمصادقة الثنائية.', 'تدوير أي مفاتيح API أو أسرار على الخوادم المتأثرة.']
-    }
-  },
-  ddos: {
-    title: { en: 'DDoS / Service Availability Disruption', ar: 'هجوم حجب خدمة (DDoS)' },
-    triage: {
-      en: ['Identify targeted endpoints/ports and distinguish volumetric vs Layer-7 HTTP floods.', 'Capture sample edge traffic metrics and top offending ASNs/IPs.'],
-      ar: ['تحديد المنافذ أو المسارات المستهدفة والتمييز بين هجمات الحجم والطبقة السابعة.', 'رصد إحصائيات الترافيك وأكثر المصادر المسببة للضغط.']
-    },
-    containment: {
-      en: ['Enable upstream CDN/WAF DDoS mitigation ("Under Attack" challenge or rate limits).', 'Drop malformed/non-essential UDP/port traffic at perimeter firewall.'],
-      ar: ['تفعيل حماية DDoS وتقييد المعدل عبر WAF أو مزود الخدمة.', 'إسقاط الحزم غير الضرورية على الجدار الناري المحيطي.']
-    },
-    eradication: {
-      en: ['Harden origin server IPs behind CDN allowlists so origin cannot be hit directly.', 'Configure autoscaling and strict request timeouts.'],
-      ar: ['إخفاء عنوان الخادم الأصلي وحصر الوصول إليه عبر نطاقات CDN فقط.', 'ضبط مهلات الطلبات وحدود الاتصالات المتزامنة.']
-    }
-  }
+// 5. INCIDENT RESPONSE ASSISTANT (Plain-Language Guided Action Plan + Optional Specialist Technical Details)
+const LEGACY_TYPE_MAP = {
+  phishing: 'suspicious_link',
+  bruteforce: 'hacked_account',
+  malware: 'malware_virus',
+  ddos: 'weird_device'
 };
 
-export async function runIncidentAssistant({ incidentType = 'phishing', severity = 'High', assets = '', summary = '', question = '', lang = 'en' }) {
-  const key = PLAYBOOKS[incidentType] ? incidentType : 'phishing';
-  const pb = PLAYBOOKS[key];
-  const l = lang === 'ar' ? 'ar' : 'en';
+function makeStep(id, priority, titleAr, titleEn, whatAr, whatEn, whyAr, whyEn) {
+  return {
+    id,
+    priority, // 'urgent' | 'high' | 'recommended'
+    title: { ar: titleAr, en: titleEn },
+    whatToDo: { ar: whatAr, en: whatEn },
+    whyItMatters: { ar: whyAr, en: whyEn }
+  };
+}
 
+function buildGuidedIncidentPlan(rawType, answers = {}) {
+  const mappedType = LEGACY_TYPE_MAP[rawType] || rawType || 'suspicious_link';
+
+  if (mappedType === 'suspicious_link') {
+    const clicked = answers.clicked === 'yes';
+    const enteredData = answers.enteredData === 'yes';
+    const downloaded = answers.downloaded === 'yes';
+
+    const steps = [];
+    if (enteredData) {
+      steps.push(
+        makeStep(
+          'change-pass-now',
+          'urgent',
+          'غيّر كلمة مرور الحساب الذي أدخلته فوراً',
+          'Change the password of the account you entered immediately',
+          'افتح الموقع أو التطبيق الرسمي مباشرةً (لا تفتحه من الرابط المشبوه) وغيّر كلمة المرور إلى كلمة جديدة قوية ومختلفة تماماً. إذا كنت تستخدم نفس الكلمة في حسابات أخرى، غيّرها أيضاً.',
+          'Open the official website or app directly (never through the suspicious link) and set a new strong, unique password. Change it on any other account that reused it.',
+          'الصفحات المزيفة تسرق كلمة المرور فور كتابتها، وتغييرها بسرعة يمنع المهاجم من الدخول لحسابك.',
+          'Fake pages capture passwords the moment you type them; changing it fast locks the attacker out.'
+        ),
+        makeStep(
+          'signout-all-devices',
+          'urgent',
+          'سجّل الخروج من جميع الأجهزة المتصلة وفعّل التحقق بخطوتين',
+          'Sign out of all active devices and turn on two-step verification',
+          'ادخل إلى إعدادات الأمان في حسابك، اختر «الأجهزة المسجّلة» واضغط تسجيل الخروج من كل الأجهزة غير المعروفة، ثم فعّل رمز التحقق بخطوتين (2FA) عبر تطبيق المصادقة أو رسائل الهاتف.',
+          'Open your account Security settings, sign out of all unfamiliar devices, and enable two-step verification (2FA).',
+          'حتى لو حفظ المهاجم كلمة المرور القديمة، لن يستطيع البقاء داخل حسابك أو الدخول إليه مجدداً.',
+          'Even if the attacker captured your old password, ending sessions and adding 2FA blocks re-entry.'
+        )
+      );
+    }
+
+    if (downloaded) {
+      steps.push(
+        makeStep(
+          'delete-downloaded-file',
+          'urgent',
+          'لا تفتح الملف المحمّل واحذفه فوراً ثم افحص الجهاز',
+          'Do not open the downloaded file — delete it and scan your device',
+          'توجّه إلى مجلد التنزيلات (Downloads)، احذف الملف المشبوه دون تشغيله وأفرغ سلة المحذوفات. وإذا كنت قد ثبّتّه بالفعل، افصل الإنترنت واحذف التطبيق ثم افحص الجهاز بمضاد فيروسات موثوق.',
+          'Go to your Downloads folder, delete the file without opening it, and empty the trash. If already installed, disconnect from Wi-Fi/data, uninstall it, and scan with trusted antivirus.',
+          'الروابط المشبوهة غالباً تحمّل برامج تجسس تعمل بمجرد فتح الملف أو تثبيته.',
+          'Suspicious links often deliver spyware that activates as soon as the file is opened or installed.'
+        )
+      );
+    }
+
+    if (!enteredData && !downloaded && clicked) {
+      steps.push(
+        makeStep(
+          'close-tab-clear',
+          'urgent',
+          'أغلق الصفحة المشبوهة فوراً وامسح بيانات التصفح الأخيرة',
+          'Close the suspicious page immediately and clear recent browser data',
+          'أغلق علامة التبويب التي فتحت فيها الرابط، ثم افتح إعدادات المتصفح وامسح السجل وملفات الارتباط (Cookies) لآخر ساعة، وتأكد من عدم تحميل أي ملفات غريبة.',
+          'Close the browser tab right away, clear cookies and browsing data for the last hour, and check your Downloads folder for unexpected files.',
+          'بمجرد عدم كتابة بياناتك وعدم تثبيت ملفات يكون الخطر منخفضاً جداً، وإغلاق الصفحة يمنع أي محاولة خداع إضافية.',
+          'If you did not type credentials or install anything, risk is much lower; closing and clearing stops further prompts.'
+        )
+      );
+    }
+
+    if (!clicked && !enteredData && !downloaded) {
+      steps.push(
+        makeStep(
+          'stay-safe-dont-click',
+          'urgent',
+          'لا تضغط على الرابط ولا ترد على الرسالة',
+          'Do not click the link or reply to the message',
+          'أنت في أمان طالما لم تفتح الرابط ولم تدخل أي بيانات. لا تتفاعل مع المرسل ولا تضغط على أي زر داخل الرسالة حتى لو بدت عاجلة أو باسم بنك أو جهة رسمية.',
+          'You are safe as long as you did not open the link or share data. Do not reply or click any button even if it looks urgent.',
+          'الرد على رسائل الاحتيال يخبر المهاجم أن رقمك أو بريدك نشط مما يزيد الرسائل المشبوهة.',
+          'Replying confirms your number or email is active and invites more scam attempts.'
+        )
+      );
+    }
+
+    steps.push(
+      makeStep(
+        'block-report-sender',
+        'high',
+        'احظر المرسل وبلّغ عن الرسالة ثم احذفها',
+        'Block and report the sender, then delete the message',
+        'استخدم خيار «الإبلاغ عن رسالة مزعجة / احتيال» داخل واتساب أو البريد أو الرسائل، ثم احظر الرقم أو العنوان واحذف المحادثة.',
+        'Use the Report Spam/Phishing option in your messaging or email app, block the sender, and delete the message.',
+        'يحميك من الضغط على الرابط بالخطأ لاحقاً ويساعد المنصة على إيقاف حساب المحتال.',
+        'Prevents accidental clicks later and helps the platform shut down the scammer.'
+      ),
+      makeStep(
+        'monitor-alerts',
+        'recommended',
+        'راقب إشعارات البنك وحساباتك خلال الأيام القادمة',
+        'Watch for unusual account or bank alerts over the next few days',
+        'تحقّق من رسائل الدخول أو الحركات المالية، وإذا أدخلت معلومات بطاقة بنكية فاتصل بالبنك فوراً لإيقاف البطاقة وإصدار بديلة.',
+        'Check login alerts and bank messages. If you typed card details, call your bank immediately to freeze and replace the card.',
+        'الاكتشاف المبكر لأي محاولة استخدام لبياناتك يمنع الخسارة المالية أو فقدان الحسابات.',
+        'Catching unauthorized activity early prevents financial loss or account takeover.'
+      )
+    );
+
+    const riskLevel = enteredData || downloaded ? 'high' : clicked ? 'medium' : 'low';
+    return {
+      incidentType: 'suspicious_link',
+      title: { ar: 'التعامل مع رابط أو رسالة مشبوهة', en: 'Handling a Suspicious Link or Message' },
+      riskLevel,
+      reassurance: {
+        ar: enteredData
+          ? 'تصرّف بهدوء وسرعة: ابدأ بتغيير كلمة المرور الآن ولن يستغرق الأمر سوى دقائق لتأمين حسابك.'
+          : clicked
+            ? 'لا تقلق: طالما لم تكتب كلمة مرورك أو تثبّت ملفاً، يكفي إغلاق الصفحة وتنفيذ الخطوات التالية للاطمئنان.'
+            : 'أحسنت التصرف بعدم فتح الرابط! اتبع الخطوات السريعة التالية لحظر المرسل وحماية نفسك.',
+        en: enteredData
+          ? 'Stay calm and act quickly: changing your password first takes just a few minutes and secures your account.'
+          : 'You are in a strong position: follow the clear steps below to stay completely safe.'
+      },
+      steps,
+      technical: {
+        category: 'Phishing & Social Engineering (NIST SP 800-61)',
+        indicators: [
+          'Check sender domain, SPF/DKIM/DMARC headers, and URL destination without visiting.',
+          'Audit OAuth app permissions and inbox auto-forwarding rules if credentials were entered.'
+        ],
+        recommendedTool: { route: '/app/phishing-analyzer', labelAr: 'محلل روابط التصيد', labelEn: 'Phishing URL Analyzer' }
+      }
+    };
+  }
+
+  if (mappedType === 'hacked_account') {
+    const stillHasAccess = answers.canAccess !== 'no';
+    const reusedPassword = answers.reusedPassword === 'yes';
+    const noticedChanges = answers.noticedChanges === 'yes';
+
+    const steps = [];
+    if (stillHasAccess) {
+      steps.push(
+        makeStep(
+          'account-reset-pass',
+          'urgent',
+          'غيّر كلمة المرور فوراً من داخل إعدادات الحساب',
+          'Change your account password immediately in Settings',
+          'ادخل إلى إعدادات الأمان في الحساب الآن واختر كلمة مرور جديدة طويلة (12 حرفاً على الأقل) تجمع أحرفاً وأرقاماً ورموزاً ولم تستخدمها في أي مكان آخر.',
+          'Go to your account Security settings now and create a brand-new password (12+ characters) never used anywhere else.',
+          'هذا أول وأهم حاجز يمنع الشخص الآخر من الاستمرار في استخدام حسابك.',
+          'This is the fastest barrier to stop the intruder from keeping control of your account.'
+        )
+      );
+    } else {
+      steps.push(
+        makeStep(
+          'account-official-recovery',
+          'urgent',
+          'ابدأ استعادة الحساب من الصفحة الرسمية للمنصة فوراً',
+          'Start official account recovery immediately',
+          'اضغط «نسيت كلمة المرور / حسابي مخترق» في التطبيق الرسمي (فيسبوك، إنستغرام، جيميل، تيليغرام...) واستخدم بريدك أو رقم هاتفك الأصلي لإثبات ملكيتك واستعادة الدخول. احذر من أي شخص يعرض استرجاع الحساب مقابل مال.',
+          'Use the official "Forgot Password / Compromised Account" recovery page with your original email/phone. Beware of anyone charging money to recover accounts.',
+          'المنصة الرسمية هي الجهة الوحيدة التي تملك صلاحية إعادة الحساب وإخراج المخترق.',
+          'Only the official platform can verify ownership and forcibly remove the attacker.'
+        )
+      );
+    }
+
+    steps.push(
+      makeStep(
+        'kick-all-sessions',
+        'urgent',
+        'أخرج جميع الأجهزة الأخرى من حسابك',
+        'Sign out all other logged-in devices',
+        'في إعدادات الأمان ابحث عن «الأجهزة النشطة» أو «أماكن تسجيل الدخول»، واضغط تسجيل الخروج من كل الأجهزة التي لا تعرفها.',
+        'In Security settings, find Active Sessions / Where You Are Logged In and log out every unfamiliar device.',
+        'تغيير كلمة المرور وحده قد يترك بعض الأجهزة مفتوحة، وإنهاء الجلسات يقطع وصول المخترق فوراً.',
+        'Changing the password alone may leave active sessions open; ending sessions cuts off access immediately.'
+      ),
+      makeStep(
+        'enable-2fa',
+        'high',
+        'فعّل المصادقة بخطوتين (رمز التحقق عند الدخول)',
+        'Turn on Two-Factor Authentication (2FA)',
+        'فعّل التحقق بخطوتين عبر تطبيق مصادقة (مثل Google Authenticator) أو رسالة SMS، واحفظ رموز الاسترداد الاحتياطية في مكان آمن.',
+        'Enable 2FA using an authenticator app (like Google Authenticator) or SMS, and store backup recovery codes safely.',
+        'يجعل اختراق الحساب صعباً جداً حتى لو عرف شخص كلمة المرور.',
+        'Makes account takeover very difficult even if someone learns your password.'
+      )
+    );
+
+    if (reusedPassword) {
+      steps.push(
+        makeStep(
+          'change-reused-accounts',
+          'high',
+          'غيّر كلمة المرور في باقي حساباتك المشابهة (خاصة البريد الإلكتروني)',
+          'Update the same password on your other accounts (especially email)',
+          'ابدأ ببريدك الإلكتروني الرئيسي ثم الحسابات البنكية ومواقع التواصل، واجعل لكل حساب كلمة مرور مختلفة.',
+          'Start with your primary email, then banking and social accounts, giving each one its own unique password.',
+          'المخترقون يجربون نفس البريد وكلمة المرور تلقائياً على بقية المواقع.',
+          'Attackers automatically test stolen email/password pairs across other popular services.'
+        )
+      );
+    }
+
+    if (noticedChanges) {
+      steps.push(
+        makeStep(
+          'check-recovery-warn-friends',
+          'high',
+          'تحقّق من رقم الهاتف والبريد البديل وحذّر أصدقاءك',
+          'Check recovery email/phone and warn your contacts',
+          'تأكد أن المخترق لم يضف بريده أو رقمه لاستعادة الحساب، وأخبر أصدقاءك وعائلتك بعدم فتح أي رابط أو تحويل مال إذا وصلتهم رسالة غريبة من حسابك.',
+          'Verify the attacker did not add their own recovery phone/email or forwarding rules, and warn friends to ignore strange messages sent from your account.',
+          'يمنع المخترق من سرقة الحساب مرة ثانية ويحمي أصدقاءك من الوقوع في الاحتيال باسمك.',
+          'Stops the attacker from reclaiming the account and protects your contacts from impersonation scams.'
+        )
+      );
+    }
+
+    return {
+      incidentType: 'hacked_account',
+      title: { ar: 'استعادة وتأمين حساب مخترق', en: 'Securing & Recovering a Hacked Account' },
+      riskLevel: stillHasAccess ? 'high' : 'critical',
+      reassurance: {
+        ar: stillHasAccess
+          ? 'الخبر الجيد أنك ما زلت تستطيع الدخول للحساب! نفّذ الخطوة الأولى الآن لطرد أي شخص آخر وتأمينه بالكامل.'
+          : 'لا داعي للذعر: ابدأ بخطوة الاستعادة الرسمية الآن ولا تشارك أي رمز تحقق يصل لهاتفك مع أي شخص.',
+        en: stillHasAccess
+          ? 'Good news: you still have access! Complete Step 1 right away to lock the intruder out.'
+          : 'Stay calm: start the official platform recovery process first and never share verification codes with anyone.'
+      },
+      steps,
+      technical: {
+        category: 'Account Takeover / Credential Compromise (NIST SP 800-61)',
+        indicators: [
+          'Revoke all OAuth tokens, active refresh sessions, and unauthorized MFA devices.',
+          'Inspect mailbox forwarding rules, delegated access, and recent login IP/ASN history.'
+        ],
+        recommendedTool: { route: '/app/password-security', labelAr: 'فاحص قوة كلمات المرور', labelEn: 'Password Security Checker' }
+      }
+    };
+  }
+
+  if (mappedType === 'malware_virus') {
+    const deviceKind = answers.deviceType || 'android';
+    const ransomware = answers.ransomware === 'yes';
+    const sideloaded = answers.sideloaded === 'yes';
+
+    const steps = [];
+    steps.push(
+      makeStep(
+        'disconnect-internet',
+        'urgent',
+        'افصل الجهاز عن الإنترنت فوراً (الواي فاي والبيانات)',
+        'Disconnect the device from the internet immediately (Wi-Fi & mobile data)',
+        'فعّل وضع الطيران على الهاتف أو افصل كابل الإنترنت والواي فاي على الحاسوب فوراً قبل القيام بأي خطوة أخرى.',
+        'Turn on Airplane Mode on your phone or disable Wi-Fi / unplug Ethernet on your computer right now.',
+        'فصل الإنترنت يوقف البرنامج الضار عن إرسال ملفاتك أو صورك للمهاجم أو الانتشار لأجهزة أخرى في المنزل.',
+        'Cutting internet access stops malware from stealing files, receiving commands, or spreading to other devices.'
+      )
+    );
+
+    if (ransomware) {
+      steps.push(
+        makeStep(
+          'do-not-pay-ransom',
+          'urgent',
+          'لا تدفع أي مبلغ مالي ولا تحذف الملفات المشفّرة حالياً',
+          'Do not pay any ransom and do not delete encrypted files yet',
+          'التقط صورة لرسالة الفدية بهاتف آخر كدليل، ولا تتواصل مع المبتز أو تدفع له لأن الدفع لا يضمن استرجاع ملفاتك. احتفظ بنسخة من الملفات المشفرة على قرص خارجي منفصل فقد تتوفر أداة فك تشفير مجانية لاحقاً.',
+          'Take a photo of the ransom note using another phone, never pay (paying rarely guarantees recovery), and keep backups separate.',
+          'الدفع يشجع المهاجمين على طلب المزيد وغالباً لا يعيد الملفات، بينما حفظ الدليل يفيد في الاستعادة أو الإبلاغ.',
+          'Paying rarely guarantees file recovery and funds attackers; keeping evidence helps legitimate recovery.'
+        )
+      );
+    }
+
+    if (sideloaded || deviceKind === 'android') {
+      steps.push(
+        makeStep(
+          'remove-suspicious-apps',
+          'high',
+          'احذف التطبيقات المشبوهة أو المثبّتة من خارج المتجر الرسمي',
+          'Uninstall suspicious or outside-store apps',
+          deviceKind === 'windows'
+            ? 'افتح «التطبيقات المثبّتة» في إعدادات ويندوز ورتّبها حسب تاريخ التثبيت، ثم احذف أي برنامج غريب ثُبّت مؤخراً.'
+            : 'ادخل إلى الإعدادات ← التطبيقات ← راجع آخر التطبيقات المثبّتة واحذف أي تطبيق لا تعرفه أو حمّلته كملف APK. إذا رفض الحذف، ألغِ تفعيله أولاً من «تطبيقات مسؤول الجهاز» و«إمكانية الوصول».',
+          deviceKind === 'windows'
+            ? 'Open Windows Settings > Installed Apps, sort by install date, and uninstall any unrecognized recent software.'
+            : 'Open Settings > Apps and uninstall unrecognized or sideloaded apps. If uninstall is blocked, revoke Device Admin & Accessibility first.',
+          'أغلب برامج التجسس والفيروسات على الهواتف والحواسيب تختبئ كتطبيقات عادية بأسماء مضللة.',
+          'Most spyware and adware hides inside recently installed or outside-store apps.'
+        )
+      );
+    }
+
+    steps.push(
+      makeStep(
+        'run-trusted-scan',
+        'high',
+        'افحص الجهاز بأداة حماية رسمية وموثوقة',
+        'Run a full scan with trusted built-in security software',
+        deviceKind === 'windows'
+          ? 'افتح «أمن Windows (Windows Security)» ← «الحماية من الفيروسات» ← اختر «فحص كامل (Full Scan)» أو «فحص Microsoft Defender دون اتصال».'
+          : 'افتح متجر Google Play ← اضغط صورتك ← «Play Protect» ← اضغط «فحص (Scan)». كما يمكنك ربط هاتفك عبر أداة «فاحص الأجهزة عبر USB» في موقعنا لفحص التطبيقات والصلاحيات.',
+        deviceKind === 'windows'
+          ? 'Open Windows Security > Virus & threat protection > run a Full Scan or Microsoft Defender Offline scan.'
+          : 'Open Google Play > Play Protect > tap Scan. You can also inspect Android apps & permissions using our USB Device Inspector.',
+        'أدوات الحماية الرسمية تفحص النظام بعمق وتزيل البرامج الضارة المعروفة بأمان.',
+        'Official security scanners inspect files safely and quarantine known threats.'
+      ),
+      makeStep(
+        'change-passwords-clean-device',
+        'recommended',
+        'غيّر كلمات مرورك المهمة من جهاز آخر نظيف وحدّث النظام',
+        'Change key passwords from another clean device and update your OS',
+        'استخدم هاتفاً أو حاسوباً آخر موثوقاً لتغيير كلمة مرور بريدك وحساباتك البنكية، وبعد تنظيف الجهاز حدّث النظام والتطبيقات لآخر إصدار. وإذا استمر الاختراق فالحل الجذري هو إعادة ضبط المصنع بعد نسخ صورك وملفاتك الشخصية فقط.',
+        'Use a separate clean device to change banking/email passwords. After cleanup, update your OS; if symptoms persist, back up personal photos/docs only and factory-reset.',
+        'يضمن عدم سرقة كلمات مرورك الجديدة لو كان الفيروس ما زال يراقب الشاشة.',
+        'Ensures your new passwords cannot be captured if malware was still watching the infected device.'
+      )
+    );
+
+    return {
+      incidentType: 'malware_virus',
+      title: { ar: 'التخلص من فيروس أو برنامج ضار', en: 'Handling a Virus or Malicious Program' },
+      riskLevel: ransomware ? 'critical' : 'high',
+      reassurance: {
+        ar: 'أهم خطوة تبدأ بها الآن هي فصل الإنترنت عن الجهاز لإيقاف أي ضرر فوري، ثم اتباع التنظيف خطوة بخطوة.',
+        en: 'Your most important move right now is disconnecting from the internet to halt damage, then cleaning step by step.'
+      },
+      steps,
+      technical: {
+        category: 'Malware / Ransomware Containment & Eradication (NIST SP 800-61)',
+        indicators: [
+          'Isolate host from LAN/Wi-Fi; inspect SHA-256 hashes of suspicious files via File Hash Analyzer.',
+          'Check startup persistence, Accessibility/Device Admin bindings, and unauthorized certificates.'
+        ],
+        recommendedTool: { route: '/app/file-hash-analyzer', labelAr: 'محلل بصمة الملفات', labelEn: 'File Hash Analyzer' }
+      }
+    };
+  }
+
+  if (mappedType === 'data_leak') {
+    const leakType = answers.leakType || 'passwords';
+    const extortion = answers.extortion === 'yes';
+
+    const steps = [];
+    if (extortion) {
+      steps.push(
+        makeStep(
+          'stop-extortion-evidence',
+          'urgent',
+          'توقّف عن الرد على المبتز ولا تدفع أي مبلغ واحفظ الأدلة فوراً',
+          'Stop replying to the blackmailer, never pay, and save evidence immediately',
+          'التقط لقطات شاشة (Screenshots) للرسائل والحسابات والأرقام المهددة دون حذفها قبل التوثيق، ولا ترسل أي صور أو أموال إضافية. ثم احظر المبتز وتوجّه للإبلاغ لدى الجهات الرسمية المختصة بمكافحة الابتزاز الإلكتروني.',
+          'Take screenshots of all threats, usernames, and phone numbers as evidence. Never pay or send more info, block the sender, and report to official cybercrime authorities.',
+          'الدفع أو الخضوع للمبتز لا يوقفه أبداً بل يدفعه لطلب المزيد، وتوثيق الأدلة هو ما يحميك قانونياً.',
+          'Paying blackmailers leads to repeated demands; preserving evidence protects you legally.'
+        )
+      );
+    } else if (leakType === 'financial') {
+      steps.push(
+        makeStep(
+          'freeze-bank-card',
+          'urgent',
+          'أوقف بطاقتك البنكية فوراً عبر التطبيق أو الاتصال بالبنك',
+          'Freeze or cancel your bank card immediately',
+          'افتح تطبيق البنك واضغط «تجميد البطاقة / Freeze Card» أو اتصل بخدمة العملاء فوراً لإيقاف البطاقة وإصدار بطاقة جديدة، وراجع آخر الحركات المالية.',
+          'Open your banking app to freeze the card or call your bank right now to cancel and replace it, and review recent transactions.',
+          'إيقاف البطاقة خلال دقائق يمنع سحب أي مبلغ مالي قبل استخدام البيانات المسربة.',
+          'Freezing the card within minutes stops unauthorized charges before stolen details are abused.'
+        )
+      );
+    } else {
+      steps.push(
+        makeStep(
+          'secure-core-accounts',
+          'urgent',
+          'غيّر كلمات مرور بريدك وحساباتك الأساسية وفعّل التحقق بخطوتين',
+          'Change passwords on your email & key accounts and turn on 2FA',
+          'ابدأ بالبريد الإلكتروني الرئيسي ثم الحسابات المرتبطة به، ضع كلمة مرور قوية جديدة لكل حساب وفعّل التحقق بخطوتين فوراً.',
+          'Start with your primary email and linked accounts; set strong unique passwords and enable two-step verification.',
+          'البريد الإلكتروني هو مفتاح استعادة باقي الحسابات، وتأمينه يمنع استغلال المعلومات المسربة.',
+          'Your email is the master key to other accounts; locking it stops attackers from exploiting leaked info.'
+        )
+      );
+    }
+
+    steps.push(
+      makeStep(
+        'privacy-lockdown',
+        'high',
+        'اجعل حساباتك خاصة وراجع من يستطيع رؤية معلوماتك',
+        'Lock down your social media privacy settings',
+        'اضبط خصوصية حساباتك (فيسبوك، إنستغرام، تيليغرام، واتساب) لإخفاء رقم هاتفك وصورك وقائمة الأصدقاء عن الغرباء، وأوقف السماح بإضافتك للمجموعات من غير جهات الاتصال.',
+        'Set your social profiles to Private, hide your phone number and friend list from strangers, and restrict group invites.',
+        'يقلل من قدرة أي شخص على جمع معلومات إضافية عنك أو التواصل مع معارفك.',
+        'Limits how much extra personal information anyone can gather about you or your family.'
+      ),
+      makeStep(
+        'watch-scam-calls',
+        'high',
+        'احذر من المكالمات والرسائل التي تدّعي أنها من البنك أو الدعم الفني',
+        'Beware of follow-up calls or messages pretending to be support or your bank',
+        'بعد أي تسريب بيانات، قد يتصل بك محتالون ويعرفون اسمك أو رقمك لإقناعك بإعطائهم رمز التحقق (OTP). لا تُعطِ أي رمز يصلك برسالة لأي شخص مهما كان.',
+        'Scammers often use leaked names or phone numbers to sound legitimate and ask for SMS verification codes. Never share OTP codes with anyone.',
+        'معرفة شخص لاسمك أو رقمك لا تعني أنه جهة رسمية؛ رمز التحقق سري لك وحدك.',
+        'Knowing your name or number does not prove someone is legitimate; verification codes are strictly private.'
+      ),
+      makeStep(
+        'remove-old-copies',
+        'recommended',
+        'احذف النسخ الحساسة غير الضرورية من المحادثات والسحابة',
+        'Remove unnecessary copies of IDs or sensitive documents from chats',
+        'راجع صور الهوية أو البطاقات المحفوظة في المحادثات أو الرسائل المحفوظة واحذفها من الأماكن التي لا تحتاجها فيها، وتأكد من قفل النسخ الاحتياطية بكلمة مرور.',
+        'Delete old photos of IDs, cards, or passwords stored in chat threads and ensure cloud backups are protected with 2FA.',
+        'يمنع تكرار تسريب نفس المعلومات مستقبلاً إذا تعرّض أي تطبيق لاختراق.',
+        'Prevents the same sensitive documents from leaking again if an app is ever compromised.'
+      )
+    );
+
+    return {
+      incidentType: 'data_leak',
+      title: { ar: 'التعامل مع تسريب المعلومات الشخصية', en: 'Responding to a Personal Data Leak' },
+      riskLevel: extortion || leakType === 'financial' ? 'critical' : 'high',
+      reassurance: {
+        ar: 'خذ نفساً عميقاً واتبع الخطوات بهدوء: حماية حساباتك الأساسية وتجميد أي بطاقة متأثرة وتوثيق الأدلة هي أقوى خطوات الأمان.',
+        en: 'Stay calm and work step by step: locking core accounts, freezing affected cards, and keeping evidence keeps you protected.'
+      },
+      steps,
+      technical: {
+        category: 'Personal Data Exposure & Privacy Incident (NIST SP 800-61)',
+        indicators: [
+          'Rotate exposed credentials, audit active sessions, and document threat actor handles/timestamps.',
+          'Monitor financial statements and review connected third-party app authorizations.'
+        ],
+        recommendedTool: { route: '/app/password-security', labelAr: 'فاحص أمان كلمات المرور', labelEn: 'Password Security Checker' }
+      }
+    };
+  }
+
+  // Default / 5th Scenario: weird_device (نشاط غريب على الجهاز)
+  const symptom = answers.symptom || 'battery';
+  const gaveDeviceOrApp = answers.gaveDeviceOrApp === 'yes';
+  const deviceKind = answers.deviceKind || 'phone';
+
+  const steps = [];
+  steps.push(
+    makeStep(
+      'check-recent-apps-perms',
+      'urgent',
+      deviceKind === 'computer'
+        ? 'افحص البرامج التي تعمل تلقائياً في الخلفية واحذف أي برنامج غريب'
+        : 'راجع التطبيقات المثبّتة وصلاحيات إمكانية الوصول ومسؤول الجهاز الآن',
+      deviceKind === 'computer'
+        ? 'Check background startup programs and remove anything unfamiliar'
+        : 'Review installed apps, Accessibility, and Device Admin permissions now',
+      deviceKind === 'computer'
+        ? 'افتح مدير المهام (Task Manager) وتبويب «بدء التشغيل (Startup)» وعطّل أي برنامج غير معروف، ثم احذفه من «التطبيقات المثبّتة».'
+        : 'افتح الإعدادات ← «إمكانية الوصول (Accessibility)» وعطّل أي تطبيق لا تعرفه، ثم افتح «تطبيقات مسؤول الجهاز (Device Admin)» وألغِ تفعيل أي تطبيق مشبوه، بعدها احذف أي تطبيق غريب من قائمة التطبيقات.',
+      deviceKind === 'computer'
+        ? 'Open Task Manager > Startup Apps, disable anything unfamiliar, then uninstall it from Installed Apps.'
+        : 'Open Settings > Accessibility and disable unfamiliar services, check Device Admin apps, then uninstall any app you do not recognize.',
+      'برامج التجسس والتتبع تعتمد على هذه الصلاحيات للعمل بالخلفية وتسبب بطئاً وسحب بطارية وحرارة غير طبيعية.',
+      'Spyware and tracking apps rely on background and accessibility rights, often causing battery drain and strange behavior.'
+    )
+  );
+
+  if (gaveDeviceOrApp) {
+    steps.push(
+      makeStep(
+        'check-spyware-usb-and-sharing',
+        'urgent',
+        'تحقّق من مشاركة الموقع والأجهزة المرتبطة بحساباتك',
+        'Check location sharing and linked devices on your accounts',
+        'افتح خرائط جوجل (Google Maps) ← مشاركة الموقع، وافتح واتساب ← «الأجهزة المرتبطة (Linked Devices)»، وأزل أي جهاز أو مشاركة موقع لم توافق عليها. كما يمكنك فحص الهاتف بكابل عبر أداة «فاحص الأجهزة عبر USB» في موقعنا.',
+        'Check Google Maps Location Sharing and WhatsApp Linked Devices and remove any unauthorized links. You can also scan Android via our USB Device Inspector.',
+        'عندما يمسك شخص آخر هاتفك لدقائق، أسرع طريقة للمراقبة هي ربط واتساب ويب أو تفعيل مشاركة الموقع.',
+        'When someone gets brief physical access to your phone, linking WhatsApp Web or location sharing is a very common trick.'
+      )
+    );
+  }
+
+  steps.push(
+    makeStep(
+      'review-mic-cam-perms',
+      'high',
+      symptom === 'camera_mic'
+        ? 'اسحب صلاحيات الكاميرا والميكروفون والموقع من التطبيقات غير الضرورية'
+        : 'راجع استهلاك البطارية ومدير الأذونات لمعرفة التطبيق المسبب للنشاط',
+      symptom === 'camera_mic'
+        ? 'Revoke Camera, Microphone, and Location permissions from unnecessary apps'
+        : 'Check Battery usage and Permission Manager to spot the active app',
+      'افتح الإعدادات ← الخصوصية ← «مدير الأذونات (Permission Manager)»، وراجع التطبيقات التي تستخدم الكاميرا والميكروفون والرسائل والموقع، واجعلها «أثناء استخدام التطبيق فقط» أو «عدم السماح».',
+      'Open Settings > Privacy > Permission Manager and inspect apps with Camera, Mic, SMS, and Location access; switch them to "While using app" or "Deny".',
+      'يوقف أي تطبيق فضولي من التسجيل أو التتبع في الخلفية دون علمك.',
+      'Prevents intrusive apps from recording or tracking you silently in the background.'
+    ),
+    makeStep(
+      'check-certificates-vpn',
+      'high',
+      'تأكد من عدم وجود VPN غريب أو شهادات أمان مضافة يدوياً',
+      'Check for unfamiliar VPN apps or custom security profiles',
+      'في إعدادات الشبكة / الأمان تحقّق من قسم VPN و«ملفات التعريف / شهادات المستخدم»؛ إذا وجدت VPN أو ملف تعريف لم تقم بتثبيته بنفسك فاحذفه فوراً.',
+      'Check Settings > VPN and User Credentials / Device Management profiles; delete any VPN or profile you did not intentionally install.',
+      'ملفات التعريف وخدمات الـ VPN المجهولة قد تمرّر اتصالاتك عبر خادم شخص آخر.',
+      'Unknown VPNs or custom profiles can route your internet traffic through an attacker.'
+    ),
+    makeStep(
+      'update-and-lock',
+      'recommended',
+      'حدّث النظام وغيّر رمز قفل الشاشة، وأعد ضبط المصنع عند استمرار الشك',
+      'Update your OS, change your screen lock PIN, or factory-reset if doubt persists',
+      'ثبّت آخر تحديث للنظام وغيّر رمز قفل الشاشة إلى رمز جديد، وإذا استمر النشاط الغريب بعد كل الخطوات فانسخ صورك وأرقامك فقط ثم قم بإعادة ضبط المصنع لتنظيف الجهاز بالكامل.',
+      'Install the latest OS update and change your screen lock PIN. If suspicious behavior persists, back up personal photos/contacts only and perform a factory reset.',
+      'التحديثات تغلق الثغرات الأمنية، وإعادة ضبط المصنع تزيل أغلب برامج التجسس العنيدة نهائياً.',
+      'Updates patch known flaws, and a clean factory reset removes persistent spyware.'
+    )
+  );
+
+  return {
+    incidentType: 'weird_device',
+    title: { ar: 'فحص ومعالجة نشاط غريب على الجهاز', en: 'Checking Strange Activity on Your Device' },
+    riskLevel: gaveDeviceOrApp || symptom === 'camera_mic' ? 'high' : 'medium',
+    reassurance: {
+      ar: 'ملاحظة النشاط الغريب مبكراً خطوة ذكية! ليس كل بطء أو سخونة يعني اختراقاً، لكن تنفيذ الخطوات التالية يكشف السبب ويؤمّن جهازك.',
+      en: 'Noticing strange behavior early is smart! Not every slowdown is a hack, and these clear steps will find the cause and secure your device.'
+    },
+    steps,
+    technical: {
+      category: 'Endpoint Anomaly & Potential Stalkerware Triage (NIST SP 800-61)',
+      indicators: [
+        'Inspect Accessibility services, Device Admin apps, User CA certs, active VPN/MDM profiles, and linked messaging sessions.',
+        'Use USB Device Security Inspector (ADB / Local Agent) for read-only package & permission verification.'
+      ],
+      recommendedTool: { route: '/app/usb-inspector', labelAr: 'فاحص الأجهزة عبر USB', labelEn: 'USB Device Inspector' }
+    }
+  };
+}
+
+export async function runIncidentAssistant({
+  incidentType = 'suspicious_link',
+  answers = {},
+  severity = 'High',
+  assets = '',
+  summary = '',
+  question = '',
+  lang = 'ar'
+}) {
+  const l = lang === 'ar' ? 'ar' : 'en';
+  const plan = buildGuidedIncidentPlan(incidentType, answers || {});
+
+  const numberedSteps = plan.steps.map((step, index) => ({
+    ...step,
+    stepNumber: index + 1,
+    isFirstUrgent: index === 0
+  }));
+
+  const extraNote = String(question || summary || '').trim();
   let aiNarrative = null;
-  let aiProvider = 'nist-800-61-engine';
+  let aiProvider = 'guided-response-engine';
 
   // Optional live Gemini API call if GEMINI_API_KEY is configured in backend/.env (never exposed to frontend)
-  if (process.env.GEMINI_API_KEY && question.trim()) {
+  if (process.env.GEMINI_API_KEY && extraNote) {
     try {
-      const prompt = `You are a defensive Cybersecurity Incident Response Assistant (NIST SP 800-61). Respond concisely in ${l === 'ar' ? 'Arabic' : 'English'}.
-Incident Type: ${pb.title.en}
-Severity: ${severity}
-Affected Assets: ${assets || 'Not specified'}
-Summary: ${summary || 'Not specified'}
-Analyst Question: ${question}`;
+      const prompt = `You are a friendly personal cybersecurity helper for everyday non-technical users. Respond in simple, clear ${l === 'ar' ? 'Arabic' : 'English'} without complex jargon. Never claim you automatically blocked an attacker or deleted a virus.
+Problem: ${plan.title.en}
+User answers: ${JSON.stringify(answers || {})}
+User note: ${extraNote}
+Give 3-4 short calm sentences tailored to their note.`;
 
       const gemRes = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY.trim())}`,
@@ -822,32 +1327,46 @@ Analyst Question: ${question}`;
         }
       }
     } catch {
-      // Fall back cleanly to structured NIST 800-61 engine without failing the request
+      // Fall back cleanly to guided response engine
     }
   }
 
-  if (!aiNarrative && question.trim()) {
+  if (!aiNarrative && extraNote) {
     aiNarrative =
       l === 'ar'
-        ? `[محرك الاستجابة NIST SP 800-61] بخصوص استفسارك حول (${pb.title.ar}) بدرجة خطورة (${severity}): ابدأ بعزل الأصل المتأثر (${assets || 'غير محدد'})، ثم نفّذ خطوات الاحتواء والاستئصال الموثقة أدناه واحفظ جميع الأدلة الزمنية.`
-        : `[NIST SP 800-61 Playbook Engine] Regarding "${question.trim()}" for ${pb.title.en} (${severity}): prioritize isolating affected assets (${assets || 'unspecified'}), preserving volatile evidence/timestamps, and executing the containment & eradication checklist below.`;
+        ? `بخصوص ما ذكرته («${extraNote.slice(0, 140)}»): ابدأ فوراً بالخطوة رقم 1 المميّزة بالأعلى لأنها الأهم لإيقاف أي ضرر، ثم أكمل بقية الخطوات بالترتيب وعلّم كل خطوة عند إنهائها.`
+        : `Regarding what you shared ("${extraNote.slice(0, 140)}"): start immediately with Step 1 highlighted at the top to stop any immediate harm, then work through the remaining steps in order.`;
   }
+
+  // Keep structured NIST phases in technical response for specialist drawer & backwards compatibility
+  const urgentSteps = numberedSteps.filter((s) => s.priority === 'urgent').map((s) => s.title[l]);
+  const highSteps = numberedSteps.filter((s) => s.priority === 'high').map((s) => s.title[l]);
+  const recSteps = numberedSteps.filter((s) => s.priority === 'recommended').map((s) => s.title[l]);
 
   return {
     tool: 'Incident Response Assistant',
     generatedAt: new Date().toISOString(),
     engineMode: aiProvider,
+    automatedActionsPerformed: false,
+    honestyNotice: {
+      ar: 'ملاحظة مهمة: هذا المساعد يقدّم لك خطة إرشادية عملية تنفّذها بنفسك خطوة بخطوة لحماية جهازك وحساباتك، ولا يقوم تلقائياً بحظر المهاجمين أو حذف الفيروسات عن بُعد.',
+      en: 'Important Note: This assistant provides clear, step-by-step guidance that you perform yourself. It does not automatically block attackers or remove viruses remotely.'
+    },
     geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
-    incidentType: key,
-    title: pb.title,
-    severity,
+    incidentType: plan.incidentType,
+    title: plan.title,
+    riskLevel: plan.riskLevel,
+    severity: severity || plan.riskLevel,
     assets: assets || (l === 'ar' ? 'غير محدد' : 'Not specified'),
-    summary: summary || (l === 'ar' ? 'لا يوجد وصف إضافي' : 'No additional summary provided'),
+    summary: extraNote || (l === 'ar' ? 'لا يوجد وصف إضافي' : 'No additional details provided'),
+    reassurance: plan.reassurance,
     aiNarrative,
+    steps: numberedSteps,
+    technical: plan.technical,
     phases: [
-      { id: 'triage', name: { en: '1. Detection & Triage', ar: '1. الرصد والفرز الأولي' }, steps: pb.triage[l] },
-      { id: 'containment', name: { en: '2. Containment', ar: '2. الاحتواء والعزل' }, steps: pb.containment[l] },
-      { id: 'eradication', name: { en: '3. Eradication & Recovery', ar: '3. الاستئصال والتعافي' }, steps: pb.eradication[l] }
+      { id: 'triage', name: { en: '1. Immediate Priority', ar: '1. الأولوية الفورية' }, steps: urgentSteps.length ? urgentSteps : [numberedSteps[0]?.title[l]] },
+      { id: 'containment', name: { en: '2. Protection & Cleanup', ar: '2. الحماية والتنظيف' }, steps: highSteps.length ? highSteps : [numberedSteps[1]?.title[l] || numberedSteps[0]?.title[l]] },
+      { id: 'eradication', name: { en: '3. Follow-up & Prevention', ar: '3. المتابعة والوقاية' }, steps: recSteps.length ? recSteps : [numberedSteps[numberedSteps.length - 1]?.title[l]] }
     ]
   };
 }

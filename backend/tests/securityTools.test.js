@@ -46,16 +46,29 @@ test('IP Reputation Checker rejects invalid IPs and identifies RFC1918 private I
   assert.equal(priv.scope, 'private-reserved');
 });
 
-test('Incident Response Assistant returns NIST 800-61 phases cleanly', async () => {
+test('Incident Response Assistant returns plain-language prioritized plan and specialist details cleanly', async () => {
   const res = await runIncidentAssistant({
-    incidentType: 'malware',
-    severity: 'Critical',
-    assets: 'SOC-Workstation-04',
-    question: 'What is the immediate containment step?',
-    lang: 'en'
+    incidentType: 'suspicious_link',
+    answers: { clicked: 'yes', enteredData: 'yes', downloaded: 'no' },
+    question: 'أدخلت كلمة مروري بالخطأ',
+    lang: 'ar'
   });
+  assert.equal(res.incidentType, 'suspicious_link');
+  assert.equal(res.automatedActionsPerformed, false);
+  assert.ok(Array.isArray(res.steps) && res.steps.length >= 3);
+  assert.equal(res.steps[0].stepNumber, 1);
+  assert.equal(res.steps[0].isFirstUrgent, true);
+  assert.ok(res.steps[0].whatToDo.ar.length > 10);
+  assert.ok(res.steps[0].whyItMatters.ar.length > 10);
   assert.equal(res.phases.length, 3);
   assert.ok(res.aiNarrative.length > 20);
+
+  const leak = await runIncidentAssistant({
+    incidentType: 'data_leak',
+    answers: { leakType: 'personal', extortion: 'yes' },
+    lang: 'ar'
+  });
+  assert.equal(leak.steps[0].id, 'stop-extortion-evidence');
 });
 
 test('IP Security PDF generator outputs valid PDF buffer', async () => {
