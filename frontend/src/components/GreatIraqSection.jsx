@@ -236,8 +236,8 @@ export function GreatIraqSection({ lang = 'ar' }) {
           {/* Main Patriotic Headline */}
           <h3 className="font-display text-2xl sm:text-3xl lg:text-[2.15rem] font-extrabold leading-[1.42] tracking-tight bg-gradient-to-b from-white via-slate-100 to-slate-300 bg-clip-text text-transparent drop-shadow-[0_4px_20px_rgba(168,85,247,0.18)] max-w-2xl">
             {isAr
-              ? 'العراق العظيم… أرض الحضارة، وموطن العزّة والشموخ'
-              : 'Great Iraq… Land of Civilization, Home of Pride and Majesty'}
+              ? 'بلاد الرافدين • مهد الحضارات • أرض العزّة والشموخ'
+              : 'Mesopotamia • Cradle of Civilizations • Land of Pride and Majesty'}
           </h3>
 
           {/* Refined Subheadline */}
@@ -262,12 +262,6 @@ export function GreatIraqSection({ lang = 'ar' }) {
                 <span>
                   {isAr ? 'أصالة الرافدين • ريادة الأمن السيبراني' : 'Mesopotamian Heritage • Cybersecurity Leadership'}
                 </span>
-              </span>
-              <span className="hidden sm:inline text-slate-600" aria-hidden="true">
-                |
-              </span>
-              <span className="text-slate-300/80 font-mono text-[11px]" dir="ltr">
-                18 GOVERNORATES • 3D METALLIC CONSTELLATION
               </span>
             </div>
           </div>
