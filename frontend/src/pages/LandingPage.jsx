@@ -7,7 +7,6 @@ import { AboutFounderSection } from '../components/AboutFounderSection';
 import { SecurityPillarsSection } from '../components/SecurityPillarsSection';
 import { AuroraCyberBackground } from '../components/AuroraCyberBackground';
 import { GlowingServiceCard } from '../components/GlowingServiceCard';
-import { IraqThreatMapSection } from '../components/IraqThreatMapSection';
 import { LiveThreatRadar } from '../components/LiveThreatRadar';
 import { ServiceIcon } from '../components/ServiceIcon';
 import { SimulatedBadge } from '../components/SimulatedBadge';
@@ -127,9 +126,6 @@ export function LandingPage() {
           ))}
         </div>
       </section>
-
-      {/* Independent Major Section: IRAQ CYBER THREAT INTELLIGENCE MAP */}
-      <IraqThreatMapSection lang={lang} />
 
       {/* Hybrid Visual & Full-Stack Architecture Highlight */}
       <section className="py-12 px-4 sm:px-6 max-w-7xl mx-auto">
