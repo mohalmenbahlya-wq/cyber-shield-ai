@@ -177,30 +177,67 @@ export function SecurityPillarsSection({ lang = 'ar' }) {
         {/* Luminous Top Edge Hairline */}
         <div className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-cyan-400/80 to-transparent" />
 
-        {/* Exact Royal 3D Gold & Neon Purple Banner */}
+        {/* Seamless Floating Royal 3D Gold & Neon Purple Banner (Frameless Native Integration) */}
         <div className="relative z-10 max-w-6xl mx-auto mb-10">
           <h2 className="sr-only">
             {lang === 'ar' ? 'أمانك الرقمي — أولويتنا' : 'Your Digital Safety — Our Priority'}
           </h2>
 
-          <div className="royal-banner-frame relative overflow-hidden rounded-[1.5rem] sm:rounded-[1.75rem]">
-            {/* High-Resolution Official 3D Gold & Neon Purple Royal Banner */}
-            <img
-              src="/banners/digital-safety-royal-banner.jpg"
-              alt="أمانك الرقمي — أولويتنا"
-              width={2000}
-              height={666}
-              loading="eager"
-              decoding="async"
-              className="w-full h-auto block select-none"
+          <div className="royal-banner-integrated relative py-2 sm:py-4">
+            {/* Ambient Royal Purple, Warm Gold & Cyan Atmospheric Halo Behind Emblem */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-x-6 top-1/2 -translate-y-1/2 h-[82%] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(147,51,234,0.28)_0%,rgba(234,179,8,0.12)_38%,rgba(34,211,238,0.08)_62%,transparent_78%)] blur-3xl"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute start-[18%] top-1/2 -translate-y-1/2 w-56 h-40 rounded-full bg-purple-600/20 blur-[70px]"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute end-[18%] top-1/2 -translate-y-1/2 w-64 h-40 rounded-full bg-amber-400/12 blur-[75px]"
             />
 
-            {/* Subtle Animated Cinematic Light Sweep Over Metallic Gold */}
-            <div aria-hidden="true" className="royal-banner-sheen" />
+            {/* Ultra-Subtle Transparent Cyber Circuit & Electronic Lines Behind Emblem */}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 1200 380"
+              fill="none"
+              preserveAspectRatio="none"
+              className="pointer-events-none absolute -inset-x-4 inset-y-0 w-[calc(100%+2rem)] h-full opacity-20"
+            >
+              <path d="M0 110 H145 L185 150 H320" stroke="#A855F7" strokeWidth="1" strokeOpacity="0.65" />
+              <circle cx="320" cy="150" r="2.5" fill="#C084FC" />
+              <path d="M0 265 H115 L155 225 H265" stroke="#38BDF8" strokeWidth="1" strokeOpacity="0.55" />
+              <circle cx="265" cy="225" r="2.2" fill="#38BDF8" />
+              <path d="M1200 105 H1045 L1005 145 H875" stroke="#FACC15" strokeWidth="1" strokeOpacity="0.55" />
+              <circle cx="875" cy="145" r="2.5" fill="#FDE047" />
+              <path d="M1200 265 H1075 L1035 225 H915" stroke="#A855F7" strokeWidth="1" strokeOpacity="0.6" />
+              <circle cx="915" cy="225" r="2.2" fill="#E9D5FF" />
+              <ellipse cx="600" cy="190" rx="515" ry="132" stroke="#38BDF8" strokeOpacity="0.16" strokeWidth="1" strokeDasharray="6 10" />
+            </svg>
 
-            {/* Top Gold & Bottom Neon Purple Framing Hairlines */}
-            <div className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/80 to-transparent" />
-            <div className="pointer-events-none absolute inset-x-10 bottom-0 h-px bg-gradient-to-r from-transparent via-purple-400/80 to-transparent" />
+            {/* Frameless Edge-Feathered Emblem Layer */}
+            <div className="royal-banner-feather overflow-hidden">
+              <img
+                src="/banners/digital-safety-royal-banner.jpg"
+                alt="أمانك الرقمي — أولويتنا"
+                width={2000}
+                height={666}
+                loading="eager"
+                decoding="async"
+                className="royal-banner-img w-full h-auto block select-none"
+              />
+
+              {/* Elegant Animated Light Beam Sweeping Over Emblem (Feathered With Edges) */}
+              <div aria-hidden="true" className="royal-banner-sheen" />
+            </div>
+
+            {/* Subtle Floating Ground Shadow Glow Under Emblem */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none mx-auto -mt-3 h-5 w-3/4 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(147,51,234,0.34)_0%,rgba(6,182,212,0.14)_52%,transparent_75%)] blur-xl"
+            />
           </div>
 
           {/* Section Subtitle Below Royal Banner */}

@@ -278,45 +278,74 @@
 
 @keyframes royalBannerSheen {
   0% {
-    transform: translateX(-120%) skewX(-22deg);
+    transform: translateX(-130%) skewX(-24deg);
     opacity: 0;
   }
-  15% {
-    opacity: 0.7;
+  12% {
+    opacity: 0.6;
   }
-  45% {
-    transform: translateX(220%) skewX(-22deg);
+  42% {
+    transform: translateX(240%) skewX(-24deg);
     opacity: 0;
   }
   100% {
-    transform: translateX(220%) skewX(-22deg);
+    transform: translateX(240%) skewX(-24deg);
     opacity: 0;
   }
 }
 
-.royal-banner-frame {
-  background-color: #030107;
-  box-shadow:
-    0 24px 70px -18px rgba(126, 34, 206, 0.55),
-    0 0 36px -12px rgba(250, 204, 21, 0.3),
-    0 0 0 1px rgba(212, 175, 55, 0.32);
+@keyframes royalEmblemFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.royal-banner-integrated {
+  position: relative;
+}
+
+.royal-banner-feather {
+  position: relative;
+  mix-blend-mode: lighten;
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0%, #000 7%, #000 93%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 7%, #000 88%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent 0%, #000 7%, #000 93%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 7%, #000 88%, transparent 100%);
+  mask-composite: intersect;
+}
+
+.royal-banner-img {
+  filter:
+    contrast(1.06)
+    saturate(1.06)
+    drop-shadow(0 18px 28px rgba(3, 7, 22, 0.72))
+    drop-shadow(0 0 22px rgba(168, 85, 247, 0.28));
+  animation: royalEmblemFloat 6.5s ease-in-out infinite;
+  will-change: transform;
 }
 
 .royal-banner-sheen {
   position: absolute;
   inset: 0;
-  width: 42%;
+  width: 34%;
   pointer-events: none;
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(192, 132, 252, 0.14) 30%,
-    rgba(255, 252, 232, 0.24) 50%,
-    rgba(250, 204, 21, 0.14) 70%,
+    rgba(192, 132, 252, 0.14) 28%,
+    rgba(255, 252, 232, 0.28) 50%,
+    rgba(250, 204, 21, 0.16) 72%,
     transparent 100%
   );
   mix-blend-mode: screen;
-  animation: royalBannerSheen 6.5s ease-in-out infinite;
+  animation: royalBannerSheen 6.8s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -324,7 +353,8 @@
   .royal-orbit-gold,
   .royal-orbit-purple,
   .royal-crest-float,
-  .royal-banner-sheen {
+  .royal-banner-sheen,
+  .royal-banner-img {
     animation: none;
   }
 }
