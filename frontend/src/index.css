@@ -498,6 +498,82 @@
   mask-image: radial-gradient(ellipse 80% 70% at 50% 40%, #000 35%, transparent 100%);
 }
 
+/* ==========================================================================
+   IRAQ CYBER THREAT INTELLIGENCE 3D MAP STAGE
+   ========================================================================== */
+@keyframes iraqRadarSweep {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes iraqPulseRing {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+@keyframes iraqArcDash {
+  0% {
+    stroke-dashoffset: 180;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.iraq-map-stage {
+  perspective: 1200px;
+}
+
+.iraq-map-3d {
+  transform: rotateX(22deg) rotateZ(-2deg) scale(1.01);
+  transform-style: preserve-3d;
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  filter: drop-shadow(0 28px 34px rgba(15, 6, 38, 0.85)) drop-shadow(0 0 22px rgba(168, 85, 247, 0.22));
+}
+
+.iraq-map-2d {
+  transform: rotateX(0deg) rotateZ(0deg) scale(1);
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  filter: drop-shadow(0 16px 24px rgba(10, 4, 28, 0.72));
+}
+
+.iraq-gov-path {
+  transition: fill 0.22s ease, stroke 0.22s ease, filter 0.22s ease;
+  cursor: pointer;
+}
+
+.iraq-gov-path:hover {
+  filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.6));
+}
+
+.iraq-arc-flow {
+  stroke-dasharray: 8 10;
+  animation: iraqArcDash 5.5s linear infinite;
+}
+
+.iraq-incident-ping {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: iraqPulseRing 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iraq-arc-flow,
+  .iraq-incident-ping {
+    animation: none !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .royal-3d-shine,
   .royal-orbit-gold,

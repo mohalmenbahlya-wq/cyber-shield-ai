@@ -123,6 +123,18 @@ export const serviceModules = [
       en: 'Inspect connected Android & iPhone devices over USB cable for spyware indicators and risky permissions.',
       ar: 'فحص هواتف أندرويد وآيفون عبر كابل USB لكشف تطبيقات التجسس والصلاحيات الخطيرة'
     }
+  },
+  {
+    id: 'iraq-threat-map',
+    route: '/app/iraq-threat-map',
+    icon: 'iraq-map-shield',
+    accent: 'purple',
+    status: 'live',
+    title: { en: 'Iraq Cyber Threat Map', ar: 'خريطة التهديدات في العراق' },
+    shortDesc: {
+      en: 'Real Iraq cyber threat intelligence map powered by AlienVault OTX, AbuseIPDB v2, CISA KEV & PostgreSQL.',
+      ar: 'خريطة تفاعلية حقيقية لاستخبارات التهديدات السيبرانية في العراق عبر OTX وAbuseIPDB وCISA KEV.'
+    }
   }
 ];
 

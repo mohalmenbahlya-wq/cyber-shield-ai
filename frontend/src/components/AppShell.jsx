@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   Globe,
@@ -12,6 +12,7 @@ import {
   Terminal,
   Share2,
   Usb,
+  Radar,
   Sun,
   Moon,
   Languages,
@@ -34,6 +35,8 @@ export function AppShell() {
   const [apiHealthy, setApiHealthy] = useState(true);
   const [quickFilter, setQuickFilter] = useState('');
   const navigate = useNavigate();
+  const location = useLocation();
+  const isLiveCtiRoute = location.pathname === '/app/iraq-threat-map';
 
   useEffect(() => {
     apiGet('/health')
@@ -52,7 +55,8 @@ export function AppShell() {
     { to: '/app/incident-response', label: t.nav.incidentResponse, icon: ShieldCheck, group: 'modules' },
     { to: '/app/ethical-hacking', label: t.nav.ethicalLab, icon: Terminal, group: 'modules' },
     { to: '/app/target-links', label: t.nav.targetLinks, icon: Share2, group: 'modules' },
-    { to: '/app/usb-inspector', label: t.nav.usbInspector, icon: Usb, group: 'modules' }
+    { to: '/app/usb-inspector', label: t.nav.usbInspector, icon: Usb, group: 'modules' },
+    { to: '/app/iraq-threat-map', label: t.nav.iraqThreatMap, icon: Radar, group: 'modules' }
   ];
 
   const filteredItems = quickFilter.trim()
@@ -224,7 +228,7 @@ export function AppShell() {
 
         {/* Page Body */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto flex flex-col">
-          <SimulationNoticeBanner />
+          {!isLiveCtiRoute && <SimulationNoticeBanner />}
           <div className="flex-1">
             <Outlet />
           </div>

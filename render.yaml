@@ -19,3 +19,7 @@ services:
         sync: false
       - key: DATABASE_URL
         sync: false
+      - key: OTX_API_KEY
+        sync: false
+      - key: ABUSEIPDB_API_KEY
+        sync: false

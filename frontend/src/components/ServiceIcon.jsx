@@ -103,6 +103,21 @@ export function ServiceIcon({ name, className = 'w-7 h-7' }) {
         />
         <path d="M20.8 20.1L22.3 21.6L25.4 18.4" stroke="#34D399" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
+    ),
+    'iraq-map-shield': (
+      <svg viewBox="0 0 32 32" fill="none" className={className}>
+        <circle cx="16" cy="16" r="11" stroke="#A855F7" strokeWidth="1.7" />
+        <circle cx="16" cy="16" r="6.5" stroke="#F59E0B" strokeWidth="1.4" strokeDasharray="3 2" />
+        <path
+          d="M13 10.5L18.5 11.2L21.5 15.8L19.2 21.2L14 21.8L10.8 17.5L13 10.5Z"
+          fill="#4C1D95"
+          fillOpacity="0.65"
+          stroke="#FBBF24"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+        <circle cx="16.2" cy="16.2" r="2" fill="#EF4444" />
+      </svg>
     )
   };
 

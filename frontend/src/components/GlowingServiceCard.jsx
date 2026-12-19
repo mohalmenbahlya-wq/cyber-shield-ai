@@ -81,6 +81,14 @@ const CARD_THEMES = [
     peak: '#E0E7FF',
     glow: 'rgba(99, 102, 241, 0.58)',
     borderTint: 'rgba(99, 102, 241, 0.26)'
+  },
+  // 11: Glowing Royal Purple & Gold (Iraq CTI Map)
+  {
+    core: '#A855F7',
+    tail: 'rgba(168, 85, 247, 0.25)',
+    peak: '#FDE68A',
+    glow: 'rgba(168, 85, 247, 0.62)',
+    borderTint: 'rgba(245, 158, 11, 0.28)'
   }
 ];
 

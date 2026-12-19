@@ -36,6 +36,11 @@ import {
 import { checkZapHealth } from '../services/zapClient.js';
 import { getLiveThreatRadarData } from '../services/threatRadar.js';
 import {
+  getIraqThreatIntelOverview,
+  syncIraqThreatIntel,
+  checkIraqCtiRateLimit
+} from '../services/iraqThreatIntel.js';
+import {
   analyzePhishingUrl,
   analyzeFileHash,
   analyzeSecurityLogs,
@@ -60,6 +65,7 @@ router.get('/health', async (_req, res) => {
       websiteScanner: 'live',
       passwordEntropy: 'live',
       targetLinks: 'live',
+      iraqThreatIntel: 'live',
       others: 'live'
     },
     timestamp: new Date().toISOString()
@@ -486,6 +492,51 @@ router.get('/threat-radar/live', async (_req, res) => {
     return res.json(data);
   } catch (err) {
     return res.status(502).json({ error: err.message || 'Failed to fetch threat radar feed.' });
+  }
+});
+
+// IRAQ CYBER THREAT INTELLIGENCE MAP — Read-Only Rate-Limited Public Endpoint
+router.get('/iraq-cti/overview', async (req, res) => {
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const limit = checkIraqCtiRateLimit(clientIp);
+  if (!limit.ok) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    return res.status(429).json({
+      error: `Rate limit exceeded. Try again in ${limit.retryAfterSeconds}s.`,
+      errorAr: `تم تجاوز معدل الطلبات المسموح. يرجى المحاولة بعد ${limit.retryAfterSeconds} ثانية.`,
+      retryAfterSeconds: limit.retryAfterSeconds
+    });
+  }
+
+  try {
+    const data = await getIraqThreatIntelOverview({
+      dateRange: req.query.dateRange,
+      threatType: req.query.threatType,
+      classification: req.query.classification,
+      attributionScope: req.query.attributionScope,
+      governorate: req.query.governorate,
+      search: req.query.search
+    });
+    return res.json(data);
+  } catch (err) {
+    return res.status(502).json({
+      error: err.message || 'Failed to load Iraq Cyber Threat Intelligence overview.'
+    });
+  }
+});
+
+// IRAQ CYBER THREAT INTELLIGENCE MAP — Admin-Only Manual Sync Endpoint (No public writes/modifications allowed)
+router.post('/iraq-cti/sync', requireAdminAuth, async (_req, res) => {
+  try {
+    const syncResult = await syncIraqThreatIntel({ force: true });
+    return res.json({ ok: true, ...syncResult });
+  } catch (err) {
+    if (err.retryAfterSeconds) {
+      res.setHeader('Retry-After', String(err.retryAfterSeconds));
+    }
+    return res.status(err.statusCode || 502).json({
+      error: err.message || 'Failed to synchronize Iraq CTI sources.'
+    });
   }
 });
 
