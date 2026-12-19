@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ShieldAlert,
@@ -19,7 +19,9 @@ import {
   ArrowUpRight,
   KeyRound,
   CheckCircle2,
-  Clock
+  Clock,
+  Volume2,
+  Square
 } from 'lucide-react';
 import { IRAQ_GOVERNORATES, IRAQ_MAP_VIEWBOX } from '../data/iraqGovernorates';
 import { apiGet } from '../utils/api';
@@ -127,8 +129,18 @@ function formatShortDate(iso, lang) {
   }
 }
 
+function formatAudioTime(seconds) {
+  const s = Math.max(0, Math.floor(Number(seconds) || 0));
+  const mins = Math.floor(s / 60);
+  const secs = s % 60;
+  return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+}
+
 export function IraqThreatMapSection({ lang = 'ar', standalone = false }) {
   const isAr = lang === 'ar';
+
+  const sectionRef = useRef(null);
+  const anthemAudioRef = useRef(null);
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -137,6 +149,97 @@ export function IraqThreatMapSection({ lang = 'ar', standalone = false }) {
   const [view3D, setView3D] = useState(true);
   const [hoveredGovId, setHoveredGovId] = useState(null);
   const [selectedRecord, setSelectedRecord] = useState(null);
+
+  // Official Iraqi National Anthem (Mawtini) — User-initiated playback only (no autoplay, plays once)
+  const [isAnthemPlaying, setIsAnthemPlaying] = useState(false);
+  const [anthemCurrentTime, setAnthemCurrentTime] = useState(0);
+  const [anthemDuration, setAnthemDuration] = useState(0);
+  const [anthemError, setAnthemError] = useState('');
+
+  const stopAnthem = useCallback(() => {
+    const audio = anthemAudioRef.current;
+    if (audio) {
+      audio.pause();
+      try {
+        audio.currentTime = 0;
+      } catch {
+        // Ignore if metadata not loaded yet
+      }
+    }
+    setIsAnthemPlaying(false);
+    setAnthemCurrentTime(0);
+  }, []);
+
+  const handleToggleAnthem = useCallback(() => {
+    const audio = anthemAudioRef.current;
+    if (!audio) return;
+    setAnthemError('');
+
+    if (isAnthemPlaying || !audio.paused) {
+      stopAnthem();
+      return;
+    }
+
+    // Play once from beginning strictly on explicit user gesture (mobile & desktop safe)
+    audio.loop = false;
+    try {
+      audio.currentTime = 0;
+    } catch {
+      // Safe fallback before audio metadata loads
+    }
+
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          setIsAnthemPlaying(true);
+        })
+        .catch(() => {
+          setIsAnthemPlaying(false);
+          setAnthemError(
+            isAr
+              ? 'تعذر تشغيل الصوت. يرجى التأكد من تفعيل الصوت في الجهاز والمحاولة مجدداً.'
+              : 'Unable to start audio playback. Please check device sound settings and try again.'
+          );
+        });
+    } else {
+      setIsAnthemPlaying(true);
+    }
+  }, [isAnthemPlaying, isAr, stopAnthem]);
+
+  // Stop audio immediately when navigating away from the map page/component
+  useEffect(() => {
+    return () => {
+      const audio = anthemAudioRef.current;
+      if (audio) {
+        audio.pause();
+        try {
+          audio.currentTime = 0;
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }, []);
+
+  // Stop audio automatically when scrolling away from the Iraq map section to another section
+  useEffect(() => {
+    const target = sectionRef.current;
+    if (!target || typeof IntersectionObserver === 'undefined') return undefined;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry && !entry.isIntersecting) {
+          stopAnthem();
+        }
+      },
+      { threshold: 0.06 }
+    );
+
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [stopAnthem]);
 
   const [filters, setFilters] = useState({
     dateRange: 'all',
@@ -244,10 +347,32 @@ export function IraqThreatMapSection({ lang = 'ar', standalone = false }) {
 
   return (
     <section
+      ref={sectionRef}
       id="iraq-cyber-threat-map"
       dir={isAr ? 'rtl' : 'ltr'}
       className={standalone ? 'space-y-6' : 'py-12 px-4 sm:px-6 max-w-7xl mx-auto'}
     >
+      {/* Licensed Public-Domain Recording of Mawtini (US Navy Band / Wikimedia Commons) — Never autoplays, never loops */}
+      <audio
+        ref={anthemAudioRef}
+        src="/audio/mawtini-iraq-anthem.mp3"
+        preload="none"
+        loop={false}
+        playsInline
+        onLoadedMetadata={(e) => setAnthemDuration(e.currentTarget.duration || 0)}
+        onTimeUpdate={(e) => setAnthemCurrentTime(e.currentTarget.currentTime || 0)}
+        onEnded={() => {
+          setIsAnthemPlaying(false);
+          setAnthemCurrentTime(0);
+        }}
+        onPause={() => setIsAnthemPlaying(false)}
+        onError={() => {
+          setIsAnthemPlaying(false);
+          setAnthemError(
+            isAr ? 'تعذر تحميل ملف النشيد الوطني حالياً.' : 'Unable to load the anthem audio file.'
+          );
+        }}
+      />
       {/* Main Royal Obsidian / Navy / Purple / Gold Glass Shell */}
       <div className="relative rounded-[28px] overflow-hidden border border-purple-500/30 bg-gradient-to-b from-[#080716]/95 via-[#070B1E]/95 to-[#050510]/98 shadow-[0_24px_80px_rgba(88,28,135,0.28)] backdrop-blur-2xl">
         {/* Ambient Royal Purple & Gold Corner Glows */}
@@ -485,7 +610,11 @@ export function IraqThreatMapSection({ lang = 'ar', standalone = false }) {
           {/* Interactive 3D Iraq Map + Side Intelligence Panels */}
           <div className="grid lg:grid-cols-12 gap-5 items-stretch">
             {/* Interactive 18-Governorate 3D Iraq Map (7 cols) */}
-            <div className="lg:col-span-7 rounded-2xl border border-purple-500/30 bg-gradient-to-br from-[#060614] via-[#0B0920] to-[#060918] p-4 sm:p-5 flex flex-col justify-between relative overflow-hidden">
+            <div
+              className={`lg:col-span-7 rounded-2xl border border-purple-500/30 bg-gradient-to-br from-[#060614] via-[#0B0920] to-[#060918] p-4 sm:p-5 flex flex-col justify-between relative overflow-hidden transition-all duration-500 ${
+                isAnthemPlaying ? 'iraq-map-anthem-active' : ''
+              }`}
+            >
               {/* Subtle Cyber Grid Background */}
               <div
                 aria-hidden="true"
@@ -497,11 +626,11 @@ export function IraqThreatMapSection({ lang = 'ar', standalone = false }) {
                 }}
               />
 
-              {/* Top Map HUD */}
-              <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 mb-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-amber-200">
-                  <MapPin className="w-4 h-4 text-amber-400" />
-                  <span>
+              {/* Top Map HUD (Includes Integrated Patriotic Anthem Audio Control) */}
+              <div className="relative z-10 flex flex-wrap items-center justify-between gap-2.5 mb-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-amber-200 min-w-0">
+                  <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span className="truncate">
                     {activeGov
                       ? isAr
                         ? `التصفية المفعّلة: محافظة ${activeGov.nameAr}`
@@ -511,25 +640,84 @@ export function IraqThreatMapSection({ lang = 'ar', standalone = false }) {
                         : 'Click any governorate to filter attributed records'}
                   </span>
                 </div>
-                {activeGov && (
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {activeGov && (
+                    <button
+                      type="button"
+                      onClick={() => setFilters((prev) => ({ ...prev, governorate: 'all' }))}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-purple-500/20 border border-purple-400/40 text-[11px] text-purple-100 hover:bg-purple-500/30 transition-colors"
+                    >
+                      <X className="w-3 h-3" />
+                      <span>{isAr ? 'إلغاء التحديد' : 'Clear'}</span>
+                    </button>
+                  )}
+
+                  {/* Official Iraqi National Anthem (Mawtini) Audio Control — Inside Map Canvas Only */}
                   <button
                     type="button"
-                    onClick={() => setFilters((prev) => ({ ...prev, governorate: 'all' }))}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-purple-500/20 border border-purple-400/40 text-[11px] text-purple-100 hover:bg-purple-500/30"
+                    onClick={handleToggleAnthem}
+                    aria-pressed={isAnthemPlaying}
+                    title={
+                      isAr
+                        ? 'النشيد الوطني العراقي الرسمي (موطني) — تشغيل مرة واحدة عند التفعيل'
+                        : 'Official Iraqi National Anthem (Mawtini) — Plays once on user activation'
+                    }
+                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold border transition-all duration-300 ${
+                      isAnthemPlaying
+                        ? 'border-amber-400/75 bg-gradient-to-r from-purple-700/90 via-fuchsia-700/80 to-amber-600/80 text-white shadow-[0_0_20px_rgba(168,85,247,0.5)]'
+                        : 'border-purple-400/45 bg-purple-950/75 text-purple-100 hover:border-amber-400/60 hover:bg-purple-900/75'
+                    }`}
                   >
-                    <X className="w-3 h-3" />
-                    <span>{isAr ? 'إلغاء تحديد المحافظة' : 'Clear Governorate'}</span>
+                    {isAnthemPlaying ? (
+                      <>
+                        <span className="inline-flex items-end gap-0.5 h-3" aria-hidden="true">
+                          <span className="iraq-eq-bar" style={{ animationDelay: '0s' }} />
+                          <span className="iraq-eq-bar" style={{ animationDelay: '0.22s' }} />
+                          <span className="iraq-eq-bar" style={{ animationDelay: '0.44s' }} />
+                        </span>
+                        <span>{isAr ? 'إيقاف النشيد' : 'Stop Anthem'}</span>
+                        {anthemDuration > 0 && (
+                          <span className="font-mono text-[10px] text-amber-200/95" dir="ltr">
+                            {formatAudioTime(anthemCurrentTime)}/{formatAudioTime(anthemDuration)}
+                          </span>
+                        )}
+                        <Square className="w-3 h-3 fill-current text-amber-200" />
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 className="w-3.5 h-3.5 text-amber-300" />
+                        <span>{isAr ? 'النشيد الوطني (موطني)' : 'National Anthem (Mawtini)'}</span>
+                      </>
+                    )}
                   </button>
-                )}
+                </div>
               </div>
+
+              {anthemError && (
+                <div className="relative z-10 mb-2 text-[11px] text-amber-200/90 bg-amber-500/10 border border-amber-400/30 rounded-lg px-3 py-1.5">
+                  {anthemError}
+                </div>
+              )}
 
               {/* 3D SVG Map Canvas */}
               <div className="relative z-10 iraq-map-stage flex items-center justify-center py-2 min-h-[370px] sm:min-h-[450px]">
+                {/* Subtle Royal Purple & Gold Luminous Pulse Rings While National Anthem Plays */}
+                {isAnthemPlaying && (
+                  <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+                    <span className="iraq-anthem-ring" />
+                    <span className="iraq-anthem-ring iraq-anthem-ring-gold" />
+                    <span className="iraq-anthem-ring iraq-anthem-ring-deep" />
+                  </div>
+                )}
+
                 <svg
                   viewBox={IRAQ_MAP_VIEWBOX}
                   role="img"
                   aria-label={isAr ? 'خريطة محافظات العراق الـ 18 للتهديدات السيبرانية' : 'Interactive 18-Governorate Iraq Cyber Threat Map'}
-                  className={`w-full max-w-[510px] h-auto select-none ${view3D ? 'iraq-map-3d' : 'iraq-map-2d'}`}
+                  className={`relative z-10 w-full max-w-[510px] h-auto select-none ${view3D ? 'iraq-map-3d' : 'iraq-map-2d'} ${
+                    isAnthemPlaying ? 'iraq-map-anthem-svg' : ''
+                  }`}
                 >
                   <defs>
                     <linearGradient id="iraqGovFill" x1="0%" y1="0%" x2="100%" y2="100%">
