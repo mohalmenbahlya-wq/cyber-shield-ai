@@ -5,6 +5,7 @@ import { BrandLogo } from '../components/BrandLogo';
 import { AcademicLogos } from '../components/AcademicLogos';
 import { AboutFounderSection } from '../components/AboutFounderSection';
 import { SecurityPillarsSection } from '../components/SecurityPillarsSection';
+import { AuroraCyberBackground } from '../components/AuroraCyberBackground';
 import { GlowingServiceCard } from '../components/GlowingServiceCard';
 import { LiveThreatRadar } from '../components/LiveThreatRadar';
 import { ServiceIcon } from '../components/ServiceIcon';
@@ -41,8 +42,10 @@ export function LandingPage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#030816] text-slate-900 dark:text-slate-100 cyber-grid-bg overflow-x-hidden">
-      {/* Top Navbar */}
+    <div className="relative min-h-screen bg-slate-50 dark:bg-[#03030A] text-slate-900 dark:text-slate-100 overflow-x-hidden">
+      <AuroraCyberBackground />
+      <div className="relative z-10">
+        {/* Top Navbar */}
       <header className="sticky top-0 z-30 border-b border-slate-200/70 dark:border-cyan-400/15 bg-white/80 dark:bg-[#040B1D]/80 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 min-h-16 py-2 flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2 sm:gap-4 min-w-0 shrink">
@@ -200,6 +203,7 @@ export function LandingPage() {
           </div>
         </div>
       </footer>
+      </div>
     </div>
   );
 }

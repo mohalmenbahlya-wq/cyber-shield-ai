@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { AcademicLogos } from './AcademicLogos';
+import { AuroraCyberBackground } from './AuroraCyberBackground';
 import { SimulatedBadge, SimulationNoticeBanner } from './SimulatedBadge';
 import { useApp } from '../context/AppContext';
 import { apiGet } from '../utils/api';
@@ -140,7 +141,8 @@ export function AppShell() {
   );
 
   return (
-    <div className="min-h-screen flex bg-slate-50 dark:bg-[#030816] cyber-grid-bg">
+    <div className="relative min-h-screen flex bg-slate-50 dark:bg-[#03030A]">
+      <AuroraCyberBackground />
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:w-72 lg:flex-col lg:fixed lg:inset-y-0 z-30 bg-white/85 dark:bg-[#071126]/90 backdrop-blur-2xl border-e border-slate-200/80 dark:border-cyan-400/15">
         {sidebarContent}
@@ -157,7 +159,7 @@ export function AppShell() {
       )}
 
       {/* Main Content Column */}
-      <div className="flex-1 flex flex-col min-w-0 lg:ps-72">
+      <div className="relative z-10 flex-1 flex flex-col min-w-0 lg:ps-72">
         {/* Top Navigation Bar */}
         <header className="sticky top-0 z-20 h-16 px-4 sm:px-6 flex items-center justify-between gap-4 bg-white/80 dark:bg-[#071126]/80 backdrop-blur-xl border-b border-slate-200/80 dark:border-cyan-400/15">
           <div className="flex items-center gap-3 flex-1 min-w-0">

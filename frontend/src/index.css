@@ -348,14 +348,175 @@
   animation: royalBannerSheen 6.8s ease-in-out infinite;
 }
 
+/* Dark Aurora Cyber Luxury Global Animated Backdrop */
+@keyframes auroraDriftA {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(6vw, 4vh, 0) scale(1.08);
+  }
+  66% {
+    transform: translate3d(-3vw, 7vh, 0) scale(0.95);
+  }
+}
+
+@keyframes auroraDriftB {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  40% {
+    transform: translate3d(-7vw, -5vh, 0) scale(1.1);
+  }
+  75% {
+    transform: translate3d(4vw, 5vh, 0) scale(0.94);
+  }
+}
+
+@keyframes auroraGoldPulse {
+  0%,
+  100% {
+    opacity: 0.22;
+    transform: translate3d(0, 0, 0) scale(0.94);
+  }
+  50% {
+    opacity: 0.62;
+    transform: translate3d(-2.5vw, 2vh, 0) scale(1.08);
+  }
+}
+
+@keyframes auroraWaveFlow {
+  0% {
+    stroke-dashoffset: 680;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes auroraCircuitTravel {
+  0% {
+    stroke-dashoffset: 520;
+    opacity: 0.15;
+  }
+  35% {
+    opacity: 0.7;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.15;
+  }
+}
+
+@keyframes auroraParticleFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.18;
+  }
+  50% {
+    transform: translate3d(12px, -28px, 0);
+    opacity: 0.72;
+  }
+}
+
+.aurora-blob-purple-a {
+  background: radial-gradient(circle, rgba(147, 51, 234, 0.26) 0%, rgba(88, 28, 135, 0.12) 45%, transparent 72%);
+  filter: blur(72px);
+  animation: auroraDriftA 24s ease-in-out infinite;
+  will-change: transform;
+}
+
+.aurora-blob-purple-b {
+  background: radial-gradient(circle, rgba(168, 85, 247, 0.22) 0%, rgba(76, 29, 149, 0.1) 46%, transparent 72%);
+  filter: blur(80px);
+  animation: auroraDriftB 29s ease-in-out infinite;
+  will-change: transform;
+}
+
+.aurora-blob-navy-cyan {
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.18) 0%, rgba(6, 182, 212, 0.08) 44%, transparent 72%);
+  filter: blur(85px);
+  animation: auroraDriftA 32s ease-in-out infinite reverse;
+  will-change: transform;
+}
+
+.aurora-blob-gold-a {
+  background: radial-gradient(circle, rgba(250, 204, 21, 0.14) 0%, rgba(217, 119, 6, 0.05) 48%, transparent 72%);
+  filter: blur(78px);
+  animation: auroraGoldPulse 15s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.aurora-blob-gold-b {
+  background: radial-gradient(circle, rgba(253, 224, 71, 0.11) 0%, rgba(168, 85, 247, 0.06) 50%, transparent 74%);
+  filter: blur(82px);
+  animation: auroraGoldPulse 20s ease-in-out infinite -7s;
+  will-change: transform, opacity;
+}
+
+.aurora-wave-purple {
+  stroke-dasharray: 240 440;
+  animation: auroraWaveFlow 16s linear infinite;
+}
+
+.aurora-wave-purple-slow {
+  stroke-dasharray: 180 500;
+  animation: auroraWaveFlow 24s linear infinite reverse;
+}
+
+.aurora-wave-gold {
+  stroke-dasharray: 200 480;
+  animation: auroraWaveFlow 20s linear infinite reverse;
+}
+
+.aurora-circuit-pulse {
+  stroke-dasharray: 64 456;
+  animation: auroraCircuitTravel 11s linear infinite;
+}
+
+.aurora-circuit-pulse-alt {
+  stroke-dasharray: 56 464;
+  animation: auroraCircuitTravel 14s linear infinite -5s;
+}
+
+.aurora-particle {
+  animation-name: auroraParticleFloat;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+.aurora-depth-grid {
+  background-image:
+    linear-gradient(to right, rgba(168, 85, 247, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.05) 1px, transparent 1px);
+  background-size: 52px 52px;
+  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 40%, #000 35%, transparent 100%);
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 40%, #000 35%, transparent 100%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .royal-3d-shine,
   .royal-orbit-gold,
   .royal-orbit-purple,
   .royal-crest-float,
   .royal-banner-sheen,
-  .royal-banner-img {
-    animation: none;
+  .royal-banner-img,
+  .aurora-blob-purple-a,
+  .aurora-blob-purple-b,
+  .aurora-blob-navy-cyan,
+  .aurora-blob-gold-a,
+  .aurora-blob-gold-b,
+  .aurora-wave-purple,
+  .aurora-wave-purple-slow,
+  .aurora-wave-gold,
+  .aurora-circuit-pulse,
+  .aurora-circuit-pulse-alt,
+  .aurora-particle {
+    animation: none !important;
   }
 }
 
