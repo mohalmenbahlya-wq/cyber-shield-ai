@@ -647,9 +647,129 @@
   .iraq-incident-ping,
   .iraq-map-anthem-active,
   .iraq-anthem-ring,
-  .iraq-eq-bar {
+  .iraq-eq-bar,
+  .brand-eagle-aura,
+  .brand-eagle-sheen::after {
     animation: none !important;
   }
+}
+
+/* ==========================================================================
+   3D METALLIC CHROME EAGLE SHIELD BRAND LOGO (ELECTRIC BLUE & PURPLE GLOW)
+   ========================================================================== */
+@keyframes brandEagleAuraPulse {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes brandEagleSheenSweep {
+  0%, 62% {
+    transform: translateX(-160%) skewX(-24deg);
+    opacity: 0;
+  }
+  74% {
+    opacity: 0.75;
+  }
+  92% {
+    transform: translateX(180%) skewX(-24deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(180%) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+.brand-eagle-stage {
+  perspective: 650px;
+}
+
+.brand-eagle-aura {
+  position: absolute;
+  inset: -6px;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 38% 35%,
+    rgba(56, 189, 248, 0.5) 0%,
+    rgba(139, 92, 246, 0.42) 48%,
+    rgba(168, 85, 247, 0.08) 72%,
+    transparent 85%
+  );
+  filter: blur(11px);
+  animation: brandEagleAuraPulse 4.6s ease-in-out infinite;
+  transition: opacity 0.35s ease, filter 0.35s ease, transform 0.35s ease;
+}
+
+.group:hover .brand-eagle-aura {
+  opacity: 1;
+  filter: blur(13px);
+  transform: scale(1.14);
+}
+
+.brand-eagle-3d {
+  transform-style: preserve-3d;
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.group:hover .brand-eagle-3d {
+  transform: translateY(-2px) rotateY(-12deg) rotateX(6deg) scale(1.08);
+}
+
+.brand-eagle-img {
+  filter:
+    drop-shadow(0 3px 5px rgba(2, 6, 23, 0.85))
+    drop-shadow(0 0 7px rgba(56, 189, 248, 0.55))
+    drop-shadow(0 0 14px rgba(168, 85, 247, 0.45));
+  transition: filter 0.35s ease;
+}
+
+.group:hover .brand-eagle-img {
+  filter:
+    drop-shadow(0 6px 10px rgba(2, 6, 23, 0.92))
+    drop-shadow(0 0 11px rgba(56, 189, 248, 0.85))
+    drop-shadow(0 0 20px rgba(168, 85, 247, 0.72))
+    brightness(1.08)
+    contrast(1.05);
+}
+
+.brand-eagle-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  -webkit-mask-image: url('/logos/cyber-shield-eagle.png');
+  mask-image: url('/logos/cyber-shield-eagle.png');
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
+
+.brand-eagle-sheen::after {
+  content: '';
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: 0;
+  width: 48%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(226, 232, 240, 0.18) 30%,
+    rgba(255, 255, 255, 0.78) 50%,
+    rgba(125, 211, 252, 0.3) 70%,
+    transparent 100%
+  );
+  animation: brandEagleSheenSweep 5.8s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

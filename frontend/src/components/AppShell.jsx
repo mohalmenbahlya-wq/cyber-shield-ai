@@ -92,7 +92,7 @@ export function AppShell() {
     <div className="flex flex-col h-full">
       <div className="px-5 py-5 border-b border-slate-200/80 dark:border-cyan-400/15 flex items-center justify-between">
         <button type="button" onClick={() => navigate('/')} className="text-start">
-          <BrandLogo size={36} />
+          <BrandLogo size={44} />
         </button>
         <button
           type="button"
