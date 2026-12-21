@@ -21,8 +21,8 @@ export function FloatingAiChatWidget() {
     {
       role: 'assistant',
       text: isAr
-        ? 'مرحباً! أنا مساعد CYBER SHIELD AI (يدعم Gemini 4 Hydrogen وGPT-OSS 120B مجاناً). اسألني أي سؤال أمني!'
-        : 'Hi! I am the CYBER SHIELD AI assistant (Gemini 4 Hydrogen & GPT-OSS 120B ready). Ask me anything about cybersecurity!'
+        ? 'يا هلا بيك! أنا رفيقك العراقي المرح بمنصة CYBER SHIELD AI — اسألني كتابة أو بالمايك وتدلل!'
+        : 'Hi! I am your fun CYBER SHIELD AI assistant. Type or tap the mic to ask anything!'
     }
   ]);
   const [input, setInput] = useState('');
@@ -63,6 +63,7 @@ export function FloatingAiChatWidget() {
       const res = await apiPost('/ai-analyst/chat', {
         message: clean,
         lang,
+        style: 'iraqi',
         provider: 'auto',
         powerMode: 'fast',
         history

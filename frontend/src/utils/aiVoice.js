@@ -15,6 +15,7 @@ export function cleanTextForSpeech(raw = '') {
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/https?:\/\/\S+/g, '')
+    .replace(/\p{Extended_Pictographic}/gu, ' ')
     .replace(/[*_~#>|]/g, ' ')
     .replace(/[-•]{2,}/g, ' ')
     .replace(/\s+/g, ' ')
@@ -29,6 +30,7 @@ function pickBestVoice(lang = 'ar') {
   if (lang === 'ar') {
     return (
       voices.find((v) => /^ar-IQ/i.test(v.lang)) ||
+      voices.find((v) => /^ar-(JO|SY|LB|EG)/i.test(v.lang)) ||
       voices.find((v) => /^ar-SA/i.test(v.lang)) ||
       voices.find((v) => /^ar/i.test(v.lang)) ||
       null
@@ -64,8 +66,8 @@ export function speakAiText(text, lang = 'ar', { onStart, onEnd } = {}) {
     } else {
       utter.lang = lang === 'ar' ? 'ar-SA' : 'en-US';
     }
-    utter.rate = lang === 'ar' ? 0.98 : 1.0;
-    utter.pitch = 1.0;
+    utter.rate = lang === 'ar' ? 1.03 : 1.02;
+    utter.pitch = lang === 'ar' ? 1.04 : 1.0;
     utter.onstart = () => onStart?.();
     utter.onend = () => onEnd?.();
     utter.onerror = () => onEnd?.();

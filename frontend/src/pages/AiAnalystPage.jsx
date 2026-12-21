@@ -36,13 +36,14 @@ export function AiAnalystPage() {
   const [status, setStatus] = useState(null);
   const [provider, setProvider] = useState('auto');
   const [powerMode, setPowerMode] = useState('fast'); // 'fast' | 'deep'
+  const [dialectStyle, setDialectStyle] = useState('iraqi'); // 'iraqi' | 'formal'
   const [messages, setMessages] = useState(() => [
     {
       role: 'assistant',
       meta: { model: 'CYBER SHIELD AI', live: false, system: true },
       text: isAr
-        ? 'أهلاً بك في العقل السيبراني الذكي لمنصة CYBER SHIELD AI. يدعم Gemini 4 Hydrogen وOpenAI GPT-OSS 120B وQwen 3.8 27B (عبر Groq مجاناً بدون بطاقة) بالإضافة إلى OpenAI اختيارياً. اختر النموذج أو اتركه على «تلقائي» وابدأ سؤالك!'
-        : 'Welcome to the CYBER SHIELD AI Brain. Supports free-tier Gemini 4 Hydrogen, OpenAI GPT-OSS 120B & Qwen 3.8 27B (via Groq), plus optional OpenAI API. Pick a model or stay on Auto and ask away!'
+        ? 'يا هلا بيك وحيّاك الله! أنا رفيقك السيبراني الذكي بمنصة CYBER SHIELD AI — أحچي وياك عراقي بطلاقة وضحك خفيف بس بمعلومة مضبوطة 100%! تكدر تكتبلي أو تدوس المايك وتحچي وياي مباشرة… يلا شنو ببالك اليوم؟'
+        : 'Welcome to the CYBER SHIELD AI Brain! Fun, sharp, and strictly defensive. Type or tap the mic to chat live!'
     }
   ]);
   const [input, setInput] = useState('');
@@ -74,10 +75,10 @@ export function AiAnalystPage() {
 
   const quickPrompts = isAr
     ? [
-        'كيف نحمي تطبيق ويب من SQL Injection و XSS بخطوات عملية؟',
-        'اشرح لي كطالب مبتدئ كيف تعمل هجمات التصيد وكيف أكشفها؟',
-        'ما أفضل خطة لحماية حسابي الجامعي وراوتر المنزل؟',
-        'أعطني 5 أسئلة قوية ممكن يسألني إياها دكتور الأمن السيبراني عن PROJECT OMEGA مع أجوبتها'
+        'فهمني التصيد الإلكتروني بالعراقي وبأسلوب يضحك حتى ما أوكع بالفخ!',
+        'شلون أحمي حساباتي وراوتري قبل ما يجي مخترق يشرب چاي على حسابي؟',
+        'كيف نحمي تطبيق ويب من SQL Injection و XSS بخطوات سهلة؟',
+        'حضّرلي 5 أسئلة ذكية ممكن يسألنيها دكتور المسابقة عن PROJECT OMEGA!'
       ]
     : [
         'How do we harden a web app against SQLi and XSS step by step?',
@@ -101,6 +102,7 @@ export function AiAnalystPage() {
       const res = await apiPost('/ai-analyst/chat', {
         message: clean,
         lang,
+        style: dialectStyle,
         provider,
         powerMode,
         history: historyToSend
@@ -243,8 +245,34 @@ export function AiAnalystPage() {
             </p>
           </div>
 
-          {/* Power Level Toggle */}
-          <div className="flex items-center gap-2 self-start lg:self-auto">
+          {/* Dialect & Power Toggles */}
+          <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+            {isAr && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setDialectStyle('iraqi')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                    dialectStyle === 'iraqi'
+                      ? 'border-emerald-400 bg-emerald-500/20 text-emerald-700 dark:text-emerald-200'
+                      : 'border-slate-300 dark:border-white/15 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  <span>عراقي مرح</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDialectStyle('formal')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                    dialectStyle === 'formal'
+                      ? 'border-purple-400 bg-purple-500/20 text-purple-700 dark:text-purple-200'
+                      : 'border-slate-300 dark:border-white/15 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  <span>فصحى رسمية</span>
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={() => setPowerMode('fast')}

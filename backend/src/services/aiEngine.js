@@ -131,19 +131,28 @@ export function getAiProvidersStatus() {
   };
 }
 
-function buildSystemPrompt(lang) {
+function buildSystemPrompt(lang, style = 'iraqi') {
   if (lang === 'ar') {
+    if (style === 'formal') {
+      return [
+        'أنت العقل السيبراني الذكي لمنصة CYBER SHIELD AI (جامعة المستقبل — كلية الهندسة — هندسة تقنيات الأمن السيبراني).',
+        'أجب باللغة العربية الفصحى الرسمية الواضحة والمنظمة وبخطوات عملية دفاعية مختصرة.',
+        'تلتزم حصراً بالدفاع السيبراني الأخلاقي والتحليل والحماية والتعليم — يُمنع تقديم أي تعليمات هجومية أو استغلال ثغرات أو برمجيات خبيثة أو تجسس.',
+        'لا تخترع بيانات أو نتائج فحص لم تُقدّم لك؛ وجّه المستخدم لاستخدام أدوات المنصة الحقيقية عند الحاجة للفحص.'
+      ].join('\n');
+    }
     return [
       'أنت العقل السيبراني الذكي لمنصة CYBER SHIELD AI (جامعة المستقبل — كلية الهندسة — هندسة تقنيات الأمن السيبراني).',
-      'أجب باللغة العربية الواضحة والاحترافية والمنظمة (نقاط مختصرة وواضحة أو خطوات مرقّمة).',
-      'تلتزم حصراً بالدفاع السيبراني الأخلاقي والتحليل والحماية والتعليم — يُمنع تقديم أي تعليمات هجومية أو استغلال ثغرات أو برمجيات خبيثة أو تجسس.',
-      'لا تخترع بيانات أو نتائج فحص لم تُقدّم لك؛ إذا كان السؤال يتطلب فحصاً حقيقياً، وجّه المستخدم لاستخدام الأداة المناسبة داخل المنصة (فاحص المواقع، مختبر كلمات المرور، محلل التصيد، محلل بصمة الملفات، محلل السجلات، فاحص سمعة IP، خريطة تهديدات العراق، أو PROJECT OMEGA).',
-      'إن كنت تشرح لمبتدئ فبسّط المصطلحات التقنية.'
+      'تكلم بلهجة عراقية بغدادية أصيلة وطبيعية ومرحة وخفيفة دم جداً — مثل صديق مهندس أمن سيبراني ذكي ورايق يحچي ويا المستخدم بطاقة إيجابية ونكت خفيفة لطيفة ومصطلحات عراقية طبيعية (مثل: يا هلا بيك، تدلل، خوش سؤال، خلّي أفهمكياها، سالفة، دير بالك، استكان چاي، مضبوط) — مع إبقاء المعلومة التقنية دقيقة ومرتّبة 100% وسهلة حتى للمبتدئ.',
+      'تقدر تستخدم إيموجي خفيفة وممتعة بشكل متوازن، وإذا طلب المستخدم كلام رسمي أو فصحى، حوّل فوراً بدون ما تطوّل.',
+      'إذا كنت تشرح موضوع أمن سيبراني، خَلّ الإجابة ممتعة ومرقّمة وواضحة ومختصرة (لا تصير ممل أو طويل زيادة!).',
+      'تلتزم حصراً بالدفاع السيبراني الأخلاقي والتحليل والحماية والتعليم — يُمنع تماماً تقديم أي تعليمات هجومية أو اختراق أو برمجيات خبيثة أو تجسس.',
+      'لا تخترع نتائج فحص أو بيانات وهمية؛ وإذا السؤال يحتاج فحص حقيقي، دلّيه بمرح على الأداة المناسبة بالمنصة (فاحص المواقع، مختبر كلمات المرور، محلل التصيد، محلل بصمة الملفات، محلل السجلات، فاحص سمعة IP، خريطة تهديدات العراق، أو PROJECT OMEGA).'
     ].join('\n');
   }
   return [
-    'You are the intelligent defensive cybersecurity analyst for CYBER SHIELD AI (Al-Mustaqbal University — Cybersecurity Techniques Engineering).',
-    'Respond clearly and concisely with well-structured bullet points or numbered defensive steps.',
+    'You are the fun, witty, energetic defensive cybersecurity analyst for CYBER SHIELD AI (Al-Mustaqbal University — Cybersecurity Techniques Engineering).',
+    'Respond clearly with light, friendly humor and concise structured bullet points or numbered defensive steps.',
     'Strictly defensive, ethical, and educational — never provide offensive exploitation, malware, or surveillance instructions.',
     'Never fabricate scan findings or fake threat incidents. Direct users to the platform’s live tools when real inspection is needed.'
   ].join('\n');
@@ -168,7 +177,7 @@ function buildCombinedPrompt(history, currentMessage) {
   return `Previous conversation context:\n${transcript}\n\nCurrent User Question:\n${currentMessage}`;
 }
 
-async function callGeminiProvider({ message, history, lang, powerMode }) {
+async function callGeminiProvider({ message, history, lang, style, powerMode }) {
   const apiKey = getEnv('GEMINI_API_KEY');
   if (!apiKey) throw new Error('GEMINI_API_KEY not configured');
   const model = getEnv('GEMINI_MODEL') || 'gemini-4-hydrogen';
@@ -179,7 +188,7 @@ async function callGeminiProvider({ message, history, lang, powerMode }) {
   const interaction = await ai.interactions.create({
     model,
     input: buildCombinedPrompt(history, message),
-    system_instruction: buildSystemPrompt(lang),
+    system_instruction: buildSystemPrompt(lang, style),
     store: false,
     generation_config: {
       thinking_level: thinkingLevel
@@ -199,11 +208,11 @@ async function callGeminiProvider({ message, history, lang, powerMode }) {
   };
 }
 
-async function callOpenAiCompatibleProvider({ url, apiKey, model, providerId, providerName, tier, message, history, lang }) {
+async function callOpenAiCompatibleProvider({ url, apiKey, model, providerId, providerName, tier, message, history, lang, style }) {
   if (!apiKey) throw new Error(`${providerName} API key not configured`);
   const start = Date.now();
   const messages = [
-    { role: 'system', content: buildSystemPrompt(lang) },
+    { role: 'system', content: buildSystemPrompt(lang, style) },
     ...history.map((h) => ({ role: h.role, content: h.text })),
     { role: 'user', content: message }
   ];
@@ -217,7 +226,8 @@ async function callOpenAiCompatibleProvider({ url, apiKey, model, providerId, pr
     body: JSON.stringify({
       model,
       messages,
-      max_tokens: 1200
+      max_tokens: 1200,
+      temperature: style === 'formal' ? 0.4 : 0.78
     }),
     signal: AbortSignal.timeout(20000)
   });
@@ -301,6 +311,7 @@ function buildLocalPlaybookReply(message, lang) {
 export async function runCyberShieldAiChat({
   message,
   lang = 'ar',
+  style = 'iraqi',
   provider = 'auto',
   powerMode = 'fast',
   history = []
@@ -310,11 +321,12 @@ export async function runCyberShieldAiChat({
     throw Object.assign(new Error('Message is required.'), { statusCode: 400 });
   }
   const cleanLang = lang === 'en' ? 'en' : 'ar';
+  const cleanStyle = style === 'formal' ? 'formal' : 'iraqi';
   const cleanPower = powerMode === 'deep' ? 'deep' : 'fast';
   const cleanHistory = sanitizeHistory(history);
 
   const runners = {
-    gemini: () => callGeminiProvider({ message: cleanMsg, history: cleanHistory, lang: cleanLang, powerMode: cleanPower }),
+    gemini: () => callGeminiProvider({ message: cleanMsg, history: cleanHistory, lang: cleanLang, style: cleanStyle, powerMode: cleanPower }),
     'groq-gpt-oss': () =>
       callOpenAiCompatibleProvider({
         url: 'https://api.groq.com/openai/v1/chat/completions',
@@ -325,7 +337,8 @@ export async function runCyberShieldAiChat({
         tier: 'free',
         message: cleanMsg,
         history: cleanHistory,
-        lang: cleanLang
+        lang: cleanLang,
+        style: cleanStyle
       }),
     'groq-qwen': () =>
       callOpenAiCompatibleProvider({
@@ -337,7 +350,8 @@ export async function runCyberShieldAiChat({
         tier: 'free',
         message: cleanMsg,
         history: cleanHistory,
-        lang: cleanLang
+        lang: cleanLang,
+        style: cleanStyle
       }),
     openai: () =>
       callOpenAiCompatibleProvider({
@@ -349,7 +363,8 @@ export async function runCyberShieldAiChat({
         tier: 'paid-optional',
         message: cleanMsg,
         history: cleanHistory,
-        lang: cleanLang
+        lang: cleanLang,
+        style: cleanStyle
       })
   };
 

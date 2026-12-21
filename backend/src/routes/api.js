@@ -372,6 +372,7 @@ router.post('/ai-analyst/chat', async (req, res) => {
     const result = await runCyberShieldAiChat({
       message: req.body?.message,
       lang: req.body?.lang,
+      style: req.body?.style,
       provider: req.body?.provider,
       powerMode: req.body?.powerMode,
       history: req.body?.history
