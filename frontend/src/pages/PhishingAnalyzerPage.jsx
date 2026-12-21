@@ -87,7 +87,7 @@ export function PhishingAnalyzerPage() {
       {/* Unified Executive Header + Input Shell */}
       <form
         onSubmit={handleAnalyze}
-        className="rounded-3xl border border-slate-200/80 dark:border-cyan-400/25 bg-white/85 dark:bg-gradient-to-b dark:from-[#070B1E]/95 dark:to-[#050816]/98 backdrop-blur-2xl shadow-xl overflow-hidden"
+        className="rounded-3xl border border-slate-200/80 dark:border-cyan-400/25 bg-white/95 dark:bg-[#070B1E] dark:bg-gradient-to-b dark:from-[#0A1128] dark:to-[#050816] backdrop-blur-2xl shadow-xl overflow-hidden"
       >
         <div className="p-5 sm:p-6 border-b border-slate-200/70 dark:border-cyan-400/15 space-y-1">
           <div className="flex items-center gap-2.5 flex-wrap">

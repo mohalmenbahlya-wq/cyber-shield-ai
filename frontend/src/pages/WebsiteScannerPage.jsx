@@ -316,7 +316,7 @@ export function WebsiteScannerPage() {
       {/* Unified Executive Header + Dual-Mode Defensive Scanner Shell */}
       <form
         onSubmit={startScan}
-        className="rounded-3xl border border-slate-200/80 dark:border-cyan-400/25 bg-white/85 dark:bg-gradient-to-b dark:from-[#070B1E]/95 dark:to-[#050816]/98 backdrop-blur-2xl shadow-xl overflow-hidden"
+        className="rounded-3xl border border-slate-200/80 dark:border-cyan-400/25 bg-white/95 dark:bg-[#070B1E] dark:bg-gradient-to-b dark:from-[#0A1128] dark:to-[#050816] backdrop-blur-2xl shadow-xl overflow-hidden"
       >
         {/* Top Bar + Clean 2-Mode Switcher */}
         <div className="p-5 sm:p-6 border-b border-slate-200/70 dark:border-cyan-400/15 flex flex-col lg:flex-row lg:items-center justify-between gap-4">

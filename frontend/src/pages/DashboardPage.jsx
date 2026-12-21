@@ -83,7 +83,7 @@ export function DashboardPage() {
   return (
     <div className="space-y-6">
       {/* Compact Executive Header + Unified KPI Bar */}
-      <div className="rounded-3xl border border-slate-200/80 dark:border-purple-500/25 bg-white/80 dark:bg-gradient-to-b dark:from-[#080716]/95 dark:to-[#06091A]/95 backdrop-blur-2xl overflow-hidden shadow-xl">
+      <div className="rounded-3xl border border-slate-200/80 dark:border-purple-500/25 bg-white/95 dark:bg-[#080716] dark:bg-gradient-to-b dark:from-[#0B0920] dark:to-[#06091A] backdrop-blur-2xl overflow-hidden shadow-xl">
         <div className="p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200/70 dark:border-purple-400/15">
           <div>
             <div className="flex items-center gap-2.5 flex-wrap">
@@ -198,7 +198,7 @@ export function DashboardPage() {
       </section>
 
       {/* Collapsible Unified Operations & Quick-AI Drawer (Eliminates 3 Stacked Noisy Panels!) */}
-      <section className="rounded-2xl border border-slate-200/80 dark:border-purple-500/25 bg-white/80 dark:bg-[#090B1E]/92 backdrop-blur-xl overflow-hidden">
+      <section className="rounded-2xl border border-slate-200/80 dark:border-purple-500/25 bg-white/95 dark:bg-[#090B1E]/95 backdrop-blur-xl overflow-hidden">
         <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <button
             type="button"

@@ -656,7 +656,7 @@ export function IraqThreatMapSection({ lang = 'ar', standalone = false }) {
       />
 
       {/* Main Executive Royal Obsidian / Navy / Purple / Gold Shell */}
-      <div className="relative rounded-[26px] overflow-hidden border border-purple-500/30 bg-gradient-to-b from-[#080716]/95 via-[#070B1E]/95 to-[#050510]/98 shadow-[0_24px_80px_rgba(88,28,135,0.28)] backdrop-blur-2xl">
+      <div className="relative rounded-[26px] overflow-hidden border border-purple-500/30 bg-[#070B1E] bg-gradient-to-b from-[#080716]/95 via-[#070B1E]/95 to-[#050510] shadow-[0_24px_80px_rgba(88,28,135,0.28)] backdrop-blur-2xl">
         {/* Ambient Soft Glows */}
         <div
           aria-hidden="true"
@@ -1593,7 +1593,7 @@ export function IraqThreatMapSection({ lang = 'ar', standalone = false }) {
              ================================================================ */}
           <div
             ref={resultsPanelRef}
-            className="rounded-2xl border border-purple-500/30 bg-[#090A1D]/92 overflow-hidden transition-all"
+            className="rounded-2xl border border-purple-500/30 bg-[#090A1D]/95 overflow-hidden transition-all"
           >
             {/* Always-Visible Clean Results Command Bar */}
             <div className="p-3.5 sm:px-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
