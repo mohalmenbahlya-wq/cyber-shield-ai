@@ -126,7 +126,15 @@ export async function synthesizeArabicSpeech({ text, voice = 'fahad' } = {}) {
     });
     if (!res.ok) {
       const errTxt = await res.text().catch(() => '');
-      throw Object.assign(new Error(`Groq TTS HTTP ${res.status}: ${errTxt.slice(0, 120)}`), { statusCode: res.status });
+      const requiresTerms = /terms acceptance|requires terms/i.test(errTxt);
+      const err = new Error(
+        requiresTerms
+          ? 'Please accept the one-time terms for canopylabs/orpheus-arabic-saudi inside Groq Console to enable neural Arabic voice.'
+          : `Groq TTS HTTP ${res.status}: ${errTxt.slice(0, 120)}`
+      );
+      err.statusCode = res.status;
+      if (requiresTerms) err.code = 'GROQ_TTS_TERMS_REQUIRED';
+      throw err;
     }
     const buf = Buffer.from(await res.arrayBuffer());
     return { audioBuffer: buf, contentType: 'audio/wav', provider: 'groq-orpheus-arabic', voice: safeVoice };

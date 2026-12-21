@@ -38,10 +38,11 @@ export function FloatingAiChatWidget() {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [listening, setListening] = useState(false);
-  const [autoSpeak, setAutoSpeak] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(true);
   const [speakingIdx, setSpeakingIdx] = useState(-1);
   const [copiedIdx, setCopiedIdx] = useState(-1);
   const [voiceErr, setVoiceErr] = useState('');
+  const [ttsTermsNotice, setTtsTermsNotice] = useState(false);
   const recRef = useRef(null);
   const endRef = useRef(null);
   const inputRef = useRef(null);
@@ -82,7 +83,7 @@ export function FloatingAiChatWidget() {
     ? ['فهمني التصيد بالعراقي', 'شلون أحمي حساباتي؟', 'اشرحلي PROJECT OMEGA']
     : ['Explain phishing simply', 'How do I secure my accounts?', 'What is PROJECT OMEGA?'];
 
-  const sendText = async (rawText) => {
+  const sendText = async (rawText, { fromVoice = false } = {}) => {
     const clean = String(rawText || '').trim();
     if (!clean || loading) return;
     const history = messages.slice(-6).map((m) => ({ role: m.role, text: m.text }));
@@ -103,9 +104,15 @@ export function FloatingAiChatWidget() {
           ...prev,
           { role: 'assistant', text: res.reply, model: res.model, live: res.live, latencyMs: res.latencyMs }
         ];
-        if (autoSpeak && isSpeechSynthesisSupported()) {
+        if ((autoSpeak || fromVoice) && isSpeechSynthesisSupported()) {
           const idx = next.length - 1;
-          speakAiText(res.reply, lang, { onStart: () => setSpeakingIdx(idx), onEnd: () => setSpeakingIdx(-1) });
+          speakAiText(res.reply, lang, {
+            onStart: () => setSpeakingIdx(idx),
+            onEnd: () => setSpeakingIdx(-1),
+            onNotice: (code) => {
+              if (code === 'GROQ_TTS_TERMS_REQUIRED') setTtsTermsNotice(true);
+            }
+          });
         }
         return next;
       });
@@ -135,7 +142,7 @@ export function FloatingAiChatWidget() {
         onInterim: (txt) => setInput(txt),
         onFinal: (finalTxt) => {
           setInput('');
-          sendText(finalTxt);
+          sendText(finalTxt, { fromVoice: true });
         },
         onError: (msg) => setVoiceErr(msg),
         onEnd: () => {
@@ -349,6 +356,19 @@ export function FloatingAiChatWidget() {
               <div ref={endRef} />
             </div>
 
+            {ttsTermsNotice && (
+              <div className="mx-4 mb-1 rounded-xl bg-amber-500/15 border border-amber-400/40 px-3 py-1.5 text-[10px] text-amber-200 flex items-center justify-between gap-2">
+                <span>{isAr ? 'فعّل الصوت البشري بضغطة وحدة من Groq:' : 'Accept Groq TTS terms:'}</span>
+                <a
+                  href="https://console.groq.com/playground?model=canopylabs%2Forpheus-arabic-saudi"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline font-bold shrink-0"
+                >
+                  {isAr ? 'تفعيل' : 'Open'}
+                </a>
+              </div>
+            )}
             {voiceErr && (
               <div className="mx-4 mb-1 rounded-xl bg-rose-500/15 border border-rose-400/35 px-3 py-1.5 text-[11px] text-rose-200">
                 {voiceErr}

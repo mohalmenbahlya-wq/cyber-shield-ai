@@ -101,7 +101,7 @@ function speakWithBrowserFallback(cleaned, lang, { onStart, onEnd } = {}) {
   }
 }
 
-export function speakAiText(text, lang = 'ar', { onStart, onEnd, voice = 'fahad' } = {}) {
+export function speakAiText(text, lang = 'ar', { onStart, onEnd, onNotice, voice = 'fahad' } = {}) {
   const cleaned = cleanTextForSpeech(text);
   if (!cleaned) return false;
   stopAiSpeech();
@@ -115,7 +115,13 @@ export function speakAiText(text, lang = 'ar', { onStart, onEnd, voice = 'fahad'
       body: JSON.stringify({ text: cleaned, voice })
     })
       .then(async (res) => {
-        if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
+        if (!res.ok) {
+          const errJson = await res.json().catch(() => ({}));
+          if (errJson?.code === 'GROQ_TTS_TERMS_REQUIRED') {
+            onNotice?.('GROQ_TTS_TERMS_REQUIRED');
+          }
+          throw new Error(errJson?.error || `TTS HTTP ${res.status}`);
+        }
         const blob = await res.blob();
         if (!blob.size) throw new Error('Empty audio blob');
         const url = URL.createObjectURL(blob);

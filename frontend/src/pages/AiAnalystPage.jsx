@@ -46,10 +46,11 @@ export function AiAnalystPage() {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [copiedIdx, setCopiedIdx] = useState(-1);
-  const [autoSpeak, setAutoSpeak] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(true);
   const [speakingIdx, setSpeakingIdx] = useState(-1);
   const [listening, setListening] = useState(false);
   const [voiceError, setVoiceError] = useState('');
+  const [ttsTermsNotice, setTtsTermsNotice] = useState(false);
   const recognitionRef = useRef(null);
   const textareaRef = useRef(null);
   const endRef = useRef(null);
@@ -100,7 +101,7 @@ export function AiAnalystPage() {
         { icon: GraduationCap, title: 'Competition Prep', prompt: 'Give me 5 sharp judge questions and short answers for PROJECT OMEGA.' }
       ];
 
-  const sendMessage = async (textToSend) => {
+  const sendMessage = async (textToSend, { fromVoice = false } = {}) => {
     const clean = String(textToSend || '').trim();
     if (!clean || loading) return;
     const historyToSend = messages.slice(-6).map((m) => ({ role: m.role, text: m.text }));
@@ -131,9 +132,16 @@ export function AiAnalystPage() {
       };
       setMessages((prev) => {
         const next = [...prev, assistantMsg];
-        if (autoSpeak && isSpeechSynthesisSupported()) {
+        if ((autoSpeak || fromVoice) && isSpeechSynthesisSupported()) {
           const targetIdx = next.length - 1;
-          speakAiText(res.reply, lang, { voice: ttsVoice, onStart: () => setSpeakingIdx(targetIdx), onEnd: () => setSpeakingIdx(-1) });
+          speakAiText(res.reply, lang, {
+            voice: ttsVoice,
+            onStart: () => setSpeakingIdx(targetIdx),
+            onEnd: () => setSpeakingIdx(-1),
+            onNotice: (code) => {
+              if (code === 'GROQ_TTS_TERMS_REQUIRED') setTtsTermsNotice(true);
+            }
+          });
         }
         return next;
       });
@@ -166,7 +174,7 @@ export function AiAnalystPage() {
         onInterim: (txt) => setInput(txt),
         onFinal: (finalTxt) => {
           setInput('');
-          sendMessage(finalTxt);
+          sendMessage(finalTxt, { fromVoice: true });
         },
         onError: (msg) => setVoiceError(msg),
         onEnd: () => {
@@ -186,7 +194,14 @@ export function AiAnalystPage() {
       setSpeakingIdx(-1);
       return;
     }
-    speakAiText(text, lang, { voice: ttsVoice, onStart: () => setSpeakingIdx(idx), onEnd: () => setSpeakingIdx(-1) });
+    speakAiText(text, lang, {
+      voice: ttsVoice,
+      onStart: () => setSpeakingIdx(idx),
+      onEnd: () => setSpeakingIdx(-1),
+      onNotice: (code) => {
+        if (code === 'GROQ_TTS_TERMS_REQUIRED') setTtsTermsNotice(true);
+      }
+    });
   };
 
   const handleCopy = (text, idx) => {
@@ -503,6 +518,24 @@ export function AiAnalystPage() {
 
       {/* Floating Glass Capsule Composer */}
       <div className="sticky bottom-3 pt-2">
+        {ttsTermsNotice && (
+          <div className="mb-2 rounded-xl border border-amber-400/45 bg-amber-50 dark:bg-[#1A1328] px-3.5 py-2 text-[11px] text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {isAr
+                ? 'لتفعيل الصوت البشري العصبي من Groq (بدل الصوت الآلي)، وافق لمرة واحدة على شروط النموذج:'
+                : 'Accept one-time terms in Groq Console to activate neural Arabic voice:'}
+            </span>
+            <a
+              href="https://console.groq.com/playground?model=canopylabs%2Forpheus-arabic-saudi"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-bold underline shrink-0"
+            >
+              <span>{isAr ? 'موافقة من Groq Console' : 'Open Groq Console'}</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
+        )}
         {voiceError && (
           <div className="mb-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-600 dark:text-rose-200">
             {voiceError}

@@ -386,7 +386,10 @@ router.post('/ai-analyst/tts', async (req, res) => {
     res.setHeader('Content-Length', out.audioBuffer.length);
     return res.send(out.audioBuffer);
   } catch (err) {
-    return res.status(err.statusCode || 500).json({ error: err.message || 'TTS synthesis failed.' });
+    return res.status(err.statusCode || 500).json({
+      error: err.message || 'TTS synthesis failed.',
+      code: err.code || null
+    });
   }
 });
 
