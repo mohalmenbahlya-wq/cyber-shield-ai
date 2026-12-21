@@ -40,6 +40,8 @@ export function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
   const isSimulatedRoute = location.pathname === '/app/ethical-hacking';
+  const hideFloatingChat =
+    location.pathname === '/app/ai-analyst' || location.pathname === '/app/project-omega';
 
   useEffect(() => {
     apiGet('/health')
@@ -264,7 +266,7 @@ export function AppShell() {
           </footer>
         </main>
       </div>
-      <FloatingAiChatWidget />
+      {!hideFloatingChat && <FloatingAiChatWidget />}
     </div>
   );
 }

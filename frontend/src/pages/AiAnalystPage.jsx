@@ -1,26 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Bot,
-  Send,
+  ArrowUp,
   Sparkles,
-  Zap,
-  Brain,
   Copy,
   Check,
-  Trash2,
+  RotateCcw,
   ExternalLink,
-  CheckCircle2,
-  AlertCircle,
   Loader2,
   KeyRound,
   Mic,
   MicOff,
   Volume2,
   VolumeX,
-  Square
+  Square,
+  SlidersHorizontal,
+  ShieldCheck,
+  Wifi,
+  Bug,
+  GraduationCap
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { apiGet, apiPost } from '../utils/api';
+import { AiMessageContent } from '../components/AiMessageContent';
 import {
   isSpeechRecognitionSupported,
   isSpeechSynthesisSupported,
@@ -35,28 +37,26 @@ export function AiAnalystPage() {
 
   const [status, setStatus] = useState(null);
   const [provider, setProvider] = useState('auto');
-  const [powerMode, setPowerMode] = useState('fast'); // 'fast' | 'deep'
-  const [dialectStyle, setDialectStyle] = useState('iraqi'); // 'iraqi' | 'formal'
-  const [messages, setMessages] = useState(() => [
-    {
-      role: 'assistant',
-      meta: { model: 'CYBER SHIELD AI', live: false, system: true },
-      text: isAr
-        ? 'يا هلا بيك وحيّاك الله! أنا رفيقك السيبراني الذكي بمنصة CYBER SHIELD AI — أحچي وياك عراقي بطلاقة وضحك خفيف بس بمعلومة مضبوطة 100%! تكدر تكتبلي أو تدوس المايك وتحچي وياي مباشرة… يلا شنو ببالك اليوم؟'
-        : 'Welcome to the CYBER SHIELD AI Brain! Fun, sharp, and strictly defensive. Type or tap the mic to chat live!'
-    }
-  ]);
+  const [powerMode, setPowerMode] = useState('fast');
+  const [dialectStyle, setDialectStyle] = useState('iraqi');
+  const [showSettings, setShowSettings] = useState(false);
+
+  const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [copiedIdx, setCopiedIdx] = useState(-1);
-  const [autoSpeak, setAutoSpeak] = useState(true);
+  const [autoSpeak, setAutoSpeak] = useState(false);
   const [speakingIdx, setSpeakingIdx] = useState(-1);
   const [listening, setListening] = useState(false);
   const [voiceError, setVoiceError] = useState('');
   const recognitionRef = useRef(null);
+  const textareaRef = useRef(null);
   const endRef = useRef(null);
 
   useEffect(() => {
+    apiGet('/ai-analyst/status')
+      .then((res) => setStatus(res))
+      .catch(() => setStatus({ liveAvailable: false, providers: [] }));
     return () => {
       recognitionRef.current?.abort?.();
       stopAiSpeech();
@@ -64,40 +64,51 @@ export function AiAnalystPage() {
   }, []);
 
   useEffect(() => {
-    apiGet('/ai-analyst/status')
-      .then((res) => setStatus(res))
-      .catch(() => setStatus({ liveAvailable: false, providers: [] }));
-  }, []);
-
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (messages.length > 0) {
+      endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
   }, [messages, loading]);
 
-  const quickPrompts = isAr
+  const starterCards = isAr
     ? [
-        'فهمني التصيد الإلكتروني بالعراقي وبأسلوب يضحك حتى ما أوكع بالفخ!',
-        'شلون أحمي حساباتي وراوتري قبل ما يجي مخترق يشرب چاي على حسابي؟',
-        'كيف نحمي تطبيق ويب من SQL Injection و XSS بخطوات سهلة؟',
-        'حضّرلي 5 أسئلة ذكية ممكن يسألنيها دكتور المسابقة عن PROJECT OMEGA!'
+        {
+          icon: ShieldCheck,
+          title: 'كشف التصيد ببساطة',
+          prompt: 'فهمني التصيد الإلكتروني بالعراقي وبأسلوب يضحك حتى ما أوكع بالفخ!'
+        },
+        {
+          icon: Wifi,
+          title: 'تأمين حساباتي وراوتري',
+          prompt: 'شلون أحمي حساباتي وراوتري قبل ما يجي مخترق يشرب چاي على حسابي؟'
+        },
+        {
+          icon: Bug,
+          title: 'حماية تطبيقات الويب',
+          prompt: 'كيف نحمي موقع ويب من SQL Injection و XSS بخطوات مرتبة وسهلة؟'
+        },
+        {
+          icon: GraduationCap,
+          title: 'تدريب لجنة التحكيم',
+          prompt: 'حضّرلي 5 أسئلة ذكية ممكن يسألنيها دكتور المسابقة عن PROJECT OMEGA مع أجوبتها المختصرة!'
+        }
       ]
     : [
-        'How do we harden a web app against SQLi and XSS step by step?',
-        'Explain phishing simply for a beginner and how to spot it',
-        'Give me a complete router & account security hardening checklist',
-        'Suggest 5 tough judge questions and answers for PROJECT OMEGA'
+        { icon: ShieldCheck, title: 'Spot Phishing Fast', prompt: 'Explain phishing simply for a beginner and how to spot it.' },
+        { icon: Wifi, title: 'Harden Router & Accounts', prompt: 'Give me a practical router and account security checklist.' },
+        { icon: Bug, title: 'OWASP Web Hardening', prompt: 'How do we prevent SQL Injection and XSS step by step?' },
+        { icon: GraduationCap, title: 'Competition Prep', prompt: 'Give me 5 sharp judge questions and short answers for PROJECT OMEGA.' }
       ];
 
   const sendMessage = async (textToSend) => {
-    const clean = textToSend.trim();
+    const clean = String(textToSend || '').trim();
     if (!clean || loading) return;
-    const historyToSend = messages
-      .filter((m) => !m.meta?.system)
-      .slice(-6)
-      .map((m) => ({ role: m.role, text: m.text }));
+    const historyToSend = messages.slice(-6).map((m) => ({ role: m.role, text: m.text }));
 
     setMessages((prev) => [...prev, { role: 'user', text: clean }]);
     setInput('');
+    if (textareaRef.current) textareaRef.current.style.height = 'auto';
     setLoading(true);
+
     try {
       const res = await apiPost('/ai-analyst/chat', {
         message: clean,
@@ -112,43 +123,27 @@ export function AiAnalystPage() {
         text: res.reply,
         meta: {
           live: Boolean(res.live),
-          providerName: res.providerName,
           model: res.model,
-          tier: res.tier,
           thinkingLevel: res.thinkingLevel,
-          latencyMs: res.latencyMs,
-          missingKeys: res.missingKeys
+          latencyMs: res.latencyMs
         }
       };
       setMessages((prev) => {
         const next = [...prev, assistantMsg];
         if (autoSpeak && isSpeechSynthesisSupported()) {
           const targetIdx = next.length - 1;
-          speakAiText(res.reply, lang, {
-            onStart: () => setSpeakingIdx(targetIdx),
-            onEnd: () => setSpeakingIdx(-1)
-          });
+          speakAiText(res.reply, lang, { onStart: () => setSpeakingIdx(targetIdx), onEnd: () => setSpeakingIdx(-1) });
         }
         return next;
       });
     } catch (err) {
       setMessages((prev) => [
         ...prev,
-        {
-          role: 'assistant',
-          text: err.message || (isAr ? 'تعذر الاتصال بالمساعد حالياً.' : 'Unable to reach AI service.'),
-          meta: { live: false, error: true }
-        }
+        { role: 'assistant', text: err.message || (isAr ? 'تعذر الاتصال حالياً.' : 'Connection failed.'), meta: { error: true } }
       ]);
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleCopy = (text, idx) => {
-    navigator.clipboard?.writeText(text).catch(() => {});
-    setCopiedIdx(idx);
-    setTimeout(() => setCopiedIdx(-1), 1600);
   };
 
   const handleToggleMic = () => {
@@ -159,17 +154,13 @@ export function AiAnalystPage() {
       return;
     }
     if (!isSpeechRecognitionSupported()) {
-      setVoiceError(
-        isAr
-          ? 'المتصفح الحالي لا يدعم التحدث بالصوت (جرّب Google Chrome أو Microsoft Edge).'
-          : 'Voice input requires Chrome or Edge.'
-      );
+      setVoiceError(isAr ? 'المتصفح الحالي لا يدعم الصوت (جرّب Chrome أو Edge).' : 'Voice input requires Chrome or Edge.');
       return;
     }
     stopAiSpeech();
     setSpeakingIdx(-1);
     try {
-      const rec = startVoiceRecognition({
+      recognitionRef.current = startVoiceRecognition({
         lang,
         onInterim: (txt) => setInput(txt),
         onFinal: (finalTxt) => {
@@ -182,402 +173,374 @@ export function AiAnalystPage() {
           setListening(false);
         }
       });
-      recognitionRef.current = rec;
       setListening(true);
     } catch (err) {
       setVoiceError(err.message);
     }
   };
 
-  const handleSpeakMessage = (text, idx) => {
+  const handleSpeak = (text, idx) => {
     if (speakingIdx === idx) {
       stopAiSpeech();
       setSpeakingIdx(-1);
       return;
     }
-    speakAiText(text, lang, {
-      onStart: () => setSpeakingIdx(idx),
-      onEnd: () => setSpeakingIdx(-1)
-    });
+    speakAiText(text, lang, { onStart: () => setSpeakingIdx(idx), onEnd: () => setSpeakingIdx(-1) });
+  };
+
+  const handleCopy = (text, idx) => {
+    navigator.clipboard?.writeText(text).catch(() => {});
+    setCopiedIdx(idx);
+    setTimeout(() => setCopiedIdx(-1), 1500);
   };
 
   const providers = status?.providers || [];
   const anyLive = Boolean(status?.liveAvailable);
 
   return (
-    <div className="space-y-5">
-      {/* Header Banner */}
-      <div className="rounded-3xl border border-purple-500/30 bg-white/95 dark:bg-[#070618] dark:bg-gradient-to-r dark:from-[#120A2C] dark:via-[#070618] dark:to-[#08132B] p-5 sm:p-6 shadow-xl">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-purple-500/15 border border-purple-400/40 text-purple-600 dark:text-purple-200 text-[10px] font-bold tracking-wider">
-                <Brain className="w-3.5 h-3.5" />
-                <span>MULTI-LLM FREE HUB</span>
-              </span>
+    <div className="max-w-4xl mx-auto flex flex-col min-h-[calc(100vh-11rem)]">
+      {/* Ultra-Clean Single-Row Studio Toolbar */}
+      <div className="relative flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200/80 dark:border-white/10">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-cyan-500/20 via-purple-600/25 to-amber-400/15 border border-cyan-400/40 flex items-center justify-center shrink-0">
+            <Bot className="w-5 h-5 text-cyan-500 dark:text-cyan-300" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h1 className="font-display font-black text-lg sm:text-xl text-slate-900 dark:text-white truncate">
+                {isAr ? 'العقل السيبراني AI' : 'CYBER SHIELD AI'}
+              </h1>
               <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[10px] font-bold ${
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
                   anyLive
-                    ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
-                    : 'border-amber-400/45 bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300'
+                    : 'border-amber-500/35 bg-amber-500/10 text-amber-600 dark:text-amber-300'
                 }`}
               >
                 <span className={`w-1.5 h-1.5 rounded-full ${anyLive ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-                <span>
-                  {anyLive
-                    ? isAr
-                      ? `${status.liveCount} مزوّد ذكاء اصطناعي متصل`
-                      : `${status.liveCount} Live AI Provider(s)`
-                    : isAr
-                      ? 'بانتظار مفتاح مجاني (وضع محلي شفاف)'
-                      : 'Free Key Required (Local Mode)'}
-                </span>
+                <span>{anyLive ? 'LIVE' : isAr ? 'محلي' : 'Local'}</span>
               </span>
             </div>
-            <h1 className="font-display text-2xl sm:text-3xl font-black text-slate-900 dark:text-white flex items-center gap-2.5">
-              <Bot className="w-7 h-7 text-cyan-400" />
-              <span>{isAr ? 'العقل السيبراني — CYBER SHIELD AI' : 'CYBER SHIELD AI Brain'}</span>
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
-              {isAr
-                ? 'مدعوم بـ Gemini 4 Hydrogen وOpenAI GPT-OSS 120B وQwen 3.8 27B (مجاناً عبر متغيرات الخادم) مع تحويل تلقائي ذكي.'
-                : 'Powered by free-tier Gemini 4 Hydrogen, OpenAI GPT-OSS 120B, and Qwen 3.8 27B via secure backend environment variables.'}
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              {provider === 'auto'
+                ? isAr
+                  ? 'وضع تلقائي ذكي • GPT-OSS 120B / Gemini 4'
+                  : 'Auto Smart • GPT-OSS 120B / Gemini 4'
+                : providers.find((p) => p.id === provider)?.shortName || provider}
             </p>
           </div>
-
-          {/* Dialect & Power Toggles */}
-          <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
-            {isAr && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setDialectStyle('iraqi')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
-                    dialectStyle === 'iraqi'
-                      ? 'border-emerald-400 bg-emerald-500/20 text-emerald-700 dark:text-emerald-200'
-                      : 'border-slate-300 dark:border-white/15 text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  <span>عراقي مرح</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDialectStyle('formal')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
-                    dialectStyle === 'formal'
-                      ? 'border-purple-400 bg-purple-500/20 text-purple-700 dark:text-purple-200'
-                      : 'border-slate-300 dark:border-white/15 text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  <span>فصحى رسمية</span>
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={() => setPowerMode('fast')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
-                powerMode === 'fast'
-                  ? 'border-cyan-400 bg-cyan-500/20 text-cyan-700 dark:text-cyan-200'
-                  : 'border-slate-300 dark:border-white/15 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <Zap className="w-3.5 h-3.5" />
-              <span>{isAr ? 'سريع (Medium)' : 'Fast'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setPowerMode('deep')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
-                powerMode === 'deep'
-                  ? 'border-amber-400 bg-amber-500/20 text-amber-700 dark:text-amber-200'
-                  : 'border-slate-300 dark:border-white/15 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <Brain className="w-3.5 h-3.5" />
-              <span>{isAr ? 'أقصى قوة (xHigh)' : 'Deep (xHigh)'}</span>
-            </button>
-          </div>
         </div>
+
+        {/* Calm Compact Action Controls */}
+        <div className="flex items-center gap-2">
+          {isAr && (
+            <div className="inline-flex rounded-xl p-0.5 bg-slate-200/80 dark:bg-white/[0.06] border border-slate-300/60 dark:border-white/10">
+              <button
+                type="button"
+                onClick={() => setDialectStyle('iraqi')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  dialectStyle === 'iraqi'
+                    ? 'bg-white dark:bg-[#191336] text-slate-900 dark:text-amber-200 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                عراقي مرح
+              </button>
+              <button
+                type="button"
+                onClick={() => setDialectStyle('formal')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  dialectStyle === 'formal'
+                    ? 'bg-white dark:bg-[#191336] text-slate-900 dark:text-purple-200 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                فصحى
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              if (autoSpeak) {
+                stopAiSpeech();
+                setSpeakingIdx(-1);
+              }
+              setAutoSpeak((v) => !v);
+            }}
+            className={`p-2 rounded-xl border transition-colors ${
+              autoSpeak
+                ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-600 dark:text-cyan-300'
+                : 'border-slate-200 dark:border-white/10 bg-white/80 dark:bg-white/[0.04] text-slate-500 dark:text-slate-300'
+            }`}
+            title={isAr ? 'القراءة الصوتية التلقائية للردود' : 'Auto-speak replies'}
+          >
+            {autoSpeak ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowSettings((v) => !v)}
+            className={`p-2 rounded-xl border transition-colors ${
+              showSettings
+                ? 'border-purple-400 bg-purple-500/15 text-purple-600 dark:text-purple-200'
+                : 'border-slate-200 dark:border-white/10 bg-white/80 dark:bg-white/[0.04] text-slate-500 dark:text-slate-300'
+            }`}
+            title={isAr ? 'اختيار المحرّك وقوة التفكير' : 'Model settings'}
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+          </button>
+
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                stopAiSpeech();
+                setSpeakingIdx(-1);
+                setMessages([]);
+              }}
+              className="p-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white/80 dark:bg-white/[0.04] text-slate-500 dark:text-slate-300 hover:text-rose-400"
+              title={isAr ? 'محادثة جديدة' : 'New chat'}
+            >
+              <RotateCcw className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
+        {/* Clean Collapsible Settings Popover */}
+        {showSettings && (
+          <div className="absolute top-full mt-2 end-0 z-30 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 dark:border-purple-500/35 bg-white dark:bg-[#0B0920] p-4 shadow-2xl space-y-3 text-xs">
+            <div className="font-bold text-slate-900 dark:text-white">{isAr ? 'اختيار المحرّك' : 'AI Engine'}</div>
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={() => setProvider('auto')}
+                className={`w-full text-start px-3 py-2 rounded-xl border font-semibold ${
+                  provider === 'auto'
+                    ? 'border-amber-400 bg-amber-500/15 text-slate-900 dark:text-amber-200'
+                    : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {isAr ? 'تلقائي ذكي (الأسرع والأقوى المتاح)' : 'Auto Smart (Recommended)'}
+              </button>
+              {providers.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setProvider(p.id)}
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border ${
+                    provider === p.id
+                      ? 'border-cyan-400 bg-cyan-500/15 text-slate-900 dark:text-white'
+                      : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  <span className="font-semibold truncate">{p.shortName}</span>
+                  <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${p.configured ? 'bg-emerald-500/20 text-emerald-500 dark:text-emerald-300' : 'bg-slate-500/15 text-slate-400'}`}>
+                    {p.configured ? 'LIVE' : p.tier === 'free' ? 'FREE' : 'OPT'}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div className="pt-2 border-t border-slate-200 dark:border-white/10 flex items-center justify-between">
+              <span className="text-slate-500 dark:text-slate-300 font-semibold">{isAr ? 'مستوى التفكير' : 'Thinking'}</span>
+              <div className="flex gap-1">
+                <button
+                  type="button"
+                  onClick={() => setPowerMode('fast')}
+                  className={`px-2.5 py-1 rounded-lg font-bold ${powerMode === 'fast' ? 'bg-cyan-500/20 text-cyan-600 dark:text-cyan-200' : 'text-slate-500'}`}
+                >
+                  {isAr ? 'سريع' : 'Fast'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPowerMode('deep')}
+                  className={`px-2.5 py-1 rounded-lg font-bold ${powerMode === 'deep' ? 'bg-amber-500/20 text-amber-600 dark:text-amber-200' : 'text-slate-500'}`}
+                >
+                  xHigh
+                </button>
+              </div>
+            </div>
+            {!anyLive && (
+              <div className="pt-2 border-t border-slate-200 dark:border-white/10 space-y-1.5 text-[11px] text-amber-600 dark:text-amber-300">
+                <div className="flex items-center gap-1.5 font-bold"><KeyRound className="w-3.5 h-3.5" /><span>{isAr ? 'أضف مفتاحاً مجانياً في Render:' : 'Add a free key in Render:'}</span></div>
+                <div className="flex gap-2">
+                  <a href="https://console.groq.com/keys" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline">Groq <ExternalLink className="w-3 h-3" /></a>
+                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline">Gemini <ExternalLink className="w-3 h-3" /></a>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
-      <div className="grid lg:grid-cols-12 gap-5">
-        {/* Sidebar: Providers + Setup + Quick Prompts */}
-        <div className="lg:col-span-4 space-y-4">
-          {/* Model Selector & Real Status */}
-          <div className="rounded-2xl border border-slate-200 dark:border-purple-500/25 bg-white/95 dark:bg-[#070618] p-4 space-y-3">
-            <div className="text-xs font-bold text-slate-800 dark:text-amber-200 flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-amber-400" />
-              <span>{isAr ? 'اختر محرّك الذكاء الاصطناعي' : 'Select AI Engine'}</span>
+      {/* Main Open Conversation Area (Zero Box Clutter!) */}
+      <div className="flex-1 py-6 space-y-6 overflow-y-auto">
+        {messages.length === 0 ? (
+          <div className="min-h-[46vh] flex flex-col items-center justify-center text-center space-y-7 px-2">
+            <div className="space-y-3 max-w-xl">
+              <div className="w-16 h-16 mx-auto rounded-3xl bg-gradient-to-br from-cyan-500/20 via-purple-600/25 to-amber-400/20 border border-cyan-400/35 flex items-center justify-center shadow-[0_0_55px_-12px_rgba(34,211,238,0.6)]">
+                <Sparkles className="w-8 h-8 text-cyan-500 dark:text-cyan-300" />
+              </div>
+              <h2 className="font-display text-2xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
+                {isAr ? 'هلا بيك يا بطل… شتريد نحلّل اليوم؟' : 'What are we securing today?'}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                {isAr
+                  ? 'اكتب سؤالك أو اضغط المايك واحچي مباشرة — عراقي مرح أو فصحى رسمية بضغطة زر.'
+                  : 'Type or speak directly — clear, fast, and strictly defensive cybersecurity guidance.'}
+              </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setProvider('auto')}
-              className={`w-full text-start rounded-xl border p-3 text-xs transition-all ${
-                provider === 'auto'
-                  ? 'border-amber-400 bg-amber-500/15 text-slate-900 dark:text-white'
-                  : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0820] text-slate-700 dark:text-slate-300'
-              }`}
-            >
-              <div className="font-bold flex items-center justify-between">
-                <span>{isAr ? 'تلقائي ذكي (الأقوى المتاح)' : 'Auto Smart (Best Available)'}</span>
-                <span className="text-[10px] font-mono text-amber-500 dark:text-amber-300">AUTO</span>
-              </div>
-              <div className="text-[11px] opacity-80 mt-0.5">
-                {isAr ? 'يبدأ بـ Gemini 4 Hydrogen ثم GPT-OSS 120B تلقائياً' : 'Tries Gemini 4 Hydrogen, then GPT-OSS 120B'}
-              </div>
-            </button>
-
-            <div className="space-y-2">
-              {providers.map((p) => {
-                const selected = provider === p.id;
+            <div className="w-full max-w-2xl grid sm:grid-cols-2 gap-3">
+              {starterCards.map((card) => {
+                const Icon = card.icon;
                 return (
                   <button
-                    key={p.id}
+                    key={card.title}
                     type="button"
-                    onClick={() => setProvider(p.id)}
-                    className={`w-full text-start rounded-xl border p-3 text-xs transition-all ${
-                      selected
-                        ? 'border-cyan-400 bg-cyan-500/15 text-slate-900 dark:text-white'
-                        : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#0A0820] text-slate-700 dark:text-slate-300 hover:border-purple-400/50'
-                    }`}
+                    onClick={() => sendMessage(card.prompt)}
+                    className="group text-start rounded-2xl border border-slate-200 dark:border-white/10 bg-white/85 dark:bg-[#0B0920] hover:border-cyan-400/50 dark:hover:border-cyan-400/45 p-4 transition-all hover:-translate-y-0.5 shadow-sm"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold truncate">{p.shortName}</span>
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${
-                          p.configured
-                            ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300'
-                            : p.tier === 'free'
-                              ? 'bg-purple-500/20 text-purple-600 dark:text-purple-200'
-                              : 'bg-slate-500/20 text-slate-500 dark:text-slate-300'
-                        }`}
-                      >
-                        {p.configured ? (
-                          <CheckCircle2 className="w-3 h-3" />
-                        ) : (
-                          <AlertCircle className="w-3 h-3" />
-                        )}
-                        <span>{p.configured ? (isAr ? 'متصل' : 'LIVE') : p.tier === 'free' ? (isAr ? 'مجاني' : 'FREE') : isAr ? 'اختياري' : 'OPT'}</span>
-                      </span>
+                    <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-cyan-300 transition-colors">
+                      <Icon className="w-4 h-4 text-cyan-500 dark:text-cyan-400 shrink-0" />
+                      <span>{card.title}</span>
                     </div>
-                    <div className="font-mono text-[10px] opacity-70 mt-0.5 truncate">{p.model}</div>
+                    <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1.5 line-clamp-2 leading-relaxed">
+                      {card.prompt}
+                    </p>
                   </button>
                 );
               })}
             </div>
           </div>
-
-          {/* Honest Free Key Setup Guide (shown when free key missing) */}
-          {!anyLive && (
-            <div className="rounded-2xl border border-amber-400/40 bg-amber-50 dark:bg-[#140E26] p-4 space-y-2.5 text-xs">
-              <div className="font-bold text-amber-800 dark:text-amber-300 flex items-center gap-2">
-                <KeyRound className="w-4 h-4" />
-                <span>{isAr ? 'تفعيل الذكاء المجاني بدقيقة واحدة' : 'Activate Free AI in 1 Minute'}</span>
-              </div>
-              <p className="text-slate-700 dark:text-slate-300 leading-relaxed text-[11px]">
-                {isAr
-                  ? 'لا نضع أي مفتاح سري داخل كود الواجهة لحماية موقعك. خذ مفتاحاً مجانياً بدون بطاقة وأضفه في Render → Environment:'
-                  : 'For security, API keys live only in Render Environment Variables. Grab a free key (no credit card):'}
-              </p>
-              <div className="space-y-1.5 text-[11px]">
-                <a
-                  href="https://aistudio.google.com/apikey"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center justify-between px-3 py-2 rounded-lg bg-white dark:bg-[#070618] border border-amber-400/30 text-blue-700 dark:text-cyan-300 font-semibold hover:underline"
-                >
-                  <span className="font-mono">GEMINI_API_KEY</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-                <a
-                  href="https://console.groq.com/keys"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center justify-between px-3 py-2 rounded-lg bg-white dark:bg-[#070618] border border-purple-400/30 text-purple-700 dark:text-purple-200 font-semibold hover:underline"
-                >
-                  <span className="font-mono">GROQ_API_KEY</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              </div>
-            </div>
-          )}
-
-          {/* Quick Prompts */}
-          <div className="rounded-2xl border border-slate-200 dark:border-purple-500/25 bg-white/95 dark:bg-[#070618] p-4 space-y-2.5">
-            <div className="text-xs font-bold text-cyan-600 dark:text-cyan-300">
-              {isAr ? 'أسئلة سريعة جاهزة' : 'Quick Prompts'}
-            </div>
-            <div className="space-y-2">
-              {quickPrompts.map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => sendMessage(p)}
-                  className="w-full text-start px-3 py-2.5 rounded-xl text-[11px] sm:text-xs border border-slate-200 dark:border-white/10 hover:border-cyan-400/50 bg-slate-50 dark:bg-[#0A0820] text-slate-700 dark:text-slate-200 transition-colors"
-                >
-                  {p}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Main Chat Workspace */}
-        <div className="lg:col-span-8 rounded-3xl border border-slate-200 dark:border-purple-500/30 bg-white/95 dark:bg-[#070618] p-4 sm:p-5 flex flex-col h-[600px] shadow-xl">
-          <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-200 dark:border-white/10">
-            <div className="text-xs font-mono text-slate-500 dark:text-purple-200 truncate">
-              MODE: {powerMode === 'deep' ? 'DEEP REASONING (xHigh)' : 'FAST RESPONSE (Medium)'}
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  if (autoSpeak) {
-                    stopAiSpeech();
-                    setSpeakingIdx(-1);
-                  }
-                  setAutoSpeak((v) => !v);
-                }}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
-                  autoSpeak
-                    ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-600 dark:text-cyan-200'
-                    : 'border-slate-300 dark:border-white/15 text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                {autoSpeak ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-                <span>{isAr ? (autoSpeak ? 'الرد الصوتي مفعّل' : 'الرد الصوتي مغلق') : autoSpeak ? 'Auto Voice ON' : 'Auto Voice OFF'}</span>
-              </button>
-              {speakingIdx >= 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    stopAiSpeech();
-                    setSpeakingIdx(-1);
-                  }}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-500/20 border border-rose-400/40 text-rose-500 dark:text-rose-200 text-[11px] font-bold"
-                >
-                  <Square className="w-3 h-3 fill-current" />
-                  <span>{isAr ? 'إيقاف' : 'Stop'}</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  stopAiSpeech();
-                  setSpeakingIdx(-1);
-                  setMessages((prev) => [prev[0]]);
-                }}
-                className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 hover:text-rose-400"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>{isAr ? 'مسح' : 'Clear'}</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto space-y-3.5 pe-1">
-            {messages.map((msg, i) => (
-              <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                <div
-                  className={`max-w-[88%] rounded-2xl px-4 py-3 text-xs sm:text-sm leading-relaxed space-y-2 ${
-                    msg.role === 'user'
-                      ? 'bg-gradient-to-r from-blue-600 to-purple-600 text-white'
-                      : 'bg-slate-100 dark:bg-[#0D0A24] border border-slate-200 dark:border-purple-500/25 text-slate-800 dark:text-slate-100'
-                  }`}
-                >
-                  <div className="whitespace-pre-wrap">{msg.text}</div>
-                  {msg.role === 'assistant' && !msg.meta?.system && (
-                    <div className="pt-1.5 border-t border-slate-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                      <span>
-                        {msg.meta?.live ? 'LIVE' : 'LOCAL'} • {msg.meta?.model || 'playbook'}
-                        {msg.meta?.thinkingLevel ? ` (${msg.meta.thinkingLevel})` : ''}
-                        {msg.meta?.latencyMs ? ` • ${msg.meta.latencyMs}ms` : ''}
-                      </span>
-                      <div className="flex items-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() => handleSpeakMessage(msg.text, i)}
-                          className="inline-flex items-center gap-1 hover:text-amber-400"
-                        >
-                          {speakingIdx === i ? <Square className="w-3 h-3 text-rose-400 fill-current" /> : <Volume2 className="w-3 h-3" />}
-                          <span>{speakingIdx === i ? (isAr ? 'إيقاف' : 'Stop') : isAr ? 'استماع' : 'Listen'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(msg.text, i)}
-                          className="inline-flex items-center gap-1 hover:text-cyan-400"
-                        >
-                          {copiedIdx === i ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                          <span>{copiedIdx === i ? (isAr ? 'نُسخ' : 'Copied') : isAr ? 'نسخ' : 'Copy'}</span>
-                        </button>
-                      </div>
-                    </div>
-                  )}
+        ) : (
+          messages.map((msg, i) =>
+            msg.role === 'user' ? (
+              <div key={i} className="flex justify-end">
+                <div className="max-w-[82%] sm:max-w-[70%] rounded-3xl rounded-ee-md px-5 py-3 text-sm bg-gradient-to-r from-blue-600 to-purple-600 text-white leading-relaxed shadow-lg shadow-purple-900/20">
+                  {msg.text}
                 </div>
               </div>
-            ))}
-            {loading && (
-              <div className="flex items-center gap-2 text-xs text-cyan-500 dark:text-cyan-300 px-2">
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>{isAr ? 'جاري التحليل وتوليد الإجابة...' : 'Analyzing with AI engine...'}</span>
+            ) : (
+              <div key={i} className="flex items-start gap-3.5 max-w-3xl">
+                <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-cyan-500/20 to-purple-600/25 border border-cyan-400/35 flex items-center justify-center shrink-0 mt-0.5">
+                  <Bot className="w-4 h-4 text-cyan-500 dark:text-cyan-300" />
+                </div>
+                <div className="min-w-0 flex-1 space-y-2 text-sm text-slate-800 dark:text-slate-100">
+                  <AiMessageContent text={msg.text} />
+                  <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    <button
+                      type="button"
+                      onClick={() => handleSpeak(msg.text, i)}
+                      className="inline-flex items-center gap-1 hover:text-cyan-500 dark:hover:text-cyan-300 transition-colors"
+                    >
+                      {speakingIdx === i ? <Square className="w-3 h-3 text-rose-400 fill-current" /> : <Volume2 className="w-3.5 h-3.5" />}
+                      <span>{speakingIdx === i ? (isAr ? 'إيقاف' : 'Stop') : isAr ? 'استماع' : 'Listen'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(msg.text, i)}
+                      className="inline-flex items-center gap-1 hover:text-cyan-500 dark:hover:text-cyan-300 transition-colors"
+                    >
+                      {copiedIdx === i ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedIdx === i ? (isAr ? 'نُسخ' : 'Copied') : isAr ? 'نسخ' : 'Copy'}</span>
+                    </button>
+                    {msg.meta?.model && (
+                      <span className="font-mono text-[10px] opacity-65">
+                        {msg.meta.model}
+                        {msg.meta.latencyMs ? ` • ${(msg.meta.latencyMs / 1000).toFixed(2)}s` : ''}
+                      </span>
+                    )}
+                  </div>
+                </div>
               </div>
-            )}
-            <div ref={endRef} />
-          </div>
+            )
+          )
+        )}
 
-          {voiceError && (
-            <div className="mt-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-1.5 text-[11px] text-rose-600 dark:text-rose-200">
-              {voiceError}
+        {loading && (
+          <div className="flex items-center gap-3 text-sm text-cyan-600 dark:text-cyan-300">
+            <div className="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center shrink-0">
+              <Loader2 className="w-4 h-4 animate-spin" />
             </div>
-          )}
+            <span className="animate-pulse">{isAr ? 'ثواني… دا أجهّزلك أحلى رد!' : 'Crafting a response...'}</span>
+          </div>
+        )}
+        <div ref={endRef} />
+      </div>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              sendMessage(input);
-            }}
-            className="mt-3 pt-3 border-t border-slate-200 dark:border-white/10 flex gap-2"
+      {/* Floating Glass Capsule Composer */}
+      <div className="sticky bottom-3 pt-2">
+        {voiceError && (
+          <div className="mb-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-600 dark:text-rose-200">
+            {voiceError}
+          </div>
+        )}
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            sendMessage(input);
+          }}
+          className="rounded-3xl bg-white dark:bg-[#0B0920] border border-slate-300/80 dark:border-purple-400/30 focus-within:border-cyan-400 shadow-[0_14px_45px_-16px_rgba(0,0,0,0.6)] p-2 flex items-end gap-2 transition-colors"
+        >
+          <button
+            type="button"
+            onClick={handleToggleMic}
+            className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 transition-all ${
+              listening
+                ? 'bg-rose-600 text-white animate-pulse shadow-[0_0_20px_-4px_rgba(244,63,94,0.9)]'
+                : 'text-slate-600 dark:text-cyan-300 hover:bg-slate-100 dark:hover:bg-white/5'
+            }`}
+            title={isAr ? 'تحدث بصوتك' : 'Speak'}
+            aria-label={isAr ? 'تسجيل صوتي' : 'Voice input'}
           >
-            <button
-              type="button"
-              onClick={handleToggleMic}
-              className={`px-3.5 py-3 rounded-xl border transition-all flex items-center justify-center shrink-0 ${
-                listening
-                  ? 'bg-rose-600 border-rose-400 text-white animate-pulse shadow-[0_0_20px_-4px_rgba(244,63,94,0.9)]'
-                  : 'bg-slate-100 dark:bg-[#0D0A24] border-slate-200 dark:border-purple-500/35 text-cyan-600 dark:text-cyan-300 hover:border-cyan-400'
-              }`}
-              title={isAr ? 'تحدث بصوتك' : 'Speak with voice'}
-              aria-label={isAr ? 'تسجيل صوتي' : 'Voice input'}
-            >
-              {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-            </button>
-            <input
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder={
-                listening
-                  ? isAr
-                    ? '🎤 جاري الاستماع... تحدث الآن'
-                    : '🎤 Listening... speak now'
-                  : isAr
-                    ? 'اكتب سؤالك أو اضغط المايك للتحدث...'
-                    : 'Ask a question or tap mic to speak...'
+            {listening ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+          </button>
+
+          <textarea
+            ref={textareaRef}
+            rows={1}
+            value={input}
+            onChange={(e) => {
+              setInput(e.target.value);
+              e.target.style.height = 'auto';
+              e.target.style.height = `${Math.min(e.target.scrollHeight, 132)}px`;
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage(input);
               }
-              className="flex-1 px-4 py-3 rounded-xl bg-slate-100 dark:bg-[#04030D] border border-slate-200 dark:border-purple-500/35 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-400/45"
-            />
-            <button
-              type="submit"
-              disabled={loading || !input.trim()}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-purple-600 text-white text-sm font-bold hover:brightness-110 disabled:opacity-50"
-            >
-              <Send className="w-4 h-4" />
-              <span className="hidden sm:inline">{isAr ? 'إرسال' : 'Send'}</span>
-            </button>
-          </form>
-        </div>
+            }}
+            placeholder={
+              listening
+                ? isAr
+                  ? 'احچي هسه… دا أسمعك بالمايك'
+                  : 'Listening… speak now'
+                : isAr
+                  ? 'اسألني أي سؤال عن الأمن السيبراني...'
+                  : 'Ask anything about cybersecurity...'
+            }
+            className="flex-1 resize-none bg-transparent py-2.5 px-1 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none max-h-[132px]"
+          />
+
+          <button
+            type="submit"
+            disabled={loading || !input.trim()}
+            className="w-11 h-11 rounded-2xl bg-gradient-to-br from-cyan-400 to-purple-600 text-[#070618] flex items-center justify-center shrink-0 disabled:opacity-35 hover:brightness-110 transition-all shadow-md"
+            aria-label={isAr ? 'إرسال' : 'Send'}
+          >
+            <ArrowUp className="w-5 h-5 stroke-[2.6]" />
+          </button>
+        </form>
+
+        <p className="text-center text-[10px] text-slate-400 mt-2">
+          {isAr
+            ? 'CYBER SHIELD AI • إرشادات دفاعية وأخلاقية فقط • يدعم الكتابة والصوت'
+            : 'CYBER SHIELD AI • Defensive guidance only • Text & Voice'}
+        </p>
       </div>
     </div>
   );
