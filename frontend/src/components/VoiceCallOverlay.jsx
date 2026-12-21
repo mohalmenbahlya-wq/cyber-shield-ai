@@ -1,35 +1,37 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { PhoneOff, Mic, MicOff, Volume2, X, Zap, CheckCircle2 } from 'lucide-react';
+import { PhoneOff, Mic, Volume2, X, Zap, CheckCircle2, Square } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { apiPost } from '../utils/api';
 import {
-  isSpeechRecognitionSupported,
   recordAndTranscribeWhisper,
-  startVoiceRecognition,
   speakAiText,
   stopAiSpeech
 } from '../utils/aiVoice';
 import { executeAiAction } from '../utils/aiActionExecutor';
 
-// Ultra-Fast Hands-Free Voice Call powered by Groq Whisper (Iraqi STT) + GPT-OSS-120B + Action Router + Orpheus TTS
+// Bulletproof Voice Call Overlay:
+// - ZERO overlapping / repeating audio (generation-guarded stopAiSpeech + AbortController)
+// - Defaults to "اضغط وتكلّم" (Tap-to-Talk -> auto-stops on silence OR tap to send!) so speaker echo NEVER loops!
+// - Optional "استماع تلقائي مستمر" pill for quiet rooms / headphones.
 export function VoiceCallOverlay({ open, onClose, lang = 'ar', style = 'iraqi', voice = 'fahad', onTurnCompleted }) {
   const isAr = lang === 'ar';
   const navigate = useNavigate();
   const { theme, toggleTheme, toggleLang } = useApp();
 
-  const [phase, setPhase] = useState('idle'); // 'listening' | 'transcribing' | 'thinking' | 'speaking' | 'muted' | 'error'
+  const [handsFree, setHandsFree] = useState(false); // Safe default: tap-to-talk (ZERO echo loop!)
+  const [phase, setPhase] = useState('ready'); // 'ready' | 'listening' | 'transcribing' | 'thinking' | 'speaking' | 'error'
+  const [micLevel, setMicLevel] = useState(0);
   const [userCaption, setUserCaption] = useState('');
   const [aiCaption, setAiCaption] = useState('');
   const [lastActionLabel, setLastActionLabel] = useState('');
   const [latencyMs, setLatencyMs] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [selectedVoice, setSelectedVoice] = useState(voice);
-  const [muted, setMuted] = useState(false);
 
   const activeRef = useRef(false);
-  const mutedRef = useRef(false);
-  const recRef = useRef(null);
+  const handsFreeRef = useRef(false);
+  const callGenRef = useRef(0);
   const whisperRef = useRef(null);
   const historyRef = useRef([]);
   const restartTimerRef = useRef(null);
@@ -38,7 +40,11 @@ export function VoiceCallOverlay({ open, onClose, lang = 'ar', style = 'iraqi', 
     setSelectedVoice(voice);
   }, [voice]);
 
-  const clearTimersAndMedia = useCallback(() => {
+  useEffect(() => {
+    handsFreeRef.current = handsFree;
+  }, [handsFree]);
+
+  const stopAllMedia = useCallback(() => {
     if (restartTimerRef.current) {
       clearTimeout(restartTimerRef.current);
       restartTimerRef.current = null;
@@ -51,28 +57,71 @@ export function VoiceCallOverlay({ open, onClose, lang = 'ar', style = 'iraqi', 
       }
       whisperRef.current = null;
     }
-    if (recRef.current) {
-      try {
-        recRef.current.onend = null;
-        recRef.current.abort();
-      } catch {
-        // Ignore
-      }
-      recRef.current = null;
-    }
+    setMicLevel(0);
     stopAiSpeech();
   }, []);
 
   const endCall = useCallback(() => {
     activeRef.current = false;
-    clearTimersAndMedia();
+    callGenRef.current += 1;
+    stopAllMedia();
     onClose?.();
-  }, [clearTimersAndMedia, onClose]);
+  }, [stopAllMedia, onClose]);
+
+  const beginListening = useCallback(async () => {
+    if (!activeRef.current) return;
+    stopAllMedia();
+    const myGen = callGenRef.current;
+    setErrorMsg('');
+    setUserCaption('');
+    setPhase('listening');
+
+    try {
+      const handle = await recordAndTranscribeWhisper({
+        lang,
+        autoStopOnSilence: true,
+        maxDurationMs: 9000,
+        onLevel: (lvl) => {
+          if (myGen === callGenRef.current) setMicLevel(lvl);
+        },
+        onStatus: (st) => {
+          if (myGen === callGenRef.current) setPhase(st);
+        },
+        onTranscribed: (text) => {
+          whisperRef.current = null;
+          setMicLevel(0);
+          if (!activeRef.current || myGen !== callGenRef.current) return;
+          if (text && text.length >= 2) {
+            handleUserTurn(text, myGen);
+          } else {
+            setErrorMsg(isAr ? 'ما سمعت كلام واضح — اضغط الدائرة واحچي قرب المايك.' : 'Didn’t catch that — tap orb and speak clearly.');
+            setPhase('ready');
+          }
+        },
+        onError: (msg) => {
+          if (myGen !== callGenRef.current) return;
+          setPhase('error');
+          setErrorMsg(msg);
+        }
+      });
+      if (myGen === callGenRef.current) {
+        whisperRef.current = handle;
+      } else {
+        handle.cancel();
+      }
+    } catch (err) {
+      if (myGen !== callGenRef.current) return;
+      setPhase('error');
+      setErrorMsg(isAr ? 'يرجى السماح بصلاحية المايكروفون في المتصفح.' : err.message || 'Microphone permission denied.');
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang, isAr, stopAllMedia]);
 
   const handleUserTurn = useCallback(
-    async (spokenText) => {
+    async (spokenText, myGen) => {
       const clean = String(spokenText || '').trim();
-      if (!clean || !activeRef.current) return;
+      if (!clean || !activeRef.current || myGen !== callGenRef.current) return;
+
       setUserCaption(clean);
       setPhase('thinking');
       setErrorMsg('');
@@ -89,7 +138,7 @@ export function VoiceCallOverlay({ open, onClose, lang = 'ar', style = 'iraqi', 
           powerMode: 'fast',
           history: historyRef.current.slice(-6)
         });
-        if (!activeRef.current) return;
+        if (!activeRef.current || myGen !== callGenRef.current) return;
 
         const reply = String(res.reply || '').trim();
         const totalMs = Math.round(performance.now() - t0);
@@ -101,9 +150,8 @@ export function VoiceCallOverlay({ open, onClose, lang = 'ar', style = 'iraqi', 
           executeAiAction(res.action, {
             navigate: (path) => {
               navigate(path);
-              // Keep camera open cleanly or close overlay so user sees the requested page immediately!
               if (res.action.type === 'navigate') {
-                setTimeout(() => endCall(), 900);
+                setTimeout(() => endCall(), 1100);
               }
             },
             theme,
@@ -113,7 +161,7 @@ export function VoiceCallOverlay({ open, onClose, lang = 'ar', style = 'iraqi', 
             onEndCall: endCall
           });
           if (res.action.type === 'open_camera') {
-            setTimeout(() => endCall(), 750);
+            setTimeout(() => endCall(), 900);
           }
         }
 
@@ -122,220 +170,137 @@ export function VoiceCallOverlay({ open, onClose, lang = 'ar', style = 'iraqi', 
           { role: 'user', text: clean },
           { role: 'assistant', text: reply }
         ];
-        onTurnCompleted?.({ user: clean, reply, action: res.action, meta: { live: res.live, model: res.model, latencyMs: res.latencyMs || totalMs } });
+        onTurnCompleted?.({
+          user: clean,
+          reply,
+          action: res.action,
+          meta: { live: res.live, model: res.model, latencyMs: res.latencyMs || totalMs }
+        });
 
         setPhase('speaking');
         speakAiText(reply, lang, {
           voice: selectedVoice,
           onStart: () => {
-            if (activeRef.current) setPhase('speaking');
+            if (activeRef.current && myGen === callGenRef.current) setPhase('speaking');
           },
           onEnd: () => {
-            if (!activeRef.current) return;
+            if (!activeRef.current || myGen !== callGenRef.current) return;
             if (res.action?.type === 'navigate' || res.action?.type === 'open_camera' || res.action?.type === 'end_call') {
               return;
             }
-            restartTimerRef.current = setTimeout(() => {
-              if (activeRef.current && !mutedRef.current) beginListening();
-              else if (mutedRef.current) setPhase('muted');
-            }, 260);
+            if (handsFreeRef.current) {
+              restartTimerRef.current = setTimeout(() => {
+                if (activeRef.current && myGen === callGenRef.current && handsFreeRef.current) {
+                  beginListening();
+                }
+              }, 700);
+            } else {
+              setPhase('ready');
+            }
           }
         });
       } catch (err) {
-        if (!activeRef.current) return;
+        if (!activeRef.current || myGen !== callGenRef.current) return;
         setErrorMsg(err.message || (isAr ? 'تعذر الرد حالياً' : 'Reply failed'));
-        restartTimerRef.current = setTimeout(() => {
-          if (activeRef.current && !mutedRef.current) beginListening();
-        }, 1100);
+        setPhase('ready');
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lang, style, selectedVoice, isAr, navigate, theme, toggleTheme, toggleLang, endCall, onTurnCompleted]
+    [lang, style, selectedVoice, isAr, navigate, theme, toggleTheme, toggleLang, endCall, onTurnCompleted, beginListening]
   );
-
-  const beginListening = useCallback(async () => {
-    if (!activeRef.current || mutedRef.current) {
-      setPhase(mutedRef.current ? 'muted' : 'idle');
-      return;
-    }
-    setErrorMsg('');
-    setUserCaption('');
-    setPhase('listening');
-
-    // Primary: Groq Whisper Large v3 Turbo (understands Iraqi dialect MUCH better!)
-    try {
-      const handle = await recordAndTranscribeWhisper({
-        lang,
-        onStatus: (st) => {
-          if (!activeRef.current) return;
-          setPhase(st);
-        },
-        onTranscribed: (text) => {
-          whisperRef.current = null;
-          if (!activeRef.current || mutedRef.current) return;
-          if (text && text.length >= 2) {
-            handleUserTurn(text);
-          } else {
-            restartTimerRef.current = setTimeout(() => {
-              if (activeRef.current && !mutedRef.current) beginListening();
-            }, 260);
-          }
-        },
-        onError: (msg) => {
-          if (/permission|denied/i.test(String(msg || ''))) {
-            setPhase('error');
-            setErrorMsg(msg);
-          }
-        }
-      });
-      whisperRef.current = handle;
-      return;
-    } catch {
-      // Fallback cleanly to Browser SpeechRecognition if MediaRecorder unavailable
-    }
-
-    if (!isSpeechRecognitionSupported()) {
-      setPhase('error');
-      setErrorMsg(isAr ? 'يرجى السماح بصلاحية المايكروفون في Chrome أو Edge.' : 'Allow mic permission in Chrome or Edge.');
-      return;
-    }
-
-    let capturedFinal = false;
-    try {
-      const rec = startVoiceRecognition({
-        lang,
-        onInterim: (txt) => setUserCaption(txt),
-        onFinal: (finalText) => {
-          capturedFinal = true;
-          handleUserTurn(finalText);
-        },
-        onError: (msg) => {
-          if (/permission|مايكروفون/i.test(String(msg || ''))) {
-            setPhase('error');
-            setErrorMsg(msg);
-          }
-        },
-        onEnd: () => {
-          recRef.current = null;
-          if (!capturedFinal && activeRef.current && !mutedRef.current) {
-            restartTimerRef.current = setTimeout(() => {
-              if (activeRef.current && !mutedRef.current) beginListening();
-            }, 350);
-          }
-        }
-      });
-      recRef.current = rec;
-    } catch (err) {
-      setPhase('error');
-      setErrorMsg(err.message);
-    }
-  }, [lang, isAr, handleUserTurn]);
 
   useEffect(() => {
     if (!open) {
       activeRef.current = false;
-      clearTimersAndMedia();
+      callGenRef.current += 1;
+      stopAllMedia();
       return undefined;
     }
     activeRef.current = true;
-    mutedRef.current = false;
-    setMuted(false);
-    setAiCaption('');
+    callGenRef.current += 1;
+    setAiCaption(isAr ? 'هلا بيك! اضغط الدائرة وگولّي شتريد أفتحلك أو تسألني.' : 'Hey! Tap the orb and speak.');
     setUserCaption('');
     setLastActionLabel('');
     setLatencyMs(null);
     setErrorMsg('');
-
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) {
-        const ctx = new AudioCtx();
-        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-        setTimeout(() => ctx.close().catch(() => {}), 200);
-      }
-    } catch {
-      // Ignore
-    }
-
-    const greet = isAr ? 'هلا بيك! دا أسمعك، كولّي شتريد أفتحلك.' : 'Hey! Tell me what you want to open or ask.';
-    setAiCaption(greet);
-    setPhase('speaking');
-    speakAiText(greet, lang, {
-      voice: selectedVoice,
-      onEnd: () => {
-        if (activeRef.current && !mutedRef.current) {
-          restartTimerRef.current = setTimeout(beginListening, 220);
-        }
-      }
-    });
+    setPhase('ready');
+    // NO auto-greeting TTS loop on open — ready immediately with zero echo!
 
     return () => {
       activeRef.current = false;
-      clearTimersAndMedia();
+      callGenRef.current += 1;
+      stopAllMedia();
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, isAr, stopAllMedia]);
 
   if (!open) return null;
 
-  const handleInterrupt = () => {
-    if (phase === 'speaking') {
-      clearTimersAndMedia();
-      beginListening();
-    } else if (phase === 'listening' && whisperRef.current) {
-      // Let user tap orb to finish speaking immediately without waiting for silence!
+  const handleOrbClick = () => {
+    if (phase === 'listening' && whisperRef.current) {
+      // Finish & transcribe immediately!
       whisperRef.current.stop();
-    } else if (phase === 'muted') {
-      mutedRef.current = false;
-      setMuted(false);
+      return;
+    }
+    if (phase === 'speaking') {
+      // Stop speech & start listening immediately!
+      callGenRef.current += 1;
+      stopAllMedia();
       beginListening();
-    } else if (phase === 'error') {
+      return;
+    }
+    if (phase === 'ready' || phase === 'error') {
+      callGenRef.current += 1;
       beginListening();
     }
   };
 
-  const toggleMute = () => {
-    const next = !mutedRef.current;
-    mutedRef.current = next;
-    setMuted(next);
-    if (next) {
-      clearTimersAndMedia();
-      setPhase('muted');
-    } else {
-      beginListening();
-    }
-  };
+  const orbScale = phase === 'listening' ? 1 + micLevel * 0.22 : phase === 'speaking' ? 1.08 : 1;
 
   const orbClass =
     phase === 'listening'
-      ? 'from-emerald-400 via-cyan-400 to-blue-500 shadow-[0_0_90px_-10px_rgba(34,211,238,0.9)] scale-105'
+      ? 'from-emerald-400 via-cyan-400 to-blue-500 shadow-[0_0_95px_-8px_rgba(34,211,238,0.95)]'
       : phase === 'transcribing' || phase === 'thinking'
         ? 'from-purple-500 via-fuchsia-500 to-indigo-500 shadow-[0_0_90px_-10px_rgba(168,85,247,0.9)] animate-pulse'
         : phase === 'speaking'
-          ? 'from-amber-300 via-yellow-400 to-purple-500 shadow-[0_0_100px_-6px_rgba(251,191,36,0.95)] scale-110'
-          : 'from-slate-600 to-slate-800 shadow-none';
+          ? 'from-amber-300 via-yellow-400 to-purple-500 shadow-[0_0_100px_-6px_rgba(251,191,36,0.95)]'
+          : 'from-cyan-500 via-blue-600 to-purple-600 shadow-[0_0_65px_-12px_rgba(56,189,248,0.65)]';
 
   const statusLabel =
-    phase === 'listening'
-      ? isAr ? 'دا أسمعك بوضوح (Whisper عراقي)… اضغط الدائرة عند الانتهاء أو اصمت ثانية' : 'Listening (Whisper)…'
-      : phase === 'transcribing'
-        ? isAr ? 'دا أحلّل كلامك العراقي...' : 'Transcribing...'
-        : phase === 'thinking'
-          ? isAr ? 'ثانية… دا أنفّذ وأرد' : 'Thinking...'
-          : phase === 'speaking'
-            ? isAr ? 'ديرد عليك (اضغط الدائرة للمقاطعة)' : 'Speaking (tap orb to interrupt)'
-            : phase === 'muted'
-              ? isAr ? 'المايك مكتوم' : 'Muted'
+    phase === 'ready'
+      ? isAr ? 'اضغط الدائرة واحچي الآن (بدون تكرار أو صدى)' : 'Tap the orb to speak'
+      : phase === 'listening'
+        ? isAr ? 'دا أسمعك… اضغط الدائرة من تخلّص أو اصمت ثانية' : 'Listening… tap to send'
+        : phase === 'transcribing'
+          ? isAr ? 'دا أفهم كلامك (Whisper)...' : 'Transcribing...'
+          : phase === 'thinking'
+            ? isAr ? 'ثانية… دا أنفّذ وأرد' : 'Thinking...'
+            : phase === 'speaking'
+              ? isAr ? 'ديرد عليك (اضغط الدائرة لإيقاف الصوت والكلام)' : 'Speaking (tap to interrupt)'
               : isAr ? 'اضغط الدائرة لإعادة المحاولة' : 'Tap to retry';
 
   return (
     <div dir={isAr ? 'rtl' : 'ltr'} className="fixed inset-0 z-[70] bg-[#04030D] bg-gradient-to-b from-[#0E0826] via-[#04030D] to-[#060E24] text-white flex flex-col justify-between p-6">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 flex-wrap">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-xs font-bold">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>{isAr ? 'مكالمة ذكية بأوامر تنفيذية (Whisper)' : 'LIVE COMMAND CALL'}</span>
+            <span>{isAr ? 'المكالمة الصوتية' : 'VOICE CALL'}</span>
           </span>
+          <div className="inline-flex rounded-full p-0.5 bg-white/10 border border-white/15 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setHandsFree(false)}
+              className={`px-3 py-1 rounded-full font-bold transition-colors ${!handsFree ? 'bg-cyan-400 text-[#04030D]' : 'text-slate-300'}`}
+            >
+              {isAr ? 'اضغط للتكلم' : 'Tap to Talk'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setHandsFree(true)}
+              className={`px-3 py-1 rounded-full font-bold transition-colors ${handsFree ? 'bg-amber-400 text-[#04030D]' : 'text-slate-300'}`}
+            >
+              {isAr ? 'مستمر (سماعات)' : 'Hands-Free'}
+            </button>
+          </div>
           {latencyMs && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 text-amber-200 font-mono text-[11px]">
               <Zap className="w-3 h-3" />
@@ -351,22 +316,23 @@ export function VoiceCallOverlay({ open, onClose, lang = 'ar', style = 'iraqi', 
       <div className="flex flex-col items-center justify-center text-center space-y-6 max-w-xl mx-auto w-full">
         <button
           type="button"
-          onClick={handleInterrupt}
-          className={`relative w-44 h-44 sm:w-52 sm:h-52 rounded-full bg-gradient-to-br ${orbClass} transition-all duration-300 flex items-center justify-center focus:outline-none`}
-          aria-label="Voice Call Orb"
+          onClick={handleOrbClick}
+          style={{ transform: `scale(${orbScale.toFixed(3)})` }}
+          className={`relative w-44 h-44 sm:w-52 sm:h-52 rounded-full bg-gradient-to-br ${orbClass} transition-all duration-150 flex items-center justify-center focus:outline-none`}
+          aria-label="Voice Orb"
         >
-          <span className="absolute inset-3 rounded-full bg-[#060414]/65 backdrop-blur-md flex items-center justify-center border border-white/20">
+          <span className="absolute inset-3 rounded-full bg-[#060414]/70 backdrop-blur-md flex items-center justify-center border border-white/25">
             {phase === 'speaking' ? (
               <Volume2 className="w-16 h-16 text-amber-200 animate-pulse" />
-            ) : phase === 'muted' ? (
-              <MicOff className="w-14 h-14 text-slate-400" />
+            ) : phase === 'listening' ? (
+              <Square className="w-12 h-12 text-cyan-200 fill-current" />
             ) : (
-              <Mic className={`w-14 h-14 ${phase === 'listening' ? 'text-cyan-200 animate-pulse' : 'text-purple-200'}`} />
+              <Mic className="w-14 h-14 text-white" />
             )}
           </span>
         </button>
 
-        <div className="space-y-3 min-h-[120px]">
+        <div className="space-y-2.5 min-h-[120px]">
           <p className="text-xs sm:text-sm font-bold text-cyan-200">{statusLabel}</p>
           {lastActionLabel && (
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-xs font-bold">
@@ -386,11 +352,10 @@ export function VoiceCallOverlay({ open, onClose, lang = 'ar', style = 'iraqi', 
           {errorMsg && <p className="text-xs text-rose-300">{errorMsg}</p>}
         </div>
 
-        {/* Example Commands Hint */}
         <p className="text-[11px] text-slate-400">
           {isAr
-            ? 'جرّب تقول: «افتح كاميرا» • «افتح فاحص المواقع» • «افتح خريطة العراق» • «افتح أوميغا» • «حوّل وضع فاتح»'
-            : 'Try: "Open camera" • "Open website scanner" • "Open Iraq map" • "Open Omega"'}
+            ? 'أوامر سريعة: «افتح كاميرا» • «افتح فاحص المواقع» • «افتح خريطة العراق» • «افتح أوميغا»'
+            : 'Commands: "Open camera" • "Open website scanner" • "Open Iraq map" • "Open Omega"'}
         </p>
 
         {isAr && (
@@ -401,9 +366,7 @@ export function VoiceCallOverlay({ open, onClose, lang = 'ar', style = 'iraqi', 
                 type="button"
                 onClick={() => setSelectedVoice(v.id)}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold border ${
-                  selectedVoice === v.id
-                    ? 'border-amber-400 bg-amber-400/20 text-amber-200'
-                    : 'border-white/15 bg-white/5 text-slate-300'
+                  selectedVoice === v.id ? 'border-amber-400 bg-amber-400/20 text-amber-200' : 'border-white/15 bg-white/5 text-slate-300'
                 }`}
               >
                 {v.label}
@@ -413,22 +376,14 @@ export function VoiceCallOverlay({ open, onClose, lang = 'ar', style = 'iraqi', 
         )}
       </div>
 
-      <div className="flex items-center justify-center gap-6 pb-2">
-        <button
-          type="button"
-          onClick={toggleMute}
-          className={`w-16 h-16 rounded-full flex items-center justify-center border ${
-            muted ? 'bg-amber-500/25 border-amber-400 text-amber-200' : 'bg-white/10 border-white/20 text-white hover:bg-white/20'
-          }`}
-        >
-          {muted ? <MicOff className="w-6 h-6" /> : <Mic className="w-6 h-6" />}
-        </button>
+      <div className="flex items-center justify-center pb-2">
         <button
           type="button"
           onClick={endCall}
-          className="w-20 h-16 rounded-full bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center shadow-[0_0_30px_-4px_rgba(244,63,94,0.9)]"
+          className="px-10 h-14 rounded-full bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm inline-flex items-center gap-2.5 shadow-[0_0_30px_-4px_rgba(244,63,94,0.9)]"
         >
-          <PhoneOff className="w-7 h-7" />
+          <PhoneOff className="w-5 h-5" />
+          <span>{isAr ? 'إنهاء المكالمة' : 'End Call'}</span>
         </button>
       </div>
     </div>

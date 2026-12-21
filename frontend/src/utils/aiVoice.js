@@ -1,8 +1,10 @@
 // Neural Arabic TTS (Backend: Azure ar-IQ native OR Groq Orpheus Arabic Neural)
-// with graceful fallback to Browser SpeechSynthesis + SpeechRecognition Voice Input.
+// with AbortController + generation guards to guarantee ZERO overlapping / repeating voices!
 
 let activeAudio = null;
 let activeAudioUrl = null;
+let activeTtsAbort = null;
+let speechGeneration = 0;
 
 export function isSpeechRecognitionSupported() {
   if (typeof window === 'undefined') return false;
@@ -11,7 +13,7 @@ export function isSpeechRecognitionSupported() {
 
 export function isSpeechSynthesisSupported() {
   if (typeof window === 'undefined') return false;
-  return true; // Backend neural TTS works on all modern browsers with HTMLAudioElement
+  return true;
 }
 
 export function cleanTextForSpeech(raw = '') {
@@ -48,8 +50,19 @@ function pickBestVoice(lang = 'ar') {
 }
 
 export function stopAiSpeech() {
+  speechGeneration += 1;
+  if (activeTtsAbort) {
+    try {
+      activeTtsAbort.abort();
+    } catch {
+      // Ignore
+    }
+    activeTtsAbort = null;
+  }
   if (activeAudio) {
     try {
+      activeAudio.onended = null;
+      activeAudio.onerror = null;
       activeAudio.pause();
       activeAudio.src = '';
     } catch {
@@ -74,9 +87,10 @@ export function stopAiSpeech() {
   }
 }
 
-function speakWithBrowserFallback(cleaned, lang, { onStart, onEnd } = {}) {
+function speakWithBrowserFallback(cleaned, lang, gen, { onStart, onEnd } = {}) {
+  if (gen !== speechGeneration) return false;
   if (typeof window === 'undefined' || !window.speechSynthesis || typeof window.SpeechSynthesisUtterance === 'undefined') {
-    onEnd?.();
+    if (gen === speechGeneration) onEnd?.();
     return false;
   }
   try {
@@ -90,31 +104,44 @@ function speakWithBrowserFallback(cleaned, lang, { onStart, onEnd } = {}) {
     }
     utter.rate = lang === 'ar' ? 1.03 : 1.02;
     utter.pitch = lang === 'ar' ? 1.04 : 1.0;
-    utter.onstart = () => onStart?.();
-    utter.onend = () => onEnd?.();
-    utter.onerror = () => onEnd?.();
+    utter.onstart = () => {
+      if (gen === speechGeneration) onStart?.();
+    };
+    utter.onend = () => {
+      if (gen === speechGeneration) onEnd?.();
+    };
+    utter.onerror = () => {
+      if (gen === speechGeneration) onEnd?.();
+    };
     window.speechSynthesis.speak(utter);
     return true;
   } catch {
-    onEnd?.();
+    if (gen === speechGeneration) onEnd?.();
     return false;
   }
 }
 
 export function speakAiText(text, lang = 'ar', { onStart, onEnd, onNotice, voice = 'fahad' } = {}) {
   const cleaned = cleanTextForSpeech(text);
-  if (!cleaned) return false;
+  if (!cleaned) {
+    onEnd?.();
+    return false;
+  }
   stopAiSpeech();
+  const gen = speechGeneration;
 
-  // For Arabic, prefer expressive server neural TTS (Azure ar-IQ if set, else Groq Orpheus Arabic Neural)
   if (lang === 'ar') {
+    const ctrl = new AbortController();
+    activeTtsAbort = ctrl;
     onStart?.();
     fetch('/api/ai-analyst/tts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: cleaned, voice })
+      body: JSON.stringify({ text: cleaned, voice }),
+      signal: ctrl.signal
     })
       .then(async (res) => {
+        if (gen !== speechGeneration) return;
         if (!res.ok) {
           const errJson = await res.json().catch(() => ({}));
           if (errJson?.code === 'GROQ_TTS_TERMS_REQUIRED') {
@@ -123,28 +150,31 @@ export function speakAiText(text, lang = 'ar', { onStart, onEnd, onNotice, voice
           throw new Error(errJson?.error || `TTS HTTP ${res.status}`);
         }
         const blob = await res.blob();
-        if (!blob.size) throw new Error('Empty audio blob');
+        if (gen !== speechGeneration || !blob.size) return;
+        activeTtsAbort = null;
         const url = URL.createObjectURL(blob);
         activeAudioUrl = url;
         const audio = new Audio(url);
         activeAudio = audio;
         audio.onended = () => {
+          if (gen !== speechGeneration) return;
           stopAiSpeech();
           onEnd?.();
         };
         audio.onerror = () => {
-          stopAiSpeech();
-          speakWithBrowserFallback(cleaned, lang, { onStart, onEnd });
+          if (gen !== speechGeneration) return;
+          speakWithBrowserFallback(cleaned, lang, gen, { onStart, onEnd });
         };
         await audio.play();
       })
-      .catch(() => {
-        speakWithBrowserFallback(cleaned, lang, { onStart, onEnd });
+      .catch((err) => {
+        if (err?.name === 'AbortError' || gen !== speechGeneration) return;
+        speakWithBrowserFallback(cleaned, lang, gen, { onStart, onEnd });
       });
     return true;
   }
 
-  return speakWithBrowserFallback(cleaned, lang, { onStart, onEnd });
+  return speakWithBrowserFallback(cleaned, lang, gen, { onStart, onEnd });
 }
 
 export function startVoiceRecognition({ lang = 'ar', onInterim, onFinal, onError, onEnd }) {
@@ -169,11 +199,8 @@ export function startVoiceRecognition({ lang = 'ar', onInterim, onFinal, onError
     let interim = '';
     for (let i = event.resultIndex; i < event.results.length; i += 1) {
       const piece = event.results[i][0]?.transcript || '';
-      if (event.results[i].isFinal) {
-        finalTranscript += `${piece} `;
-      } else {
-        interim += piece;
-      }
+      if (event.results[i].isFinal) finalTranscript += `${piece} `;
+      else interim += piece;
     }
     const merged = `${finalTranscript}${interim}`.trim();
     if (interim) onInterim?.(merged);
@@ -204,19 +231,28 @@ export function startVoiceRecognition({ lang = 'ar', onInterim, onFinal, onError
   return recognition;
 }
 
-// High-accuracy Iraqi Arabic transcription via Groq Whisper (whisper-large-v3-turbo)
-// with automatic Voice Activity Detection (starts recording on speech, stops on 0.9s silence).
+// Clean Echo-Safe Groq Whisper Recorder (with sustained-speech detection & live mic level meter)
 export async function recordAndTranscribeWhisper({
   lang = 'ar',
   onStatus,
+  onLevel,
   onTranscribed,
   onError,
-  maxDurationMs = 8500
+  autoStopOnSilence = true,
+  maxDurationMs = 9000
 }) {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
     throw new Error('MediaRecorder unavailable');
   }
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true
+    }
+  });
+
   const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
     ? 'audio/webm;codecs=opus'
     : MediaRecorder.isTypeSupported('audio/webm')
@@ -228,7 +264,9 @@ export async function recordAndTranscribeWhisper({
   const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
   const chunks = [];
   let stopped = false;
+  let cancelled = false;
   let heardSpeech = false;
+  let speechStartAt = 0;
   let silenceSince = 0;
   let rafId = null;
   let hardStopTimer = null;
@@ -250,6 +288,7 @@ export async function recordAndTranscribeWhisper({
   const cleanupStreams = () => {
     if (rafId) cancelAnimationFrame(rafId);
     if (hardStopTimer) clearTimeout(hardStopTimer);
+    onLevel?.(0);
     stream.getTracks().forEach((t) => t.stop());
     if (audioCtx) audioCtx.close().catch(() => {});
   };
@@ -274,7 +313,11 @@ export async function recordAndTranscribeWhisper({
 
   recorder.onstop = async () => {
     cleanupStreams();
-    if (!heardSpeech || chunks.length === 0) {
+    if (cancelled || chunks.length === 0) {
+      if (!cancelled) onTranscribed?.('');
+      return;
+    }
+    if (autoStopOnSilence && !heardSpeech) {
       onTranscribed?.('');
       return;
     }
@@ -297,15 +340,17 @@ export async function recordAndTranscribeWhisper({
         body: JSON.stringify({ audioBase64: base64, mimeType: blob.type || 'audio/webm' })
       });
       const json = await resp.json().catch(() => ({}));
+      if (cancelled) return;
       if (!resp.ok) throw new Error(json.error || `Whisper HTTP ${resp.status}`);
       onTranscribed?.(String(json.text || '').trim());
     } catch (err) {
+      if (cancelled) return;
       onError?.(err.message || (lang === 'ar' ? 'تعذر تحويل الصوت لنص' : 'Transcription failed'));
       onTranscribed?.('');
     }
   };
 
-  recorder.start();
+  recorder.start(120);
   onStatus?.('listening');
 
   const startTs = performance.now();
@@ -319,33 +364,38 @@ export async function recordAndTranscribeWhisper({
         sumSq += v * v;
       }
       const rms = Math.sqrt(sumSq / timeBins.length);
+      onLevel?.(Math.min(1, rms * 8));
       const now = performance.now();
-      if (rms > 0.032) {
-        heardSpeech = true;
-        silenceSince = 0;
-      } else if (heardSpeech) {
-        if (!silenceSince) silenceSince = now;
-        else if (now - silenceSince >= 900) {
-          stopRecording();
-          return;
+
+      if (autoStopOnSilence) {
+        if (rms > 0.045) {
+          if (!speechStartAt) speechStartAt = now;
+          if (now - speechStartAt >= 120) heardSpeech = true;
+          silenceSince = 0;
+        } else {
+          speechStartAt = 0;
+          if (heardSpeech) {
+            if (!silenceSince) silenceSince = now;
+            else if (now - silenceSince >= 1050) {
+              stopRecording();
+              return;
+            }
+          } else if (now - startTs > 6000) {
+            stopRecording();
+            return;
+          }
         }
-      } else if (now - startTs > 4500) {
-        stopRecording();
-        return;
       }
     }
     rafId = requestAnimationFrame(monitor);
   };
   if (analyser) rafId = requestAnimationFrame(monitor);
-  hardStopTimer = setTimeout(() => {
-    if (!heardSpeech) heardSpeech = true;
-    stopRecording();
-  }, maxDurationMs);
+  hardStopTimer = setTimeout(() => stopRecording(), maxDurationMs);
 
   return {
     stop: stopRecording,
     cancel: () => {
-      heardSpeech = false;
+      cancelled = true;
       stopRecording();
     }
   };

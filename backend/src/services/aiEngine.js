@@ -495,10 +495,7 @@ export async function transcribeAudioWithGroqWhisper({ audioBuffer, mimeType = '
   form.append('file', blob, filename);
   form.append('model', getEnv('GROQ_WHISPER_MODEL') || 'whisper-large-v3-turbo');
   form.append('language', 'ar');
-  form.append(
-    'prompt',
-    'لهجة عراقية بغدادية وأوامر منصة CYBER SHIELD AI: افتح كاميرا، فاحص المواقع، فاحص الباسورد، محلل التصيد، خريطة العراق، بروجكت أوميغا، وضع داكن، وضع فاتح، عزل القاعة، مكالمة صوتية.'
-  );
+  form.append('temperature', '0');
   form.append('response_format', 'json');
 
   const start = Date.now();
@@ -514,8 +511,16 @@ export async function transcribeAudioWithGroqWhisper({ audioBuffer, mimeType = '
     throw Object.assign(new Error(`Groq Whisper HTTP ${res.status}: ${errTxt.slice(0, 140)}`), { statusCode: res.status });
   }
   const data = await res.json();
+  let text = String(data?.text || '').trim();
+  // Drop classic Whisper silence hallucinations so AI never replies to background noise
+  if (
+    text.length < 2 ||
+    /^(شكرا للمشاهدة|شكراً للمشاهدة|اشترك|ترجمة|الترجمة|مشاهدة ممتعة|موسيقى|\.+|…+)$/i.test(text)
+  ) {
+    text = '';
+  }
   return {
-    text: String(data?.text || '').trim(),
+    text,
     latencyMs: Date.now() - start,
     provider: 'groq-whisper-large-v3-turbo'
   };
