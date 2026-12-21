@@ -3,6 +3,7 @@ frontend/dist/
 backend/.env
 backend/src/data/targetLinksStore.json
 backend/src/data/iraqCtiStore.json
+backend/src/data/omegaStore.json
 backups/
 *.log
 .DS_Store

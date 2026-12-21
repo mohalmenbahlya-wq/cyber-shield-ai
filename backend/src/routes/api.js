@@ -23,7 +23,24 @@ import {
   DEEP_SCAN_STAGES,
   checkWebsiteScannerRateLimit
 } from '../services/websiteScanner.js';
-import { generatePassiveScanPdf, generateIpReputationPdf, generateTargetLinkPdf, generateUsbInspectionPdf, generatePasswordSecurityPdf, generateIraqCtiPdf } from '../services/pdfReport.js';
+import { generatePassiveScanPdf, generateIpReputationPdf, generateTargetLinkPdf, generateUsbInspectionPdf, generatePasswordSecurityPdf, generateIraqCtiPdf, generateOmegaDossierPdf } from '../services/pdfReport.js';
+import {
+  createOmegaRoom,
+  getOmegaHostRoom,
+  getOmegaPublicRoomMeta,
+  enrollOmegaKeystroke,
+  runOmegaKeystrokeDuel,
+  issueOmegaSonicChallenge,
+  verifyOmegaSonicReceipt,
+  joinOmegaJudgeNode,
+  createOmegaWebAuthnChallenge,
+  verifyOmegaWebAuthn,
+  simulateOmegaLedgerTamper,
+  restoreOmegaLedger,
+  triggerOmegaLockdown,
+  issueOmegaSignedDossier,
+  verifyOmegaReportByCode
+} from '../services/omegaEngine.js';
 import { evaluatePasswordSecurity, queryHibpRange, checkHibpRateLimit } from '../services/passwordLab.js';
 import { analyzeUsbDeviceSnapshot } from '../services/usbInspector.js';
 import path from 'node:path';
@@ -1020,6 +1037,211 @@ router.get('/usb-inspector/agent-launcher', (_req, res) => {
   res.setHeader('Content-Type', 'application/x-bat; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="start-usb-agent.bat"');
   return res.send(bat);
+});
+
+// PROJECT OMEGA — Autonomous Live Sovereign Defense Protocol (Real Crypto, Keystroke DNA, Sonic FSK, WebAuthn, Hash-Chain)
+function getOmegaHostToken(req) {
+  const hdr = String(req.headers['x-omega-host-token'] || '');
+  if (hdr) return hdr.trim();
+  const auth = String(req.headers.authorization || '');
+  if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
+  return '';
+}
+
+function getRequestPublicBaseUrl(req) {
+  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  const host = String(req.headers['x-forwarded-host'] || req.get('host') || '').split(',')[0].trim();
+  return host ? `${proto}://${host}` : '';
+}
+
+router.post('/omega/rooms', async (req, res) => {
+  try {
+    const result = await createOmegaRoom({ title: req.body?.title });
+    recordLiveActivity({
+      moduleEn: 'PROJECT OMEGA',
+      moduleAr: 'بروتوكول أوميغا الحي',
+      route: '/app/project-omega',
+      target: result.room.id,
+      status: 'Room Activated',
+      severity: 'low'
+    });
+    return res.status(201).json(result);
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message || 'Failed to create Omega room.' });
+  }
+});
+
+router.get('/omega/rooms/:roomId', async (req, res) => {
+  try {
+    const room = await getOmegaHostRoom(req.params.roomId, getOmegaHostToken(req));
+    return res.json({ room });
+  } catch (err) {
+    return res.status(err.statusCode || 404).json({ error: err.message || 'Room unavailable.' });
+  }
+});
+
+router.get('/omega/public/:roomId', async (req, res) => {
+  try {
+    const meta = await getOmegaPublicRoomMeta(req.params.roomId, String(req.query.code || ''));
+    return res.json({ room: meta });
+  } catch (err) {
+    return res.status(err.statusCode || 404).json({ error: err.message || 'Room unavailable.' });
+  }
+});
+
+router.post('/omega/rooms/:roomId/keystroke/enroll', async (req, res) => {
+  try {
+    const data = await enrollOmegaKeystroke(req.params.roomId, getOmegaHostToken(req), req.body || {});
+    return res.json(data);
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ error: err.message || 'Keystroke enrollment failed.' });
+  }
+});
+
+router.post('/omega/rooms/:roomId/keystroke/duel', async (req, res) => {
+  try {
+    const data = await runOmegaKeystrokeDuel(req.params.roomId, getOmegaHostToken(req), req.body || {});
+    return res.json(data);
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ error: err.message || 'Keystroke duel failed.' });
+  }
+});
+
+router.post('/omega/rooms/:roomId/sonic/issue', async (req, res) => {
+  try {
+    const data = await issueOmegaSonicChallenge(req.params.roomId, getOmegaHostToken(req));
+    return res.json(data);
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ error: err.message || 'Failed to issue sonic challenge.' });
+  }
+});
+
+router.post('/omega/public/:roomId/sonic/verify', async (req, res) => {
+  try {
+    const data = await verifyOmegaSonicReceipt({
+      roomId: req.params.roomId,
+      joinCode: req.body?.joinCode,
+      nodeId: req.body?.nodeId,
+      decodedCode: req.body?.decodedCode,
+      snrDb: req.body?.snrDb
+    });
+    return res.json(data);
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ error: err.message || 'Sonic verification failed.' });
+  }
+});
+
+router.post('/omega/public/:roomId/join', async (req, res) => {
+  try {
+    const reqIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+    const userAgent = req.headers['user-agent'] || '';
+    const data = await joinOmegaJudgeNode({
+      roomId: req.params.roomId,
+      joinCode: req.body?.joinCode,
+      consentConfirmed: req.body?.consentConfirmed === true,
+      displayName: req.body?.displayName,
+      mirror: req.body?.mirror,
+      reqIp,
+      userAgent
+    });
+    return res.status(201).json(data);
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ error: err.message || 'Failed to join Omega radar.' });
+  }
+});
+
+router.post('/omega/public/:roomId/webauthn/challenge', async (req, res) => {
+  try {
+    const rawHost = String(req.headers['x-forwarded-host'] || req.get('host') || 'localhost').split(',')[0].trim();
+    const rpId = rawHost.replace(/:\d+$/, '').toLowerCase();
+    const data = await createOmegaWebAuthnChallenge({
+      roomId: req.params.roomId,
+      joinCode: req.body?.joinCode,
+      nodeId: req.body?.nodeId,
+      rpId
+    });
+    return res.json(data);
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ error: err.message || 'Failed to create WebAuthn challenge.' });
+  }
+});
+
+router.post('/omega/public/:roomId/webauthn/verify', async (req, res) => {
+  try {
+    const requestOrigin = String(req.headers.origin || getRequestPublicBaseUrl(req) || '');
+    const data = await verifyOmegaWebAuthn({
+      roomId: req.params.roomId,
+      joinCode: req.body?.joinCode,
+      nodeId: req.body?.nodeId,
+      credential: req.body?.credential,
+      requestOrigin
+    });
+    return res.json(data);
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ error: err.message || 'WebAuthn verification failed.' });
+  }
+});
+
+router.post('/omega/rooms/:roomId/ledger/tamper', async (req, res) => {
+  try {
+    const data = await simulateOmegaLedgerTamper(req.params.roomId, getOmegaHostToken(req), req.body || {});
+    return res.json(data);
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ error: err.message || 'Tamper simulation failed.' });
+  }
+});
+
+router.post('/omega/rooms/:roomId/ledger/restore', async (req, res) => {
+  try {
+    const data = await restoreOmegaLedger(req.params.roomId, getOmegaHostToken(req));
+    return res.json(data);
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ error: err.message || 'Ledger restore failed.' });
+  }
+});
+
+router.post('/omega/rooms/:roomId/lockdown', async (req, res) => {
+  try {
+    const data = await triggerOmegaLockdown(req.params.roomId, getOmegaHostToken(req));
+    return res.json(data);
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ error: err.message || 'Lockdown failed.' });
+  }
+});
+
+router.post('/omega/rooms/:roomId/dossier', async (req, res) => {
+  try {
+    const baseUrl = String(req.body?.baseUrl || '').trim() || getRequestPublicBaseUrl(req);
+    const data = await issueOmegaSignedDossier(req.params.roomId, getOmegaHostToken(req), { baseUrl });
+    return res.json(data);
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ error: err.message || 'Failed to issue signed dossier.' });
+  }
+});
+
+router.post('/omega/rooms/:roomId/dossier/pdf', async (req, res) => {
+  try {
+    const baseUrl = String(req.body?.baseUrl || '').trim() || getRequestPublicBaseUrl(req);
+    const issued = await issueOmegaSignedDossier(req.params.roomId, getOmegaHostToken(req), { baseUrl });
+    const pdfBuffer = await generateOmegaDossierPdf(issued);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="CyberShieldAI-OMEGA-${issued.verifyCode}.pdf"`);
+    res.setHeader('X-Omega-Verify-Code', issued.verifyCode);
+    res.setHeader('X-Omega-Verify-Url', issued.verifyUrl);
+    res.setHeader('Content-Length', pdfBuffer.length);
+    return res.send(pdfBuffer);
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message || 'Failed to generate Omega dossier PDF.' });
+  }
+});
+
+router.get('/omega/verify/:verifyCode', async (req, res) => {
+  try {
+    const data = await verifyOmegaReportByCode(req.params.verifyCode);
+    return res.json(data);
+  } catch (err) {
+    return res.status(err.statusCode || 404).json({ error: err.message || 'Verification failed.' });
+  }
 });
 
 // Threat Intelligence

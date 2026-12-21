@@ -16,6 +16,9 @@ import { TargetLinkPage } from './pages/TargetLinkPage';
 import { TargetConsentPage } from './pages/TargetConsentPage';
 import { UsbInspectorPage } from './pages/UsbInspectorPage';
 import { IraqThreatMapPage } from './pages/IraqThreatMapPage';
+import { ProjectOmegaPage } from './pages/ProjectOmegaPage';
+import { OmegaNodePage } from './pages/OmegaNodePage';
+import { VerifyOmegaPage } from './pages/VerifyOmegaPage';
 
 function ScrollToTop() {
   const { pathname, hash } = useLocation();
@@ -66,8 +69,11 @@ export default function App() {
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/t/:token" element={<TargetConsentPage />} />
+          <Route path="/omega/:roomId" element={<OmegaNodePage />} />
+          <Route path="/verify/:code" element={<VerifyOmegaPage />} />
           <Route path="/app" element={<AppShell />}>
             <Route index element={<DashboardPage />} />
+            <Route path="project-omega" element={<ProjectOmegaPage />} />
             <Route path="website-scanner" element={<WebsiteScannerPage />} />
             <Route path="password-security" element={<PasswordSecurityPage />} />
             <Route path="phishing-analyzer" element={<PhishingAnalyzerPage />} />

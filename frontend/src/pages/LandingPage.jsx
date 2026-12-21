@@ -7,6 +7,7 @@ import { AboutFounderSection } from '../components/AboutFounderSection';
 import { SecurityPillarsSection } from '../components/SecurityPillarsSection';
 import { AuroraCyberBackground } from '../components/AuroraCyberBackground';
 import { GlowingServiceCard } from '../components/GlowingServiceCard';
+import { OmegaFlagshipCard } from '../components/OmegaFlagshipCard';
 import { LiveThreatRadar } from '../components/LiveThreatRadar';
 import { ServiceIcon } from '../components/ServiceIcon';
 import { SimulatedBadge } from '../components/SimulatedBadge';
@@ -95,7 +96,8 @@ export function LandingPage() {
       <SecurityPillarsSection lang={lang} />
 
       {/* Security Modules Grid */}
-      <section id="modules-grid" className="py-10 px-4 sm:px-6 max-w-7xl mx-auto">
+      <section id="modules-grid" className="py-10 px-4 sm:px-6 max-w-7xl mx-auto space-y-8">
+        <OmegaFlagshipCard lang={lang} />
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {modules.map((mod, idx) => (
             <GlowingServiceCard key={mod.id} to={mod.route} index={idx}>

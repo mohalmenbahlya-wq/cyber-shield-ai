@@ -18,6 +18,7 @@ import { useApp } from '../context/AppContext';
 import { apiGet, apiPost } from '../utils/api';
 import { ServiceIcon } from '../components/ServiceIcon';
 import { GlowingServiceCard } from '../components/GlowingServiceCard';
+import { OmegaFlagshipCard } from '../components/OmegaFlagshipCard';
 import { SimulatedBadge } from '../components/SimulatedBadge';
 
 const MODULE_GROUPS = {
@@ -128,6 +129,9 @@ export function DashboardPage() {
           ))}
         </div>
       </div>
+
+      {/* Signature Flagship Protocol Card */}
+      <OmegaFlagshipCard lang={lang} compact />
 
       {/* Organized Service Modules Grid with Clean Category Filter Pills */}
       <section className="space-y-4">

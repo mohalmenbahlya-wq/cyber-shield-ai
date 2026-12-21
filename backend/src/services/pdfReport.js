@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import QRCode from 'qrcode';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1113,6 +1114,219 @@ export function generateIraqCtiPdf(overview, activeFilters = {}) {
             align: 'center',
             lineGap: 0
           }
+        );
+      }
+    }
+
+    doc.end();
+  });
+}
+
+export async function generateOmegaDossierPdf({ verifyCode, verifyUrl, hmacSignature, reportPayload }) {
+  let qrPngBuffer = null;
+  if (verifyUrl) {
+    try {
+      qrPngBuffer = await QRCode.toBuffer(String(verifyUrl), {
+        type: 'png',
+        width: 190,
+        margin: 1,
+        color: { dark: '#0B0920', light: '#FFFFFF' }
+      });
+    } catch {
+      qrPngBuffer = null;
+    }
+  }
+
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({
+      size: 'A4',
+      margin: 42,
+      bufferPages: true,
+      info: {
+        Title: `CYBER SHIELD AI - PROJECT OMEGA Dossier (${verifyCode})`,
+        Author: 'CYBER SHIELD AI — Al-Mustaqbal University',
+        Subject: 'HMAC-SHA256 Signed Cryptographic Verification Dossier'
+      }
+    });
+
+    const hasArabicFonts = fs.existsSync(ARABIC_FONT_REGULAR) && fs.existsSync(ARABIC_FONT_BOLD);
+    if (hasArabicFonts) {
+      doc.registerFont('ArabicRegular', ARABIC_FONT_REGULAR);
+      doc.registerFont('ArabicBold', ARABIC_FONT_BOLD);
+    }
+
+    const chunks = [];
+    doc.on('data', (chunk) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    const pageWidth = doc.page.width;
+    const contentWidth = pageWidth - 84;
+    const metrics = reportPayload?.metrics || {};
+    const events = Array.isArray(reportPayload?.eventsSummary) ? reportPayload.eventsSummary : [];
+
+    // Obsidian / Royal Purple / Gold Header
+    doc.rect(0, 0, pageWidth, 120).fill('#070618');
+    doc.rect(0, 120, pageWidth, 4).fill('#F59E0B');
+    doc.rect(0, 124, pageWidth, 2).fill('#A855F7');
+
+    // Optional University Logos
+    try {
+      const uniLogo = path.join(LOGOS_DIR, 'university-logo.png');
+      const colLogo = path.join(LOGOS_DIR, 'college-logo.png');
+      if (fs.existsSync(uniLogo)) doc.image(uniLogo, 42, 24, { fit: [56, 56] });
+      if (fs.existsSync(colLogo)) doc.image(colLogo, pageWidth - 98, 24, { fit: [56, 56] });
+    } catch {
+      // Non-fatal logo omission
+    }
+
+    doc.font('Helvetica-Bold').fontSize(20).fillColor('#FDE68A').text('PROJECT OMEGA', 110, 26, {
+      width: pageWidth - 220,
+      align: 'center'
+    });
+    doc.font('Helvetica-Bold').fontSize(10).fillColor('#C4B5FD').text('CYBER SHIELD AI • SIGNED FORENSIC DOSSIER', 110, 52, {
+      width: pageWidth - 220,
+      align: 'center'
+    });
+    if (hasArabicFonts) {
+      drawArabicWrapped(doc, 'ملف الأدلة الجنائية الرقمي الموقّع تشفيرياً — بروتوكول السيادة الرقمية', {
+        x: 90,
+        y: 74,
+        width: pageWidth - 180,
+        fontSize: 11,
+        bold: true,
+        color: '#FFFFFF',
+        align: 'center',
+        lineGap: 0
+      });
+    }
+
+    doc.y = 144;
+
+    // QR Verification Seal Box
+    const sealY = 142;
+    doc.roundedRect(42, sealY, contentWidth, 108, 10).fill('#F8FAFC');
+    doc.roundedRect(42, sealY, contentWidth, 108, 10).lineWidth(1.2).strokeColor('#7C3AED').stroke();
+    if (qrPngBuffer) {
+      doc.image(qrPngBuffer, 54, sealY + 10, { fit: [88, 88] });
+    }
+    if (hasArabicFonts) {
+      drawArabicWrapped(doc, 'ختم التحقق التشفيري الرسمي (HMAC-SHA256)', {
+        x: 152,
+        y: sealY + 12,
+        width: contentWidth - 122,
+        fontSize: 11,
+        bold: true,
+        color: '#4C1D95',
+        align: 'right',
+        lineGap: 2
+      });
+    }
+    doc.font('Helvetica-Bold').fontSize(13).fillColor('#0F172A').text(String(verifyCode || ''), 152, sealY + 36, {
+      width: contentWidth - 122,
+      align: 'right'
+    });
+    doc.font('Helvetica').fontSize(7.8).fillColor('#334155').text(`Root SHA-256: ${String(reportPayload?.rootHash || '').slice(0, 48)}...`, 152, sealY + 58, {
+      width: contentWidth - 122,
+      align: 'right'
+    });
+    doc.font('Helvetica').fontSize(7.5).fillColor('#6D28D9').text(`HMAC-SHA256: ${String(hmacSignature || '').slice(0, 48)}...`, 152, sealY + 72, {
+      width: contentWidth - 122,
+      align: 'right'
+    });
+    doc.font('Helvetica').fontSize(7.2).fillColor('#0369A1').text(`Verify URL: ${String(verifyUrl || '')}`, 152, sealY + 86, {
+      width: contentWidth - 122,
+      align: 'right'
+    });
+
+    doc.y = sealY + 128;
+
+    const kpiItems = [
+      { label: 'العقد المتصلة', value: String(metrics.totalNodes || 0), color: '#0891B2' },
+      { label: 'توثيق WebAuthn', value: String(metrics.hardwareVerifiedNodes || 0), color: '#D97706' },
+      { label: 'مصادقة صوتية', value: String(metrics.sonicVerifiedNodes || 0), color: '#7C3AED' },
+      { label: 'انتحالات مكتشفة', value: String(metrics.impostorsCaught || 0), color: '#DC2626' }
+    ];
+    const cardW = (contentWidth - 24) / 4;
+    const kpiTop = doc.y;
+    kpiItems.forEach((item, idx) => {
+      const cx = 42 + idx * (cardW + 8);
+      doc.roundedRect(cx, kpiTop, cardW, 56, 8).fill('#0F172A');
+      doc.font('Helvetica-Bold').fontSize(18).fillColor(item.color).text(item.value, cx, kpiTop + 10, {
+        width: cardW,
+        align: 'center'
+      });
+      if (hasArabicFonts) {
+        drawArabicWrapped(doc, item.label, {
+          x: cx + 4,
+          y: kpiTop + 34,
+          width: cardW - 8,
+          fontSize: 8.5,
+          bold: true,
+          color: '#E2E8F0',
+          align: 'center',
+          lineGap: 0
+        });
+      }
+    });
+    doc.y = kpiTop + 74;
+
+    if (hasArabicFonts) {
+      drawArabicWrapped(
+        doc,
+        `حالة الغرفة: ${String(reportPayload?.status || 'active').toUpperCase()}  |  سلامة سلسلة الكتل SHA-256: ${reportPayload?.chainValid ? 'سليمة 100% وغير متلاعب بها' : `مخترقة عند الكتلة رقم ${reportPayload?.corruptedIndex}`}  |  إجمالي الكتل: ${reportPayload?.totalBlocks || 0}`,
+        { x: 42, width: contentWidth, fontSize: 9.5, bold: true, color: reportPayload?.chainValid ? '#065F46' : '#B91C1C', align: 'right', lineGap: 3 }
+      );
+      doc.y += 6;
+      drawArabicWrapped(doc, `تاريخ الإصدار: ${String(reportPayload?.issuedAt || '').replace('T', ' ').slice(0, 19)} UTC`, {
+        x: 42,
+        width: contentWidth,
+        fontSize: 8.8,
+        color: '#475569',
+        align: 'right'
+      });
+      doc.y += 10;
+
+      drawArabicWrapped(doc, 'سجل سلسلة الأدلة التشفيرية (SHA-256 Hash-Chain Ledger)', {
+        x: 42,
+        width: contentWidth,
+        fontSize: 11.5,
+        bold: true,
+        color: '#1E1B4B',
+        align: 'right',
+        lineGap: 3
+      });
+      doc.moveTo(42, doc.y).lineTo(pageWidth - 42, doc.y).lineWidth(1).strokeColor('#F59E0B').stroke();
+      doc.y += 8;
+
+      events.forEach((ev) => {
+        ensureSpace(doc, 32);
+        const rowY = doc.y;
+        doc.roundedRect(42, rowY, contentWidth, 26, 5).fill(ev.index % 2 === 0 ? '#F8FAFC' : '#F1F5F9');
+        doc.font('Helvetica-Bold').fontSize(8.2).fillColor('#4C1D95').text(`#${ev.index}  ${ev.eventType}`, 50, rowY + 8, {
+          width: 220,
+          align: 'left'
+        });
+        doc.font('Helvetica').fontSize(7.8).fillColor('#334155').text(`Actor: ${ev.actor}`, 275, rowY + 8, {
+          width: 115,
+          align: 'left'
+        });
+        doc.font('Helvetica').fontSize(7.5).fillColor('#0369A1').text(`${ev.hashPrefix}...`, 392, rowY + 8, {
+          width: contentWidth - 358,
+          align: 'right'
+        });
+        doc.y = rowY + 31;
+      });
+    }
+
+    const range = doc.bufferedPageRange();
+    for (let i = range.start; i < range.start + range.count; i += 1) {
+      doc.switchToPage(i);
+      if (hasArabicFonts) {
+        drawArabicWrapped(
+          doc,
+          `CYBER SHIELD AI — PROJECT OMEGA • جامعة المستقبل • رمز التحقق ${verifyCode} • صفحة ${i + 1} من ${range.count}`,
+          { x: 42, y: doc.page.height - 34, width: contentWidth, fontSize: 8, color: '#64748B', align: 'center', lineGap: 0 }
         );
       }
     }

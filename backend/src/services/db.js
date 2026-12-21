@@ -9,6 +9,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const STORE_PATH = path.resolve(__dirname, '../data/targetLinksStore.json');
 const IRAQ_CTI_STORE_PATH = path.resolve(__dirname, '../data/iraqCtiStore.json');
+const OMEGA_STORE_PATH = path.resolve(__dirname, '../data/omegaStore.json');
 
 let pool = null;
 let initializedPromise = null;
@@ -196,6 +197,28 @@ async function ensureSchemaAndSeed() {
           records_count INT NOT NULL DEFAULT 0,
           last_synced_at TIMESTAMPTZ,
           error_message TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS omega_rooms (
+          id TEXT PRIMARY KEY,
+          join_code TEXT UNIQUE NOT NULL,
+          title TEXT NOT NULL,
+          host_token_hash TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'active',
+          created_at TIMESTAMPTZ NOT NULL,
+          expires_at TIMESTAMPTZ NOT NULL,
+          lockdown_at TIMESTAMPTZ,
+          state JSONB NOT NULL DEFAULT '{}'::jsonb
+        );
+        CREATE INDEX IF NOT EXISTS idx_omega_rooms_join_code ON omega_rooms (join_code);
+
+        CREATE TABLE IF NOT EXISTS omega_reports (
+          verify_code TEXT PRIMARY KEY,
+          room_id TEXT NOT NULL,
+          hmac_signature TEXT NOT NULL,
+          root_hash TEXT NOT NULL,
+          report_payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+          created_at TIMESTAMPTZ NOT NULL
         );
       `);
 
@@ -481,6 +504,146 @@ export async function dbGetIraqSyncStates() {
     'SELECT source_key, source_name, status, records_count, last_synced_at, error_message FROM iraq_cti_sync_state ORDER BY source_key ASC'
   );
   return res.rows.map(mapIraqSyncRow);
+}
+
+function loadOmegaJsonStore() {
+  try {
+    if (!fs.existsSync(OMEGA_STORE_PATH)) return { rooms: [], reports: [] };
+    const raw = fs.readFileSync(OMEGA_STORE_PATH, 'utf8');
+    const parsed = JSON.parse(raw);
+    return {
+      rooms: Array.isArray(parsed?.rooms) ? parsed.rooms : [],
+      reports: Array.isArray(parsed?.reports) ? parsed.reports : []
+    };
+  } catch {
+    return { rooms: [], reports: [] };
+  }
+}
+
+function saveOmegaJsonStore(store) {
+  if (process.env.OMEGA_DISABLE_DISK === '1') return;
+  fs.mkdirSync(path.dirname(OMEGA_STORE_PATH), { recursive: true });
+  fs.writeFileSync(OMEGA_STORE_PATH, JSON.stringify(store, null, 2), 'utf8');
+}
+
+function mapOmegaRoomRow(row) {
+  return {
+    id: row.id,
+    joinCode: row.join_code,
+    title: row.title,
+    hostTokenHash: row.host_token_hash,
+    status: row.status,
+    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
+    expiresAt: row.expires_at instanceof Date ? row.expires_at.toISOString() : String(row.expires_at),
+    lockdownAt: row.lockdown_at
+      ? row.lockdown_at instanceof Date
+        ? row.lockdown_at.toISOString()
+        : String(row.lockdown_at)
+      : null,
+    state: row.state && typeof row.state === 'object' ? row.state : {}
+  };
+}
+
+function mapOmegaReportRow(row) {
+  return {
+    verifyCode: row.verify_code,
+    roomId: row.room_id,
+    hmacSignature: row.hmac_signature,
+    rootHash: row.root_hash,
+    reportPayload: row.report_payload && typeof row.report_payload === 'object' ? row.report_payload : {},
+    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at)
+  };
+}
+
+export async function dbUpsertOmegaRoom(room) {
+  const db = await ensureSchemaAndSeed();
+  if (!db) {
+    const store = loadOmegaJsonStore();
+    const idx = store.rooms.findIndex((r) => r.id === room.id);
+    if (idx >= 0) store.rooms[idx] = room;
+    else store.rooms.unshift(room);
+    if (store.rooms.length > 50) store.rooms.length = 50;
+    saveOmegaJsonStore(store);
+    return room;
+  }
+  const res = await db.query(
+    `INSERT INTO omega_rooms (id, join_code, title, host_token_hash, status, created_at, expires_at, lockdown_at, state)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
+     ON CONFLICT (id) DO UPDATE SET
+       title = EXCLUDED.title,
+       status = EXCLUDED.status,
+       expires_at = EXCLUDED.expires_at,
+       lockdown_at = EXCLUDED.lockdown_at,
+       state = EXCLUDED.state
+     RETURNING id, join_code, title, host_token_hash, status, created_at, expires_at, lockdown_at, state`,
+    [
+      room.id,
+      room.joinCode,
+      room.title,
+      room.hostTokenHash,
+      room.status,
+      room.createdAt,
+      room.expiresAt,
+      room.lockdownAt || null,
+      JSON.stringify(room.state || {})
+    ]
+  );
+  return mapOmegaRoomRow(res.rows[0]);
+}
+
+export async function dbGetOmegaRoomById(id) {
+  const db = await ensureSchemaAndSeed();
+  if (!db) {
+    return loadOmegaJsonStore().rooms.find((r) => r.id === id) || null;
+  }
+  const res = await db.query(
+    'SELECT id, join_code, title, host_token_hash, status, created_at, expires_at, lockdown_at, state FROM omega_rooms WHERE id = $1 LIMIT 1',
+    [id]
+  );
+  return res.rows[0] ? mapOmegaRoomRow(res.rows[0]) : null;
+}
+
+export async function dbSaveOmegaReport(report) {
+  const db = await ensureSchemaAndSeed();
+  if (!db) {
+    const store = loadOmegaJsonStore();
+    const idx = store.reports.findIndex((r) => r.verifyCode === report.verifyCode);
+    if (idx >= 0) store.reports[idx] = report;
+    else store.reports.unshift(report);
+    if (store.reports.length > 200) store.reports.length = 200;
+    saveOmegaJsonStore(store);
+    return report;
+  }
+  const res = await db.query(
+    `INSERT INTO omega_reports (verify_code, room_id, hmac_signature, root_hash, report_payload, created_at)
+     VALUES ($1, $2, $3, $4, $5::jsonb, $6)
+     ON CONFLICT (verify_code) DO UPDATE SET
+       hmac_signature = EXCLUDED.hmac_signature,
+       root_hash = EXCLUDED.root_hash,
+       report_payload = EXCLUDED.report_payload
+     RETURNING verify_code, room_id, hmac_signature, root_hash, report_payload, created_at`,
+    [
+      report.verifyCode,
+      report.roomId,
+      report.hmacSignature,
+      report.rootHash,
+      JSON.stringify(report.reportPayload || {}),
+      report.createdAt
+    ]
+  );
+  return mapOmegaReportRow(res.rows[0]);
+}
+
+export async function dbGetOmegaReportByCode(verifyCode) {
+  const db = await ensureSchemaAndSeed();
+  if (!db) {
+    return loadOmegaJsonStore().reports.find((r) => r.verifyCode === verifyCode) || null;
+  }
+  const res = await db.query(
+    'SELECT verify_code, room_id, hmac_signature, root_hash, report_payload, created_at FROM omega_reports WHERE verify_code = $1 LIMIT 1',
+    [verifyCode]
+  );
+  return res.rows[0] ? mapOmegaReportRow(res.rows[0]) : null;
 }
 
 export async function checkDatabaseHealth() {
