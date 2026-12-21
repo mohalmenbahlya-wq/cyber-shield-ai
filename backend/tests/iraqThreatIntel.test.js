@@ -191,7 +191,9 @@ test('getIraqThreatIntelOverview syncs real CISA KEV and reports missing API key
     assert.ok(['live', 'offline', 'error', 'rate_limited'].includes(cisaSrc.status));
     if (cisaSrc.status === 'live') {
       assert.ok(overview.metrics.globalAdvisories > 0);
-      assert.ok(overview.records.every((r) => r.attributionScope === 'global_threat'));
+      const cisaRecords = overview.records.filter((r) => r.sourceKey === 'cisa_kev');
+      assert.ok(cisaRecords.length > 0);
+      assert.ok(cisaRecords.every((r) => r.attributionScope === 'global_threat'));
       assert.ok(overview.records.every((r) => Boolean(r.threatTypeAr) && Boolean(r.threatType)));
     }
   } finally {

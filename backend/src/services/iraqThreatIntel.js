@@ -771,13 +771,33 @@ async function syncOtxSource(ingestedAt, { force = false } = {}) {
   }
 
   try {
-    const data = await fetchJsonWithTimeout(
-      'https://otx.alienvault.com/api/v1/search/pulses?q=Iraq&limit=25&sort=-modified',
+    // Use official targeted_countries:Iraq search (fast ~1.3s vs slow generic full-text search)
+    const searchData = await fetchJsonWithTimeout(
+      'https://otx.alienvault.com/api/v1/search/pulses?q=targeted_countries:Iraq&limit=12&sort=-modified',
       { 'X-OTX-API-KEY': apiKey },
-      8500
+      15000
     );
-    const pulses = Array.isArray(data?.results) ? data.results : [];
-    const records = pulses.map((p) => normalizeOtxPulse(p, ingestedAt)).filter(Boolean);
+    const summaries = Array.isArray(searchData?.results) ? searchData.results : [];
+
+    // Hydrate top pulses in parallel because /search/pulses omits targeted_countries, tags, and indicators
+    const hydratedSettled = await Promise.allSettled(
+      summaries
+        .filter((p) => p && p.id)
+        .slice(0, 10)
+        .map((p) =>
+          fetchJsonWithTimeout(
+            `https://otx.alienvault.com/api/v1/pulses/${encodeURIComponent(p.id)}`,
+            { 'X-OTX-API-KEY': apiKey },
+            10000
+          )
+        )
+    );
+
+    const fullPulses = hydratedSettled
+      .filter((r) => r.status === 'fulfilled' && r.value)
+      .map((r) => r.value);
+
+    const records = fullPulses.map((p) => normalizeOtxPulse(p, ingestedAt)).filter(Boolean);
     await dbUpsertIraqCtiRecords(records);
     lastSourceSuccessAt.set(sourceKey, Date.now());
     return dbSaveIraqSyncState({
