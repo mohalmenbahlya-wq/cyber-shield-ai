@@ -36,8 +36,7 @@ export function AppShell() {
   const [quickFilter, setQuickFilter] = useState('');
   const navigate = useNavigate();
   const location = useLocation();
-  const isLiveCtiRoute =
-    location.pathname === '/app/iraq-threat-map' || location.pathname === '/app/password-security';
+  const isSimulatedRoute = location.pathname === '/app/ethical-hacking';
 
   useEffect(() => {
     apiGet('/health')
@@ -192,7 +191,14 @@ export function AppShell() {
           <div className="flex items-center gap-2 sm:gap-3">
             <AcademicLogos size="sm" className="hidden md:inline-flex" />
             <div className="hidden md:block">
-              <SimulatedBadge />
+              {isSimulatedRoute ? (
+                <SimulatedBadge />
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  <span>{lang === 'ar' ? 'وحدة فحص حقيقية' : 'LIVE MODULE'}</span>
+                </span>
+              )}
             </div>
 
             <button
@@ -229,7 +235,7 @@ export function AppShell() {
 
         {/* Page Body */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto flex flex-col">
-          {!isLiveCtiRoute && <SimulationNoticeBanner />}
+          {isSimulatedRoute && <SimulationNoticeBanner />}
           <div className="flex-1">
             <Outlet />
           </div>

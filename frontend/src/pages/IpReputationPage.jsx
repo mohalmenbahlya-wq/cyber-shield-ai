@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Globe2,
   Search,
@@ -14,7 +15,10 @@ import {
   Hash,
   Clock,
   ShieldCheck,
-  AlertTriangle
+  AlertTriangle,
+  Radar,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { apiPost } from '../utils/api';
@@ -31,9 +35,10 @@ const STATUS_BADGE = {
 function buildTableRows(result) {
   if (!result) return [];
   const isPrivate = result.scope === 'private-reserved';
-  const geoSource = result.sources?.find((s) => s.name.includes('ipwho'));
+  const geoSource = result.sources?.find((s) => s.name.includes('ipwho') || s.name.includes('ASN & Geo'));
   const dshield = result.sources?.find((s) => s.name.includes('DShield'));
   const feodo = result.sources?.find((s) => s.name.includes('Feodo'));
+  const otx = result.sources?.find((s) => s.name.includes('AlienVault OTX'));
 
   const countryVal = isPrivate
     ? { ar: 'شبكة داخلية خاصة', en: 'Private Local Network' }
@@ -104,7 +109,7 @@ function buildTableRows(result) {
     }
   }
 
-  return [
+  const baseRows = [
     {
       id: 'ip',
       icon: Hash,
@@ -190,6 +195,33 @@ function buildTableRows(result) {
       level: feodoLevel
     }
   ];
+
+  if (!isPrivate && otx) {
+    const pulses = Number(otx.pulses || 0);
+    const otxAvailable = otx.status !== 'unavailable';
+    baseRows.push({
+      id: 'otx',
+      icon: Radar,
+      label: { ar: 'AlienVault OTX', en: 'AlienVault OTX' },
+      value: !otxAvailable
+        ? { ar: 'غير متاح', en: 'Unavailable' }
+        : { ar: `${pulses} نبضة تهديد`, en: `${pulses} threat pulses` },
+      desc: {
+        ar: 'عدد تقارير ونبضات التهديدات العالمية المرتبطة بهذا العنوان في AlienVault OTX',
+        en: 'Global threat intelligence pulses referencing this IP in AlienVault OTX'
+      },
+      status: !otxAvailable
+        ? { ar: 'غير متاح', en: 'Unavailable' }
+        : pulses >= 5
+          ? { ar: 'مرتفع', en: 'High' }
+          : pulses > 0
+            ? { ar: 'ملاحظة', en: 'Observed' }
+            : { ar: 'سليم', en: 'Clean' },
+      level: !otxAvailable ? 'muted' : pulses >= 5 ? 'danger' : pulses > 0 ? 'warning' : 'safe'
+    });
+  }
+
+  return baseRows;
 }
 
 function buildSecuritySummary(result, rows) {
@@ -226,11 +258,20 @@ function buildSecuritySummary(result, rows) {
 
 export function IpReputationPage() {
   const { lang, t } = useApp();
-  const [ip, setIp] = useState('');
+  const [searchParams] = useSearchParams();
+  const [ip, setIp] = useState(() => searchParams.get('ip') || '');
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(false);
   const [error, setError] = useState('');
+  const [showRawSources, setShowRawSources] = useState(false);
+
+  useEffect(() => {
+    const qIp = searchParams.get('ip');
+    if (qIp && qIp.trim() && qIp !== ip) {
+      setIp(qIp.trim());
+    }
+  }, [searchParams]);
 
   const rows = useMemo(() => buildTableRows(result), [result]);
   const summary = useMemo(() => buildSecuritySummary(result, rows), [result, rows]);
@@ -331,8 +372,8 @@ export function IpReputationPage() {
             <span>{lang === 'ar' ? 'AI IP ANALYSIS — فاحص أمان وسمعة IP' : 'AI IP ANALYSIS — IP Reputation Checker'}</span>
           </h1>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
-            <Radio className="w-3 h-3" />
-            <span>{lang === 'ar' ? 'استعلام مباشر SANS + Feodo + ASN' : 'LIVE SANS + FEODO + ASN'}</span>
+            <Radio className="w-3 h-3 animate-pulse" />
+            <span>{lang === 'ar' ? 'استعلام مباشر SANS + Feodo + OTX + ASN' : 'LIVE SANS + FEODO + OTX + ASN'}</span>
           </span>
         </div>
         <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
@@ -522,6 +563,37 @@ export function IpReputationPage() {
                   <p>{summary[lang]}</p>
                 </div>
               </div>
+
+              {/* Collapsible Raw Source Telemetry Details */}
+              {Array.isArray(result.sources) && result.sources.length > 0 && (
+                <div className="mt-3 pt-3 border-t border-cyan-400/15">
+                  <button
+                    type="button"
+                    onClick={() => setShowRawSources((v) => !v)}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-300 hover:text-cyan-200"
+                  >
+                    <span>
+                      {lang === 'ar'
+                        ? `التفاصيل التقنية للمصادر (${result.sources.length})`
+                        : `Raw Threat Feed Telemetry (${result.sources.length})`}
+                    </span>
+                    {showRawSources ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                  </button>
+                  {showRawSources && (
+                    <div className="grid sm:grid-cols-2 gap-2 mt-2.5">
+                      {result.sources.map((src) => (
+                        <div key={src.name} className="rounded-xl border border-cyan-400/15 bg-white/[0.03] px-3 py-2 text-[11px]">
+                          <div className="font-bold text-sky-200 flex items-center justify-between gap-2">
+                            <span>{src.name}</span>
+                            <span className="font-mono text-[10px] text-cyan-300 uppercase">{src.status}</span>
+                          </div>
+                          <div className="text-slate-300 mt-0.5 break-words">{src.detail}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>

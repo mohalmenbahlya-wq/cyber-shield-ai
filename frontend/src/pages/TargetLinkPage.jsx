@@ -18,7 +18,10 @@ import {
   EyeOff,
   KeyRound,
   ShieldAlert,
-  X
+  X,
+  ChevronDown,
+  ChevronUp,
+  Search
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
@@ -50,9 +53,12 @@ export function TargetLinkPage() {
   const [latestCreated, setLatestCreated] = useState(null);
   const [copiedId, setCopiedId] = useState('');
 
-  // Detail Modal & Exports
+  // Detail Modal & Clean Progressive UI Controls
   const [selectedSession, setSelectedSession] = useState(null);
   const [pdfLoadingId, setPdfLoadingId] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'consented' | 'pending' | 'declined'
+  const [sessionSearch, setSessionSearch] = useState('');
+  const [showSessionsTable, setShowSessionsTable] = useState(true);
   const wsRef = useRef(null);
 
   const authHeaders = useCallback(
@@ -393,78 +399,103 @@ export function TargetLinkPage() {
     );
   }
 
+  const filteredSessions = sessions.filter((s) => {
+    if (statusFilter !== 'all' && s.status !== statusFilter) return false;
+    if (sessionSearch.trim()) {
+      const q = sessionSearch.trim().toLowerCase();
+      const latest = s.submissions?.[0];
+      const hay = `${s.label || ''} ${s.id || ''} ${latest?.publicIp || ''} ${latest?.country || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="font-display text-2xl sm:text-3xl font-bold flex items-center gap-2.5">
-              <Link2 className="w-7 h-7 text-cyan-400" />
-              <span>TARGET LINK INTELLIGENCE</span>
-            </h1>
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
-                wsConnected
-                  ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-500'
-                  : 'border-amber-500/35 bg-amber-500/10 text-amber-500'
-              }`}
-            >
-              <Radio className={`w-3 h-3 ${wsConnected ? 'animate-pulse' : ''}`} />
-              <span>
-                {wsConnected
-                  ? lang === 'ar'
-                    ? 'WebSocket متصل مباشرة'
-                    : 'LIVE WS CONNECTED'
-                  : lang === 'ar'
-                  ? 'جاري الاتصال بـ WS...'
-                  : 'WS Reconnecting...'}
+    <div className="space-y-5">
+      {/* Unified Executive Header + 4-Cell Clickable KPI Strip */}
+      <div className="rounded-3xl border border-slate-200/80 dark:border-cyan-400/25 bg-white/85 dark:bg-gradient-to-b dark:from-[#070B1E]/95 dark:to-[#050816]/98 backdrop-blur-2xl shadow-xl overflow-hidden">
+        <div className="p-5 sm:p-6 border-b border-slate-200/70 dark:border-cyan-400/15 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold flex items-center gap-2.5">
+                <Link2 className="w-6 h-6 text-cyan-400" />
+                <span>TARGET LINK INTELLIGENCE</span>
+              </h1>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
+                  wsConnected
+                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-500'
+                    : 'border-amber-500/35 bg-amber-500/10 text-amber-500'
+                }`}
+              >
+                <Radio className={`w-3 h-3 ${wsConnected ? 'animate-pulse' : ''}`} />
+                <span>
+                  {wsConnected
+                    ? lang === 'ar'
+                      ? 'WebSocket متصل مباشرة'
+                      : 'LIVE WS'
+                    : lang === 'ar'
+                      ? 'جاري الاتصال بـ WS...'
+                      : 'Reconnecting...'}
+                </span>
               </span>
-            </span>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+              {lang === 'ar'
+                ? 'مولّد روابط تحليل معلومات الأجهزة بموافقة صريحة مسبقة وتحديث فوري عبر WebSocket.'
+                : 'Consent-first device diagnostic link generator with real-time WebSocket updates.'}
+            </p>
           </div>
-          <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
-            {lang === 'ar'
-              ? 'مولّد روابط تحليل معلومات الأجهزة بموافقة صريحة مسبقة وتحديث فوري عبر WebSocket.'
-              : 'Consent-first device diagnostic link generator with real-time WebSocket dashboard updates.'}
-          </p>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="self-start sm:self-auto inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-white/15 text-xs font-semibold hover:border-rose-400 hover:text-rose-400 transition-colors"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>{lang === 'ar' ? `خروج (${adminUser.username})` : `Sign Out (${adminUser.username})`}</span>
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="self-start inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-300 dark:border-white/15 text-xs font-semibold hover:border-rose-400 hover:text-rose-400 transition-colors"
-        >
-          <LogOut className="w-4 h-4" />
-          <span>{lang === 'ar' ? `تسجيل خروج (${adminUser.username})` : `Sign Out (${adminUser.username})`}</span>
-        </button>
-      </div>
-
-      {/* KPI Statistics */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="glass-panel rounded-2xl p-4">
-          <div className="text-xs text-slate-500 dark:text-slate-400">{lang === 'ar' ? 'عدد الجلسات' : 'Total Sessions'}</div>
-          <div className="font-display text-2xl font-bold text-cyan-400 mt-1">{stats.totalSessions}</div>
-        </div>
-        <div className="glass-panel rounded-2xl p-4">
-          <div className="text-xs text-slate-500 dark:text-slate-400">{lang === 'ar' ? 'الأجهزة الموافقة' : 'Consented Devices'}</div>
-          <div className="font-display text-2xl font-bold text-emerald-400 mt-1">{stats.consentedDevices}</div>
-        </div>
-        <div className="glass-panel rounded-2xl p-4">
-          <div className="text-xs text-slate-500 dark:text-slate-400">{lang === 'ar' ? 'روابط بانتظار الموافقة' : 'Pending Consent'}</div>
-          <div className="font-display text-2xl font-bold text-amber-400 mt-1">{stats.pendingSessions}</div>
-        </div>
-        <div className="glass-panel rounded-2xl p-4">
-          <div className="text-xs text-slate-500 dark:text-slate-400">{lang === 'ar' ? 'التحديث المباشر' : 'Realtime Channel'}</div>
-          <div className="font-display text-lg font-bold text-sky-400 mt-2">
-            {wsConnected ? 'WebSocket Active' : 'Standby'}
+        {/* Unified Clickable KPI Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x rtl:divide-x-reverse divide-slate-200/70 dark:divide-white/10">
+          <button
+            type="button"
+            onClick={() => { setStatusFilter('all'); setShowSessionsTable(true); }}
+            className={`p-3.5 sm:px-5 text-start hover:bg-cyan-500/10 transition-colors ${statusFilter === 'all' ? 'bg-cyan-500/10' : ''}`}
+          >
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">{lang === 'ar' ? 'عدد الجلسات' : 'Total Sessions'}</div>
+            <div className="font-display text-2xl font-extrabold text-cyan-400 mt-0.5">{stats.totalSessions}</div>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setStatusFilter((f) => (f === 'consented' ? 'all' : 'consented')); setShowSessionsTable(true); }}
+            className={`p-3.5 sm:px-5 text-start hover:bg-emerald-500/10 transition-colors ${statusFilter === 'consented' ? 'bg-emerald-500/10' : ''}`}
+          >
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">{lang === 'ar' ? 'الأجهزة الموافقة' : 'Consented Devices'}</div>
+            <div className="font-display text-2xl font-extrabold text-emerald-400 mt-0.5">{stats.consentedDevices}</div>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setStatusFilter((f) => (f === 'pending' ? 'all' : 'pending')); setShowSessionsTable(true); }}
+            className={`p-3.5 sm:px-5 text-start hover:bg-amber-500/10 transition-colors ${statusFilter === 'pending' ? 'bg-amber-500/10' : ''}`}
+          >
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">{lang === 'ar' ? 'بانتظار الموافقة' : 'Pending Consent'}</div>
+            <div className="font-display text-2xl font-extrabold text-amber-400 mt-0.5">{stats.pendingSessions}</div>
+          </button>
+          <div className="p-3.5 sm:px-5">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">{lang === 'ar' ? 'التحديث المباشر' : 'Realtime Channel'}</div>
+            <div className="font-display text-base sm:text-lg font-bold text-sky-400 mt-1.5">
+              {wsConnected ? 'WebSocket Active' : 'Standby'}
+            </div>
           </div>
         </div>
       </div>
 
       {/* Create Unique Session Link Form */}
-      <form onSubmit={handleCreateSession} className="glass-panel rounded-2xl p-6 space-y-4">
-        <h2 className="font-display font-bold text-base sm:text-lg flex items-center gap-2">
-          <Plus className="w-5 h-5 text-cyan-400" />
+      <form onSubmit={handleCreateSession} className="glass-panel rounded-2xl p-5 space-y-4">
+        <h2 className="font-display font-bold text-sm sm:text-base flex items-center gap-2">
+          <Plus className="w-4 h-4 text-cyan-400" />
           <span>{lang === 'ar' ? 'إنشاء رابط فريد جديد لجلسة تشخيص' : 'Generate Unique Diagnostic Link'}</span>
         </h2>
 
@@ -489,7 +520,7 @@ export function TargetLinkPage() {
           <button
             type="submit"
             disabled={creating}
-            className="sm:col-span-3 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 text-white font-semibold text-sm hover:brightness-110 disabled:opacity-60"
+            className="sm:col-span-3 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 text-white font-bold text-sm hover:brightness-110 disabled:opacity-60"
           >
             {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
             <span>{lang === 'ar' ? 'إنشاء الرابط' : 'Create Link'}</span>
@@ -497,7 +528,7 @@ export function TargetLinkPage() {
         </div>
 
         {latestCreated && (
-          <div className="rounded-xl border border-cyan-400/35 bg-cyan-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="rounded-xl border border-cyan-400/35 bg-cyan-500/10 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-xs font-semibold text-cyan-500">
                 {lang === 'ar' ? 'تم إنشاء الرابط الفريد:' : 'Unique Consent Link Created:'} ({latestCreated.id})
@@ -535,21 +566,59 @@ export function TargetLinkPage() {
         )}
       </form>
 
-      {/* Sessions & Consented Telemetry Table */}
+      {/* Collapsible, Filterable Sessions & Consented Telemetry Drawer */}
       <div className="rounded-3xl border border-sky-300/20 bg-gradient-to-br from-[#040B1E]/95 via-[#071430]/95 to-[#081A3D]/95 text-slate-100 shadow-2xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-cyan-400/20 flex items-center justify-between">
-          <h2 className="font-display font-bold text-lg flex items-center gap-2 text-white">
+        <div className="px-5 py-3.5 border-b border-cyan-400/20 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setShowSessionsTable((v) => !v)}
+            className="flex items-center gap-2 font-display font-bold text-sm sm:text-base text-white hover:text-cyan-300 transition-colors"
+          >
             <MonitorSmartphone className="w-5 h-5 text-cyan-400" />
             <span>{lang === 'ar' ? 'سجل الجلسات والأجهزة الموافقة' : 'Sessions & Consented Device Telemetry'}</span>
-          </h2>
-          <span className="text-xs font-mono text-cyan-300">{sessions.length}</span>
+            <span className="px-2 py-0.5 rounded-full text-[11px] font-mono bg-cyan-500/15 text-cyan-300 border border-cyan-400/30">
+              {filteredSessions.length}
+            </span>
+            {showSessionsTable ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+          </button>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute start-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={sessionSearch}
+                onChange={(e) => setSessionSearch(e.target.value)}
+                placeholder={lang === 'ar' ? 'بحث بالجلسة أو IP...' : 'Search session or IP...'}
+                className="ps-8 pe-3 py-1.5 rounded-lg bg-white/5 border border-cyan-400/20 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-400"
+              />
+            </div>
+            {['all', 'consented', 'pending'].map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => { setStatusFilter(st); setShowSessionsTable(true); }}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                  statusFilter === st
+                    ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200'
+                    : 'border-white/10 bg-white/5 text-slate-300 hover:border-cyan-400/40'
+                }`}
+              >
+                {st === 'all' ? (lang === 'ar' ? 'الكل' : 'All') : st === 'consented' ? (lang === 'ar' ? 'موافق' : 'Consented') : (lang === 'ar' ? 'بانتظار' : 'Pending')}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {sessions.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-400">
-            {lang === 'ar'
-              ? 'لا توجد جلسات بعد. أنشئ رابطاً جديداً أعلاه وشاركه للموافقة.'
-              : 'No sessions yet. Generate a unique link above and open it to test visitor consent.'}
+        {showSessionsTable && (filteredSessions.length === 0 ? (
+          <div className="p-8 text-center text-xs sm:text-sm text-slate-400">
+            {sessions.length === 0
+              ? lang === 'ar'
+                ? 'لا توجد جلسات بعد. أنشئ رابطاً جديداً أعلاه وشاركه للموافقة.'
+                : 'No sessions yet. Generate a unique link above and open it to test visitor consent.'
+              : lang === 'ar'
+                ? 'لا توجد جلسات مطابقة للتصفية الحالية.'
+                : 'No sessions match the current filter.'}
           </div>
         ) : (
           <>
@@ -567,7 +636,7 @@ export function TargetLinkPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-cyan-400/10">
-                  {sessions.map((s) => {
+                  {filteredSessions.map((s) => {
                     const latest = s.submissions?.[0];
                     return (
                       <tr key={s.id} className="hover:bg-cyan-400/[0.04]">
@@ -663,7 +732,7 @@ export function TargetLinkPage() {
 
             {/* Mobile Cards */}
             <div className="lg:hidden divide-y divide-cyan-400/15">
-              {sessions.map((s) => {
+              {filteredSessions.map((s) => {
                 const latest = s.submissions?.[0];
                 return (
                   <div key={s.id} className="p-4 space-y-2.5 text-xs">
@@ -692,7 +761,7 @@ export function TargetLinkPage() {
               })}
             </div>
           </>
-        )}
+        ))}
       </div>
 
       {/* Detailed Session Inspection Modal */}

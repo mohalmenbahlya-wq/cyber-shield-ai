@@ -320,7 +320,49 @@ export async function analyzeFileHash({ fileBuffer, fileName, fileSize, sha256In
     });
   }
 
-  // Source B: Optional VirusTotal v3 (only if VIRUSTOTAL_API_KEY configured on backend)
+  // Source B: AlienVault OTX File Intelligence (live when OTX_API_KEY configured on backend)
+  if (process.env.OTX_API_KEY) {
+    try {
+      const otxRes = await fetch(`https://otx.alienvault.com/api/v1/indicators/file/${sha256}/general`, {
+        headers: {
+          'X-OTX-API-KEY': process.env.OTX_API_KEY.trim(),
+          Accept: 'application/json',
+          'User-Agent': 'CyberShieldAI-FileHash/1.0'
+        },
+        signal: AbortSignal.timeout(7000)
+      });
+      if (otxRes.ok) {
+        const otxData = await otxRes.json();
+        const pulseCount = Number(otxData?.pulse_info?.count || 0);
+        const topPulses = (otxData?.pulse_info?.pulses || [])
+          .slice(0, 2)
+          .map((p) => p.name)
+          .filter(Boolean);
+        tiSources.push({
+          name: 'AlienVault OTX (Live)',
+          status: pulseCount > 0 ? 'malicious-flagged' : 'checked',
+          detail:
+            pulseCount > 0
+              ? `Found in ${pulseCount} OTX threat pulse(s)${topPulses.length ? `: ${topPulses.join(' • ')}` : ''}`
+              : '0 threat pulses found in AlienVault OTX.'
+        });
+      } else {
+        tiSources.push({
+          name: 'AlienVault OTX',
+          status: 'unavailable',
+          detail: `AlienVault OTX returned HTTP ${otxRes.status}`
+        });
+      }
+    } catch (err) {
+      tiSources.push({
+        name: 'AlienVault OTX',
+        status: 'unavailable',
+        detail: err.message
+      });
+    }
+  }
+
+  // Source C: Optional VirusTotal v3 (only if VIRUSTOTAL_API_KEY configured on backend)
   if (process.env.VIRUSTOTAL_API_KEY) {
     try {
       const vtRes = await fetch(`https://www.virustotal.com/api/v3/files/${sha256}`, {
@@ -638,11 +680,27 @@ export async function checkIpReputation(rawIp) {
     };
   }
 
-  const [rdnsRes, geoRes, sansRes, feodoRes] = await Promise.allSettled([
+  const otxKey = process.env.OTX_API_KEY ? process.env.OTX_API_KEY.trim() : '';
+  const otxSection = version === 6 ? 'IPv6' : 'IPv4';
+
+  const [rdnsRes, geoRes, sansRes, feodoRes, otxRes] = await Promise.allSettled([
     dns.reverse(ip),
     resolvePublicGeoInfo(ip),
     fetch(`https://isc.sans.edu/api/ip/${encodeURIComponent(ip)}?json`, { signal: AbortSignal.timeout(7000) }).then((r) => r.json()),
-    getFeodoIpSet()
+    getFeodoIpSet(),
+    otxKey
+      ? fetch(`https://otx.alienvault.com/api/v1/indicators/${otxSection}/${encodeURIComponent(ip)}/general`, {
+          headers: {
+            'X-OTX-API-KEY': otxKey,
+            Accept: 'application/json',
+            'User-Agent': 'CyberShieldAI-IPChecker/1.0'
+          },
+          signal: AbortSignal.timeout(7000)
+        }).then(async (r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.json();
+        })
+      : Promise.resolve(null)
   ]);
 
   const sources = [];
@@ -708,6 +766,31 @@ export async function checkIpReputation(rawIp) {
       status: 'unavailable',
       detail: feodoRes.status === 'fulfilled' ? feodoRes.value.error : 'Feed unreachable'
     });
+  }
+
+  if (otxKey) {
+    if (otxRes.status === 'fulfilled' && otxRes.value) {
+      const pulseCount = Number(otxRes.value?.pulse_info?.count || 0);
+      const topPulseNames = (otxRes.value?.pulse_info?.pulses || [])
+        .slice(0, 2)
+        .map((p) => p.name)
+        .filter(Boolean);
+      sources.push({
+        name: 'AlienVault OTX',
+        status: pulseCount > 0 ? 'pulses-found' : 'clean-no-pulses',
+        pulses: pulseCount,
+        detail:
+          pulseCount > 0
+            ? `Referenced in ${pulseCount} OTX threat pulse(s)${topPulseNames.length ? `: ${topPulseNames.join(' • ')}` : ''}`
+            : '0 threat pulses found in AlienVault OTX.'
+      });
+    } else {
+      sources.push({
+        name: 'AlienVault OTX',
+        status: 'unavailable',
+        detail: otxRes.status === 'rejected' ? otxRes.reason?.message : 'OTX unavailable'
+      });
+    }
   }
 
   return {

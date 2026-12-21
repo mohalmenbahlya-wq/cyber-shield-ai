@@ -54,6 +54,22 @@ const __apiFilename = fileURLToPath(import.meta.url);
 const __apiDirname = path.dirname(__apiFilename);
 const USB_AGENT_FILE = path.resolve(__apiDirname, '../agents/cyber-shield-usb-agent.mjs');
 const liveWebsiteScanHistory = [];
+const livePlatformActivity = [];
+
+function recordLiveActivity({ moduleEn, moduleAr, route, target, status, severity = 'low' }) {
+  livePlatformActivity.unshift({
+    id: `ACT-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`,
+    module: { en: moduleEn, ar: moduleAr },
+    route: route || '/app',
+    target: String(target || 'N/A').slice(0, 96),
+    status: String(status || 'Completed').slice(0, 48),
+    severity,
+    timestamp: new Date().toISOString()
+  });
+  if (livePlatformActivity.length > 25) {
+    livePlatformActivity.length = 25;
+  }
+}
 
 router.get('/health', async (_req, res) => {
   const database = await checkDatabaseHealth();
@@ -73,15 +89,85 @@ router.get('/health', async (_req, res) => {
   });
 });
 
-router.get('/dashboard', (_req, res) => {
+router.get('/dashboard', async (_req, res) => {
+  let ctiOverview = null;
+  try {
+    ctiOverview = await getIraqThreatIntelOverview({ dateRange: 'all' });
+  } catch {
+    ctiOverview = null;
+  }
+
+  const liveModulesCount = serviceModules.filter((m) => m.status === 'live').length;
+  const liveFeedCount = (ctiOverview?.sources || []).filter((s) => s.status === 'live').length;
+  const totalFeedCount = (ctiOverview?.sources || []).length || 3;
+  const totalCtiRecords = ctiOverview?.metrics?.totalStoredRecords ?? 0;
+  const iraqIndicators = ctiOverview?.metrics?.iraqThreatIndicators ?? 0;
+  const verifiedIraqIncidents = ctiOverview?.metrics?.verifiedIraqIncidents ?? 0;
+
+  const liveStats = [
+    {
+      id: 'active-modules',
+      value: `${liveModulesCount}/${serviceModules.length}`,
+      delta: 'LIVE',
+      trend: 'up',
+      label: { en: 'Live Security Modules', ar: 'الوحدات الأمنية الحقيقية' }
+    },
+    {
+      id: 'cti-records',
+      value: String(totalCtiRecords),
+      delta: `${liveFeedCount}/${totalFeedCount} Feeds`,
+      trend: 'up',
+      label: { en: 'Verified CTI Records', ar: 'سجلات التهديدات الموثقة' }
+    },
+    {
+      id: 'iraq-indicators',
+      value: String(iraqIndicators),
+      delta: `${verifiedIraqIncidents} Verified`,
+      trend: 'neutral',
+      label: { en: 'Iraq Threat Indicators', ar: 'مؤشرات التهديد للعراق' }
+    },
+    {
+      id: 'session-checks',
+      value: String(livePlatformActivity.length),
+      delta: 'Real-Time',
+      trend: 'up',
+      label: { en: 'Live Session Checks', ar: 'الفحوصات الحية في الجلسة' }
+    }
+  ];
+
+  const liveThreatFeed = (ctiOverview?.latestUpdates || []).slice(0, 6).map((item) => ({
+    id: item.id,
+    severity: String(item.severity || 'medium').toLowerCase(),
+    mitre: item.source || 'CTI',
+    vector: item.title || item.indicatorValue,
+    vectorAr: item.threatTypeAr ? `${item.threatTypeAr} — ${item.title || item.indicatorValue}` : item.title || item.indicatorValue,
+    target: item.indicatorValue,
+    timeAgo: {
+      en: item.observedAt ? String(item.observedAt).slice(0, 10) : 'Live',
+      ar: item.observedAt ? String(item.observedAt).slice(0, 10) : 'مباشر'
+    },
+    action: {
+      en: item.classification || 'Threat Intelligence',
+      ar: item.classification === 'Verified Incident' ? 'حادث موثق' : 'مؤشر تهديد موثق'
+    },
+    route: '/app/iraq-threat-map'
+  }));
+
   res.json({
-    simulated: true,
-    notice: SIMULATION_NOTICE,
-    stats: dashboardStats,
+    simulated: false,
+    mode: 'live',
+    stats: liveStats,
     services: serviceModules,
-    recentScans,
+    recentScans: livePlatformActivity.slice(0, 10),
     liveWebsiteScans: liveWebsiteScanHistory.slice(0, 5),
-    threatFeed: threatMonitoringFeed
+    threatFeed: liveThreatFeed,
+    ctiSummary: {
+      liveFeedCount,
+      totalFeedCount,
+      totalCtiRecords,
+      iraqIndicators,
+      verifiedIraqIncidents
+    }
   });
 });
 
@@ -123,6 +209,14 @@ function recordScanHistory(result) {
   if (liveWebsiteScanHistory.length > 20) {
     liveWebsiteScanHistory.length = 20;
   }
+  recordLiveActivity({
+    moduleEn: 'Website Security Scanner',
+    moduleAr: 'فاحص أمان المواقع',
+    route: '/app/website-scanner',
+    target: result.hostname || result.finalUrl,
+    status: `HTTP ${result.httpStatus} • ${result.findings?.length || 0} findings`,
+    severity: (result.summary?.critical || 0) > 0 ? 'high' : 'low'
+  });
 }
 
 // Website Security Scanner (Synchronous JSON endpoint)
@@ -214,12 +308,48 @@ router.post('/scanner/report/pdf', async (req, res) => {
   }
 });
 
-// AI Security Analyst (Contextual Rule-Based Demo Copilot)
-router.post('/ai-analyst/chat', (req, res) => {
-  const message = String(req.body?.message || '').trim();
+// AI Security Analyst (Live Gemini API when GEMINI_API_KEY configured; Structured Defense Playbook Engine otherwise)
+router.post('/ai-analyst/chat', async (req, res) => {
+  const message = String(req.body?.message || '').trim().slice(0, 1200);
   const lang = req.body?.lang === 'ar' ? 'ar' : 'en';
   if (!message) {
     return res.status(400).json({ error: 'Message is required.' });
+  }
+
+  const geminiKey = process.env.GEMINI_API_KEY ? process.env.GEMINI_API_KEY.trim() : '';
+  if (geminiKey) {
+    try {
+      const systemPrompt =
+        lang === 'ar'
+          ? 'أنت مساعد الأمن السيبراني لمنصة CYBER SHIELD AI. أجب بدقة ووضوح وباللغة العربية وبخطوات عملية دفاعية فقط دون أي تعليمات هجومية، واختصر الإجابة في 4 إلى 6 نقاط واضحة.'
+          : 'You are the defensive cybersecurity analyst for CYBER SHIELD AI. Provide clear, accurate, concise defensive steps in 4-6 bullet points with zero offensive instructions.';
+      const gRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: `${systemPrompt}\n\nUser Question:\n${message}` }] }]
+          }),
+          signal: AbortSignal.timeout(12000)
+        }
+      );
+      if (gRes.ok) {
+        const gData = await gRes.json();
+        const text = gData?.candidates?.[0]?.content?.parts?.map((p) => p.text).join('\n').trim();
+        if (text) {
+          return res.json({
+            simulated: false,
+            mode: 'live-gemini',
+            model: 'gemini-2.5-flash',
+            reply: text,
+            timestamp: new Date().toISOString()
+          });
+        }
+      }
+    } catch {
+      // Fall through cleanly to local defensive knowledge engine
+    }
   }
 
   const lower = message.toLowerCase();
@@ -228,45 +358,50 @@ router.post('/ai-analyst/chat', (req, res) => {
     topic = 'appsec';
   } else if (lower.includes('router') || lower.includes('wifi') || lower.includes('راوتر') || lower.includes('واي فاي')) {
     topic = 'router';
-  } else if (lower.includes('phish') || lower.includes('incident') || lower.includes('forensic') || lower.includes('اختراق') || lower.includes('تصيد')) {
+  } else if (lower.includes('phish') || lower.includes('incident') || lower.includes('forensic') || lower.includes('اختراق') || lower.includes('تصيد') || lower.includes('رابط')) {
     topic = 'incident';
   } else if (lower.includes('password') || lower.includes('mfa') || lower.includes('كلمة') || lower.includes('مرور')) {
     topic = 'identity';
+  } else if (lower.includes('iraq') || lower.includes('عراق') || lower.includes('تهديد') || lower.includes('cve')) {
+    topic = 'cti';
   }
 
   const replies = {
     en: {
       appsec:
-        '[AI Demo Analyst] For web application hardening: (1) Replace raw SQL concatenation with parameterized queries, (2) Enforce strict Content-Security-Policy & contextual output encoding to neutralize XSS, and (3) Verify object-level authorization server-side on every API route.',
+        'Web Application Hardening Guide: (1) Replace string-concatenated SQL with parameterized queries, (2) Enforce strict Content-Security-Policy (CSP), HSTS, and contextual output encoding against XSS, (3) Validate object-level authorization server-side on every endpoint. Tip: Run the Website Security Scanner module for live passive header/TLS checks.',
       router:
-        '[AI Demo Analyst] Recommended Router Baseline: Upgrade wireless encryption to WPA3-SAE (or WPA2-AES), disable WPS and UPnP, disable WAN remote administration, change default admin credentials, and configure encrypted DNS (DoH/DoT).',
+        'Network & Router Hardening Baseline: (1) Use WPA3-SAE (or WPA2-AES), (2) Disable WPS, UPnP, and WAN remote management, (3) Change default administrator credentials, and (4) Enable DNS-over-HTTPS (DoH) and keep firmware updated.',
       incident:
-        '[AI Demo Analyst] Simulated SOC Triage Playbook: (1) Isolate affected endpoint from production VLAN, (2) Revoke active OAuth/session tokens, (3) Preserve volatile logs & compute SHA-256 hashes for chain-of-custody, and (4) Hunt related IOCs across firewall/DNS telemetry.',
+        'Immediate Incident Containment (NIST SP 800-61): (1) Disconnect the affected device from untrusted networks without shutting it down abruptly, (2) Revoke active sessions and rotate compromised passwords from a clean device, (3) Inspect suspicious links in Phishing URL Analyzer or open the Incident Response Assistant for a full step-by-step plan.',
       identity:
-        '[AI Demo Analyst] Identity Hardening Guidance: Use 16+ character random passphrases stored in a reputable password manager, enforce phishing-resistant MFA (FIDO2/WebAuthn), and avoid password reuse across services.',
+        'Password & Account Security: Use unique 16+ character passphrases in a trusted password manager, enable phishing-resistant MFA (Authenticator app / Passkey), and test password exposure safely via our Password Security Lab (k-Anonymity HIBP check).',
+      cti:
+        'Iraq Cyber Threat Intelligence Guidance: Open the Iraq Cyber Threat Map to inspect live verified CISA KEV vulnerabilities and AlienVault OTX Iraq-linked indicators, prioritize patching Critical actively exploited CVEs, and export an Executive PDF brief for stakeholders.',
       general:
-        '[AI Demo Analyst] I have analyzed your query in demonstration mode. Start by prioritizing Zero Trust segmentation, MFA enforcement, automated patching for high-CVSS exposures, and centralized log monitoring. Ask me about OWASP, incident triage, router hardening, or password entropy!'
+        'CYBER SHIELD AI Defense Guidance: Prioritize (1) Phishing-resistant MFA on critical accounts, (2) Rapid patching of CISA KEV actively exploited vulnerabilities, (3) Checking suspicious URLs/IPs/files via our live analyzers before opening them, and (4) Regular backups. Ask about phishing, SQLi/XSS, passwords, hacked accounts, or Iraq CTI!'
     },
     ar: {
       appsec:
-        '[محلل الذكاء الاصطناعي التجريبي] لتحصين تطبيقات الويب: (1) استبدال دمج نصوص SQL بالاستعلامات المعيارية (Parameterized Queries)، (2) تفعيل سياسة CSP صارمة وترميز المخرجات لمنع XSS، (3) التحقق من صلاحيات الوصول للكائنات على السيرفر في كل طلب API.',
+        'خطة تحصين تطبيقات الويب (OWASP): (1) استخدم الاستعلامات المعيارية (Parameterized Queries) لمنع SQL Injection، (2) فعّل ترويسات HSTS وCSP وترميز المخرجات لمنع XSS، (3) تحقق من الصلاحيات على الخادم في كل طلب API. يمكنك استخدام وحدة «فاحص أمان المواقع» للفحص السلبي المباشر.',
       router:
-        '[محلل الذكاء الاصطناعي التجريبي] خطة تحصين الراوتر الموصى بها: استخدام تشفير WPA3-SAE (أو WPA2-AES)، تعطيل WPS و UPnP، إغلاق الإدارة عن بُعد من WAN، تغيير كلمة مرور لوحة التحكم الافتراضية، وتفعيل DNS المشفر.',
+        'دليل تحصين الراوتر والشبكة: (1) اعتمد تشفير WPA3-SAE أو WPA2-AES، (2) عطّل WPS وUPnP والإدارة عن بُعد عبر WAN، (3) غيّر كلمة مرور المدير الافتراضية فوراً، (4) حدّث نظام الراوتر وفعّل DNS مشفر.',
       incident:
-        '[محلل الذكاء الاصطناعي التجريبي] خطة الاستجابة للحوادث (محاكاة): (1) عزل الجهاز المتأثر عن الشبكة الإنتاجية، (2) إلغاء رموز الجلسات النشطة فوراً، (3) حفظ السجلات وتوليد بصمة SHA-256 لسلسلة الحيازة، (4) البحث عن مؤشرات الاختراق في سجلات الجدار الناري و DNS.',
+        'خطوات الاحتواء الفوري للحوادث (NIST): (1) افصل الجهاز المتأثر عن الشبكة إذا اشتبهت ببرنامج ضار، (2) غيّر كلمات المرور وانهِ الجلسات النشطة من جهاز سليم وفعّل التحقق الثنائي، (3) افحص أي رابط مشبوه في «محلل روابط التصيد» أو افتح «مساعد الاستجابة للحوادث» للحصول على خطة مرقمة خطوة بخطوة.',
       identity:
-        '[محلل الذكاء الاصطناعي التجريبي] توصيات حماية الهوية: استخدم عبارات مرور عشوائية بطول 16 خانة فأكثر، فعّل المصادقة متعددة العوامل المقاومة للتصيد (FIDO2)، وتجنب تكرار كلمات المرور بين المنصات.',
+        'حماية الحسابات وكلمات المرور: استخدم عبارة مرور فريدة بطول 16 خانة فأكثر، فعّل المصادقة الثنائية (تطبيق مصادقة أو مفاتيح مرور)، واختبر قوة كلمات مرورك وفحص التسريبات بأمان عبر «مختبر أمان كلمات المرور» (لا يحفظ كلمة المرور أبداً).',
+      cti:
+        'توصية استخبارات التهديدات للعراق: افتح «خريطة التهديدات السيبرانية في العراق» لمتابعة ثغرات CISA KEV المستغلة فعلياً ومؤشرات AlienVault OTX المرتبطة بالعراق، وبادر بتحديث الأنظمة المصابة وتصدير تقرير PDF رسمي.',
       general:
-        '[محلل الذكاء الاصطناعي التجريبي] تم تحليل سؤالك في الوضع التجريبي. يُنصح بالبدء بتطبيق مبدأ الثقة الصفرية (Zero Trust)، وتفعيل MFA، وتحديث الأنظمة بشكل دوري، ومراقبة السجلات مركزياً. يمكنك سؤالي عن OWASP أو الاستجابة للحوادث أو أمان الراوتر!'
+        'توصيات CYBER SHIELD AI الدفاعية: (1) فعّل التحقق الثنائي MFA على جميع حساباتك المهمة، (2) افحص الروابط والملفات وعناوين IP عبر أدوات المنصة الحقيقية قبل التفاعل معها، (3) تابع ثغرات CISA KEV وحدّث أنظمتك باستمرار. اسألني عن التصيد، حماية الحسابات، ثغرات المواقع، أو خريطة تهديدات العراق!'
     }
   };
 
   return res.json({
-    simulated: true,
-    notice: SIMULATION_NOTICE,
+    simulated: false,
+    mode: 'local-playbook',
     topic,
     reply: replies[lang][topic],
-    confidence: 'Demo Mode',
     timestamp: new Date().toISOString()
   });
 });
@@ -575,6 +710,14 @@ router.post('/iraq-cti/sync', requireAdminAuth, async (_req, res) => {
 router.post('/tools/phishing-url', async (req, res) => {
   try {
     const result = await analyzePhishingUrl(req.body?.url);
+    recordLiveActivity({
+      moduleEn: 'Phishing URL Analyzer',
+      moduleAr: 'محلل روابط التصيد',
+      route: '/app/phishing-analyzer',
+      target: result.hostname || result.defangedUrl,
+      status: `${String(result.riskLevel || 'low').toUpperCase()} (${result.indicatorCount} flags)`,
+      severity: result.riskLevel === 'high' ? 'high' : result.riskLevel === 'medium' ? 'medium' : 'low'
+    });
     return res.json(result);
   } catch (err) {
     return res.status(err.statusCode || 502).json({ error: err.message || 'Phishing URL analysis failed.' });
@@ -592,6 +735,15 @@ router.post('/tools/file-hash', async (req, res) => {
       fileSize,
       sha256Input: sha256
     });
+    const flagged = (result.tiSources || []).some((s) => s.status === 'malicious-flagged') || result.isEicarTestHash;
+    recordLiveActivity({
+      moduleEn: 'File Hash Analyzer',
+      moduleAr: 'محلل بصمة الملفات',
+      route: '/app/file-hash-analyzer',
+      target: result.fileName || `${result.hashes.sha256.slice(0, 16)}…`,
+      status: flagged ? 'Flagged Indicator' : 'Verified SHA-256',
+      severity: flagged ? 'high' : 'low'
+    });
     return res.json(result);
   } catch (err) {
     return res.status(err.statusCode || 502).json({ error: err.message || 'File hash analysis failed.' });
@@ -603,6 +755,14 @@ router.post('/tools/log-analyzer', (req, res) => {
   try {
     const { content, fileName } = req.body || {};
     const result = analyzeSecurityLogs({ content, fileName });
+    recordLiveActivity({
+      moduleEn: 'Security Log Analyzer',
+      moduleAr: 'محلل السجلات الأمنية',
+      route: '/app/log-analyzer',
+      target: result.fileName || 'log-file',
+      status: `${result.totalLines} lines • ${result.summary.flaggedIpsCount} flagged IPs`,
+      severity: result.summary.flaggedIpsCount > 0 ? 'medium' : 'low'
+    });
     return res.json(result);
   } catch (err) {
     return res.status(err.statusCode || 400).json({ error: err.message || 'Log analysis failed.' });
@@ -613,6 +773,15 @@ router.post('/tools/log-analyzer', (req, res) => {
 router.post('/tools/ip-reputation', async (req, res) => {
   try {
     const result = await checkIpReputation(req.body?.ip);
+    const hasAlert = (result.sources || []).some((s) => ['listed-c2', 'pulses-found'].includes(s.status));
+    recordLiveActivity({
+      moduleEn: 'AI IP Analysis',
+      moduleAr: 'فاحص سمعة IP',
+      route: '/app/ip-reputation',
+      target: result.ip,
+      status: result.scope === 'private-reserved' ? 'Private Scope' : hasAlert ? 'Threat Telemetry' : 'Clean Lookup',
+      severity: hasAlert ? 'high' : 'low'
+    });
     return res.json(result);
   } catch (err) {
     return res.status(err.statusCode || 502).json({ error: err.message || 'IP reputation lookup failed.' });

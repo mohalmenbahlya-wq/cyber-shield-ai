@@ -1,15 +1,46 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ArrowLeft, Activity, ShieldAlert, Bot, Send, CheckCircle2, AlertTriangle } from 'lucide-react';
+import {
+  ArrowRight,
+  ArrowLeft,
+  Activity,
+  ShieldAlert,
+  Bot,
+  Send,
+  CheckCircle2,
+  AlertTriangle,
+  ChevronDown,
+  ChevronUp,
+  Layers,
+  Sparkles
+} from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { apiGet, apiPost } from '../utils/api';
 import { ServiceIcon } from '../components/ServiceIcon';
 import { GlowingServiceCard } from '../components/GlowingServiceCard';
 import { SimulatedBadge } from '../components/SimulatedBadge';
 
+const MODULE_GROUPS = {
+  all: { ar: 'جميع الوحدات', en: 'All Modules' },
+  analysis: { ar: 'الفحص والتحليل', en: 'Scan & Analysis' },
+  intel: { ar: 'الاستخبارات والأجهزة', en: 'Intel & Devices' },
+  response: { ar: 'الاستجابة والتدريب', en: 'Response & Lab' }
+};
+
+function getModuleCategory(svc) {
+  const id = String(svc?.id || svc?.route || '').toLowerCase();
+  if (/website|password|phishing|hash|log/.test(id)) return 'analysis';
+  if (/iraq|ip|target|usb/.test(id)) return 'intel';
+  return 'response';
+}
+
 export function DashboardPage() {
   const { lang, t, isRTL } = useApp();
   const [data, setData] = useState(null);
+  const [moduleFilter, setModuleFilter] = useState('all');
+  const [showActivityConsole, setShowActivityConsole] = useState(false);
+  const [activeConsoleTab, setActiveConsoleTab] = useState('scans'); // 'scans' | 'threats' | 'ai'
+
   const [aiInput, setAiInput] = useState('');
   const [aiReply, setAiReply] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
@@ -36,6 +67,12 @@ export function DashboardPage() {
     }
   };
 
+  const services = data?.services || [];
+  const filteredServices = useMemo(() => {
+    if (moduleFilter === 'all') return services;
+    return services.filter((svc) => getModuleCategory(svc) === moduleFilter);
+  }, [services, moduleFilter]);
+
   const severityStyles = {
     critical: 'bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30',
     high: 'bg-orange-500/15 text-orange-600 dark:text-orange-300 border-orange-500/30',
@@ -44,52 +81,100 @@ export function DashboardPage() {
   };
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="font-display text-2xl sm:text-3xl font-bold">{t.dashboard.title}</h1>
-            <SimulatedBadge />
+    <div className="space-y-6">
+      {/* Compact Executive Header + Unified KPI Bar */}
+      <div className="rounded-3xl border border-slate-200/80 dark:border-purple-500/25 bg-white/80 dark:bg-gradient-to-b dark:from-[#080716]/95 dark:to-[#06091A]/95 backdrop-blur-2xl overflow-hidden shadow-xl">
+        <div className="p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200/70 dark:border-purple-400/15">
+          <div>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+                {t.dashboard.title}
+              </h1>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-300">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span>{lang === 'ar' ? 'بيانات حية ومباشرة' : 'LIVE SOC TELEMETRY'}</span>
+              </span>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1">{t.dashboard.subtitle}</p>
           </div>
-          <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">{t.dashboard.subtitle}</p>
+
+          <button
+            type="button"
+            onClick={() => {
+              setShowActivityConsole(true);
+              setActiveConsoleTab('ai');
+            }}
+            className="self-start lg:self-auto inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 text-white text-xs font-bold shadow-glow hover:brightness-110 transition-all"
+          >
+            <Bot className="w-4 h-4" />
+            <span>{lang === 'ar' ? 'المساعد الأمني السريع' : 'Quick AI Assistant'}</span>
+          </button>
+        </div>
+
+        {/* Unified 4-Stat Strip (Replaces 4 noisy stacked cards) */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x rtl:divide-x-reverse divide-slate-200/70 dark:divide-purple-500/15">
+          {(data?.stats || []).map((stat) => (
+            <div key={stat.id} className="p-4 sm:px-5 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="truncate">{stat.label[lang]}</span>
+                <span className="px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-600 dark:text-cyan-300 font-mono text-[10px] shrink-0">
+                  {stat.delta}
+                </span>
+              </div>
+              <div className="font-display text-2xl sm:text-3xl font-extrabold mt-1.5 text-slate-900 dark:text-white">
+                {stat.value}
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 
-      {/* Security Overview Statistics */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {(data?.stats || []).map((stat) => (
-          <div key={stat.id} className="glass-panel rounded-2xl p-5 flex flex-col justify-between">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>{stat.label[lang]}</span>
-              <span className="px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-600 dark:text-cyan-300 font-mono">
-                {stat.delta}
-              </span>
-            </div>
-            <div className="font-display text-3xl font-bold mt-3 text-slate-900 dark:text-white">{stat.value}</div>
-          </div>
-        ))}
-      </section>
-
-      {/* Eight Premium Service Cards */}
+      {/* Organized Service Modules Grid with Clean Category Filter Pills */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-xl font-bold">{t.dashboard.modulesTitle}</h2>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">{t.dashboard.modulesSubtitle}</p>
+            <h2 className="font-display text-lg sm:text-xl font-bold flex items-center gap-2">
+              <Layers className="w-5 h-5 text-cyan-400" />
+              <span>{t.dashboard.modulesTitle}</span>
+              <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-500 border border-cyan-400/30">
+                {filteredServices.length}
+              </span>
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{t.dashboard.modulesSubtitle}</p>
+          </div>
+
+          {/* Category Quick Filter Pills */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {Object.entries(MODULE_GROUPS).map(([key, label]) => {
+              const active = moduleFilter === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setModuleFilter(key)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                    active
+                      ? 'border-cyan-400/60 bg-cyan-500/15 text-blue-700 dark:text-cyan-200'
+                      : 'border-slate-200/80 dark:border-white/10 bg-white/60 dark:bg-white/[0.03] text-slate-600 dark:text-slate-300 hover:border-cyan-400/40'
+                  }`}
+                >
+                  {label[lang]}
+                </button>
+              );
+            })}
           </div>
         </div>
 
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {(data?.services || []).map((svc, idx) => (
+          {filteredServices.map((svc, idx) => (
             <GlowingServiceCard key={svc.id} to={svc.route} index={idx}>
               <div>
-                <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center justify-between mb-3.5">
                   <div className="w-11 h-11 rounded-xl bg-navy-900 dark:bg-navy-800 border border-cyan-400/25 flex items-center justify-center group-hover:shadow-glow transition-shadow">
                     <ServiceIcon name={svc.icon} className="w-6 h-6" />
                   </div>
                   {svc.status === 'live' ? (
-                    <span className="px-2 py-0.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 text-emerald-500 text-[10px] font-semibold">
+                    <span className="px-2 py-0.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 text-emerald-500 text-[10px] font-bold">
                       LIVE
                     </span>
                   ) : (
@@ -99,7 +184,7 @@ export function DashboardPage() {
                 <h3 className="font-display font-bold text-base text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-cyan-300 transition-colors">
                   {svc.title[lang]}
                 </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed line-clamp-2">
                   {svc.shortDesc[lang]}
                 </p>
               </div>
@@ -112,130 +197,225 @@ export function DashboardPage() {
         </div>
       </section>
 
-      {/* Lower Grid: Recent Scan Activity + Threat Monitoring + AI Assistant Panel */}
-      <section className="grid lg:grid-cols-12 gap-6">
-        {/* Recent Scan Activity */}
-        <div className="lg:col-span-7 glass-panel rounded-2xl p-5 sm:p-6">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <Activity className="w-5 h-5 text-blue-500 dark:text-cyan-400" />
-              <h2 className="font-display font-bold text-lg">{t.dashboard.recentScansTitle}</h2>
-            </div>
-            <SimulatedBadge compact />
-          </div>
+      {/* Collapsible Unified Operations & Quick-AI Drawer (Eliminates 3 Stacked Noisy Panels!) */}
+      <section className="rounded-2xl border border-slate-200/80 dark:border-purple-500/25 bg-white/80 dark:bg-[#090B1E]/92 backdrop-blur-xl overflow-hidden">
+        <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setShowActivityConsole((v) => !v)}
+            className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600/85 to-purple-600/85 text-white text-xs sm:text-sm font-bold shadow-md hover:brightness-110 transition-all"
+          >
+            <Sparkles className="w-4 h-4 text-amber-300" />
+            <span>
+              {showActivityConsole
+                ? lang === 'ar'
+                  ? 'إخفاء مركز النشاط والمراقبة والمساعد'
+                  : 'Hide Activity, Threat Feed & AI Console'
+                : lang === 'ar'
+                  ? 'عرض النشاط الأخير ومراقبة التهديدات والمساعد السريع'
+                  : 'Show Recent Activity, Threat Feed & Quick AI'}
+            </span>
+            {showActivityConsole ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </button>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs sm:text-sm">
-              <thead>
-                <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-white/10 text-start">
-                  <th className="py-2.5 text-start font-medium">{t.dashboard.tableTarget}</th>
-                  <th className="py-2.5 text-start font-medium">{t.dashboard.tableModule}</th>
-                  <th className="py-2.5 text-start font-medium">{t.dashboard.tableScore}</th>
-                  <th className="py-2.5 text-start font-medium">{t.dashboard.tableTime}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200/60 dark:divide-white/5">
-                {(data?.recentScans || []).map((scan) => (
-                  <tr key={scan.id} className="hover:bg-slate-100/60 dark:hover:bg-white/5 transition-colors">
-                    <td className="py-3 font-mono text-xs text-slate-800 dark:text-cyan-200">{scan.target}</td>
-                    <td className="py-3 text-slate-600 dark:text-slate-300">{scan.module[lang]}</td>
-                    <td className="py-3">
-                      <span className="inline-flex items-center gap-1 font-semibold">
-                        {scan.score >= 85 ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                        ) : (
-                          <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-                        )}
-                        {scan.score}/100
-                      </span>
-                    </td>
-                    <td className="py-3 text-xs text-slate-500 dark:text-slate-400">{scan.timestamp}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: 'scans', icon: Activity, label: t.dashboard.recentScansTitle },
+              { id: 'threats', icon: ShieldAlert, label: t.dashboard.threatPanelTitle },
+              { id: 'ai', icon: Bot, label: t.dashboard.aiPanelTitle }
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const active = showActivityConsole && activeConsoleTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveConsoleTab(tab.id);
+                    setShowActivityConsole(true);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                    active
+                      ? 'border-cyan-400/60 bg-cyan-500/15 text-blue-700 dark:text-cyan-200'
+                      : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:border-cyan-400/40'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Threat Monitoring Panel */}
-        <div className="lg:col-span-5 glass-panel rounded-2xl p-5 sm:p-6 flex flex-col">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <ShieldAlert className="w-5 h-5 text-cyan-500 dark:text-cyan-400" />
-              <h2 className="font-display font-bold text-lg">{t.dashboard.threatPanelTitle}</h2>
-            </div>
-            <SimulatedBadge compact />
-          </div>
-
-          <div className="space-y-3 flex-1">
-            {(data?.threatFeed || []).map((item) => (
-              <div
-                key={item.id}
-                className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-navy-900/60 p-3.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase ${severityStyles[item.severity] || severityStyles.low}`}>
-                    {item.severity}
+        {showActivityConsole && (
+          <div className="border-t border-slate-200/70 dark:border-purple-400/20 p-5">
+            {/* TAB 1: Recent Live Activity */}
+            {activeConsoleTab === 'scans' && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 font-display font-bold text-base">
+                    <Activity className="w-4 h-4 text-cyan-400" />
+                    <span>{lang === 'ar' ? 'سجل الفحوصات الحية في الجلسة' : 'Live Session Activity Log'}</span>
+                  </div>
+                  <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full border border-emerald-400/35 bg-emerald-500/10 text-emerald-500 dark:text-emerald-300">
+                    LIVE ({(data?.recentScans || []).length})
                   </span>
-                  <span className="text-[11px] font-mono text-slate-400">{item.mitre} • {item.timeAgo[lang]}</span>
                 </div>
-                <div className="font-semibold text-xs sm:text-sm mt-1.5 text-slate-800 dark:text-slate-100">
-                  {lang === 'ar' ? item.vectorAr : item.vector}
+
+                {(data?.recentScans || []).length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-slate-300 dark:border-purple-400/30 p-6 text-center space-y-3">
+                    <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+                      {lang === 'ar'
+                        ? 'لم تُجرَ فحوصات جديدة في هذه الجلسة بعد (لا نعرض أي فحوصات وهمية). ابدأ فحصاً حقيقياً الآن:'
+                        : 'No live checks executed yet in this session (zero fabricated entries). Launch a live tool:'}
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <Link to="/app/website-scanner" className="px-3 py-1.5 rounded-lg bg-cyan-500/15 border border-cyan-400/35 text-xs font-semibold text-cyan-600 dark:text-cyan-300">
+                        {lang === 'ar' ? 'فاحص المواقع' : 'Website Scanner'}
+                      </Link>
+                      <Link to="/app/ip-reputation" className="px-3 py-1.5 rounded-lg bg-purple-500/15 border border-purple-400/35 text-xs font-semibold text-purple-600 dark:text-purple-200">
+                        {lang === 'ar' ? 'فحص عنوان IP' : 'IP Analysis'}
+                      </Link>
+                      <Link to="/app/phishing-analyzer" className="px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/35 text-xs font-semibold text-amber-600 dark:text-amber-200">
+                        {lang === 'ar' ? 'محلل روابط التصيد' : 'Phishing Analyzer'}
+                      </Link>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto rounded-xl border border-slate-200/70 dark:border-white/10">
+                    <table className="w-full text-xs sm:text-sm">
+                      <thead className="bg-slate-100/80 dark:bg-white/[0.03]">
+                        <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-white/10 text-start">
+                          <th className="py-2.5 px-3 text-start font-medium">{t.dashboard.tableTarget}</th>
+                          <th className="py-2.5 px-3 text-start font-medium">{t.dashboard.tableModule}</th>
+                          <th className="py-2.5 px-3 text-start font-medium">{lang === 'ar' ? 'النتيجة' : 'Result'}</th>
+                          <th className="py-2.5 px-3 text-start font-medium">{t.dashboard.tableTime}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200/60 dark:divide-white/5">
+                        {(data?.recentScans || []).map((scan) => (
+                          <tr key={scan.id} className="hover:bg-slate-100/60 dark:hover:bg-white/5 transition-colors">
+                            <td className="py-3 px-3 font-mono text-xs text-slate-800 dark:text-cyan-200">{scan.target}</td>
+                            <td className="py-3 px-3 text-slate-600 dark:text-slate-300">
+                              <Link to={scan.route || '/app'} className="hover:underline">{scan.module?.[lang] || ''}</Link>
+                            </td>
+                            <td className="py-3 px-3">
+                              <span className="inline-flex items-center gap-1 font-semibold text-xs">
+                                {scan.severity === 'high' ? (
+                                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                                ) : (
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                                )}
+                                {scan.status}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 text-xs text-slate-500 dark:text-slate-400 font-mono">
+                              {new Date(scan.timestamp).toLocaleTimeString(lang === 'ar' ? 'ar-IQ' : 'en-GB')}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB 2: Live Threat Monitoring Feed (Real CISA KEV + AlienVault OTX) */}
+            {activeConsoleTab === 'threats' && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 font-display font-bold text-base">
+                    <ShieldAlert className="w-4 h-4 text-cyan-400" />
+                    <span>{lang === 'ar' ? 'مراقبة التهديدات المباشرة (CISA KEV + OTX)' : 'Live Threat Feed (CISA KEV + OTX)'}</span>
+                  </div>
+                  <Link
+                    to="/app/iraq-threat-map"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-cyan-500 hover:underline"
+                  >
+                    <span>{lang === 'ar' ? 'فتح خريطة العراق الكاملة' : 'Open Iraq CTI Map'}</span>
+                    <ArrowIcon className="w-3.5 h-3.5" />
+                  </Link>
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center justify-between">
-                  <span className="font-mono">{item.target}</span>
-                  <span className="text-emerald-600 dark:text-emerald-400 font-medium">{item.action[lang]}</span>
+
+                <div className="grid md:grid-cols-2 gap-3">
+                  {(data?.threatFeed || []).map((item) => (
+                    <Link
+                      key={item.id}
+                      to={item.route || '/app/iraq-threat-map'}
+                      className="block rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-navy-900/60 hover:border-cyan-400/50 p-3.5 transition-colors"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase ${severityStyles[item.severity] || severityStyles.low}`}>
+                          {item.severity}
+                        </span>
+                        <span className="text-[11px] font-mono text-slate-400">{item.mitre} • {item.timeAgo[lang]}</span>
+                      </div>
+                      <div className="font-semibold text-xs sm:text-sm mt-1.5 text-slate-800 dark:text-slate-100 line-clamp-1">
+                        {lang === 'ar' ? item.vectorAr : item.vector}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center justify-between gap-2">
+                        <span className="font-mono truncate max-w-[60%]">{item.target}</span>
+                        <span className="text-emerald-600 dark:text-emerald-400 font-medium shrink-0">{item.action[lang]}</span>
+                      </div>
+                    </Link>
+                  ))}
                 </div>
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
+            )}
 
-      {/* AI Assistant Panel */}
-      <section className="hybrid-navy-surface rounded-2xl p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center">
-              <Bot className="w-5 h-5 text-cyan-300" />
-            </div>
-            <div>
-              <h2 className="font-display font-bold text-lg text-white">{t.dashboard.aiPanelTitle}</h2>
-              <p className="text-xs text-cyan-200/75">
-                {lang === 'ar' ? 'استشر المحلل التجريبي مباشرة أو افتح مساحة المحادثة الكاملة' : 'Query the demo SOC assistant directly or open the full AI workspace'}
-              </p>
-            </div>
-          </div>
-          <Link
-            to="/app/incident-response"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-300 hover:text-cyan-200"
-          >
-            <span>{t.dashboard.openModule}</span>
-            <ArrowIcon className="w-4 h-4" />
-          </Link>
-        </div>
+            {/* TAB 3: Quick AI Assistant */}
+            {activeConsoleTab === 'ai' && (
+              <div className="space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center">
+                      <Bot className="w-5 h-5 text-cyan-400" />
+                    </div>
+                    <div>
+                      <h3 className="font-display font-bold text-base">{t.dashboard.aiPanelTitle}</h3>
+                      <p className="text-xs text-slate-500 dark:text-cyan-200/75">
+                        {lang === 'ar'
+                          ? 'استشر المساعد السريع أو انتقل إلى مساعد الاستجابة للحوادث الكامل'
+                          : 'Query the quick SOC assistant or open the full Incident Response workspace'}
+                      </p>
+                    </div>
+                  </div>
+                  <Link
+                    to="/app/incident-response"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-cyan-300 hover:underline"
+                  >
+                    <span>{t.dashboard.openModule}</span>
+                    <ArrowIcon className="w-4 h-4" />
+                  </Link>
+                </div>
 
-        <form onSubmit={handleQuickAi} className="flex flex-col sm:flex-row gap-3">
-          <input
-            type="text"
-            value={aiInput}
-            onChange={(e) => setAiInput(e.target.value)}
-            placeholder={t.dashboard.aiPanelPlaceholder}
-            className="flex-1 px-4 py-2.5 rounded-xl bg-white/10 border border-cyan-400/25 text-white placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
-          />
-          <button
-            type="submit"
-            disabled={aiLoading}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 text-white text-sm font-semibold hover:brightness-110 disabled:opacity-60"
-          >
-            <Send className="w-4 h-4" />
-            <span>{aiLoading ? t.common.loading : t.dashboard.aiSend}</span>
-          </button>
-        </form>
+                <form onSubmit={handleQuickAi} className="flex flex-col sm:flex-row gap-3">
+                  <input
+                    type="text"
+                    value={aiInput}
+                    onChange={(e) => setAiInput(e.target.value)}
+                    placeholder={t.dashboard.aiPanelPlaceholder}
+                    className="flex-1 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-white/10 border border-slate-200 dark:border-cyan-400/25 text-slate-900 dark:text-white placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
+                  />
+                  <button
+                    type="submit"
+                    disabled={aiLoading}
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 text-white text-sm font-semibold hover:brightness-110 disabled:opacity-60"
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>{aiLoading ? t.common.loading : t.dashboard.aiSend}</span>
+                  </button>
+                </form>
 
-        {aiReply && (
-          <div className="mt-4 rounded-xl bg-white/5 border border-cyan-400/20 p-4 text-xs sm:text-sm text-cyan-100 leading-relaxed">
-            {aiReply}
+                {aiReply && (
+                  <div className="rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-cyan-400/20 p-4 text-xs sm:text-sm text-slate-800 dark:text-cyan-100 leading-relaxed">
+                    {aiReply}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </section>

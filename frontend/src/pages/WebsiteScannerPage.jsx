@@ -13,11 +13,15 @@ import {
   Loader2,
   FileDown,
   ShieldAlert,
-  SlidersHorizontal
+  SlidersHorizontal,
+  ChevronDown,
+  ChevronUp,
+  FileJson
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { apiGet } from '../utils/api';
 import { ScanProgressModal } from '../components/ScanProgressModal';
+import { downloadJsonReport } from '../utils/downloadReport';
 
 const CONFIGURED_TARGET = 'https://uomus.edu.iq/';
 
@@ -47,9 +51,14 @@ export function WebsiteScannerPage() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
 
+  // Clean Progressive Disclosure States
+  const [activeReportTab, setActiveReportTab] = useState('findings'); // 'findings' | 'controls' | 'tls' | 'zap'
+  const [severityFilter, setSeverityFilter] = useState('all');
+  const [showHistory, setShowHistory] = useState(false);
+
   // Scan Progress Window State
   const [modalOpen, setModalOpen] = useState(false);
-  const [scanState, setScanState] = useState('idle'); // 'idle' | 'running' | 'completed' | 'error' | 'cancelled'
+  const [scanState, setScanState] = useState('idle');
   const [stageStates, setStageStates] = useState(() => DEFAULT_STAGES.map((s) => ({ ...s, state: 'pending' })));
   const [percent, setPercent] = useState(0);
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -147,7 +156,6 @@ export function WebsiteScannerPage() {
       return;
     }
 
-    // Initialize real-time Scan Progress Window
     const baseStages = (scannerStatus?.stages || DEFAULT_STAGES).map((s) => ({ ...s, state: 'pending' }));
     setStageStates(baseStages);
     setPercent(0);
@@ -225,6 +233,8 @@ export function WebsiteScannerPage() {
             setElapsedMs(Date.now() - startedAt);
             setPercent(100);
             setResult(payload);
+            setActiveReportTab('findings');
+            setSeverityFilter('all');
             setScanState('completed');
             setCurrentOp(lang === 'ar' ? 'اكتمل الفحص السلبي بنجاح' : 'Passive Scan completed');
             loadMetadata();
@@ -293,126 +303,119 @@ export function WebsiteScannerPage() {
   const zapReachable = Boolean(scannerStatus?.zap?.reachable);
   const zapVersion = scannerStatus?.zap?.version;
 
+  const filteredFindings = (result?.findings || []).filter((f) =>
+    severityFilter === 'all' ? true : f.severity === severityFilter
+  );
+  const observationsAndControls = [...(result?.passedControls || []), ...(result?.observations || [])];
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="font-display text-2xl sm:text-3xl font-bold flex items-center gap-2.5">
-              <Globe className="w-7 h-7 text-cyan-400" />
-              <span>{t.nav.websiteScanner}</span>
-            </h1>
-
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
-              <Radio className="w-3 h-3 animate-pulse" />
-              <span>{lang === 'ar' ? 'فحص سلبي مباشر (Passive Scan)' : 'PASSIVE SCAN (LIVE)'}</span>
-            </span>
-
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
-                zapConfigured && zapReachable
-                  ? 'border-cyan-500/35 bg-cyan-500/10 text-cyan-600 dark:text-cyan-300'
-                  : 'border-slate-300 dark:border-white/15 bg-slate-200/60 dark:bg-white/5 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <span>
-                {zapConfigured && zapReachable
-                  ? lang === 'ar'
-                    ? `OWASP ZAP v${zapVersion} (متصل وجاهز)`
-                    : `OWASP ZAP v${zapVersion} (Ready)`
-                  : zapConfigured
-                  ? lang === 'ar'
-                    ? 'OWASP ZAP: مهيأ (غير متصل حالياً)'
-                    : 'OWASP ZAP: Configured (Unreachable)'
-                  : lang === 'ar'
-                  ? 'OWASP ZAP: غير مهيأ'
-                  : 'OWASP ZAP: Not Configured'}
+    <div className="space-y-5">
+      {/* Compact Executive Header + Scan Console Card */}
+      <form
+        onSubmit={startScan}
+        className="rounded-3xl border border-slate-200/80 dark:border-cyan-400/25 bg-white/85 dark:bg-gradient-to-b dark:from-[#070B1E]/95 dark:to-[#050816]/98 backdrop-blur-2xl shadow-xl overflow-hidden"
+      >
+        {/* Header Bar */}
+        <div className="p-5 sm:p-6 border-b border-slate-200/70 dark:border-cyan-400/15 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold flex items-center gap-2.5">
+                <Globe className="w-6 h-6 text-cyan-400" />
+                <span>{t.nav.websiteScanner}</span>
+              </h1>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-300">
+                <Radio className="w-3 h-3 animate-pulse" />
+                <span>{lang === 'ar' ? 'فحص سلبي مباشر' : 'PASSIVE LIVE'}</span>
               </span>
-            </span>
-          </div>
-          <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
-            {lang === 'ar'
-              ? 'فحص سلبي مباشر وموثّق لجامعة المستقبل (https://uomus.edu.iq/) فقط — يعرض الأدلة الفعلية دون درجات عشوائية أو ثغرات مختلقة.'
-              : 'Real-time authorized Passive Scan for https://uomus.edu.iq/ only — displaying verified evidence without arbitrary scores or fabricated findings.'}
-          </p>
-        </div>
-      </div>
-
-      {/* Target & Controls Form */}
-      <form onSubmit={startScan} className="glass-panel rounded-2xl p-6 space-y-4">
-        <div className="rounded-xl border border-cyan-400/25 bg-cyan-500/5 px-4 py-3 text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <span className="font-semibold text-blue-600 dark:text-cyan-300">
-              {lang === 'ar' ? 'نطاق التقييم المعتمد:' : 'Authorized Assessment Scope:'}
-            </span>{' '}
-            <span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                  zapConfigured && zapReachable
+                    ? 'border-cyan-500/35 bg-cyan-500/10 text-cyan-600 dark:text-cyan-300'
+                    : 'border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {zapConfigured && zapReachable
+                  ? `OWASP ZAP v${zapVersion}`
+                  : lang === 'ar'
+                    ? 'OWASP ZAP: اختياري'
+                    : 'OWASP ZAP: Optional'}
+              </span>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
               {lang === 'ar'
-                ? 'جامعة المستقبل، بابل، الحلة، العراق'
-                : 'Al-Mustaqbal University, Babylon, Hilla, Iraq'}
-            </span>
+                ? 'تقييم سلبي آمن وموثّق لجامعة المستقبل (https://uomus.edu.iq/) — يعرض الأدلة الفعلية مع تقرير PDF رسمي.'
+                : 'Authorized Passive Scan for Al-Mustaqbal University (https://uomus.edu.iq/) with real evidence & PDF reporting.'}
+            </p>
           </div>
-          <a href={CONFIGURED_TARGET} target="_blank" rel="noreferrer" className="font-mono text-xs text-cyan-600 dark:text-cyan-300 underline" dir="ltr">
-            {CONFIGURED_TARGET}
+
+          <a
+            href={CONFIGURED_TARGET}
+            target="_blank"
+            rel="noreferrer"
+            className="self-start lg:self-auto inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-cyan-400/30 bg-cyan-500/10 text-xs font-mono text-cyan-600 dark:text-cyan-300 hover:bg-cyan-500/20 transition-colors"
+            dir="ltr"
+          >
+            <Lock className="w-3.5 h-3.5" />
+            <span>{CONFIGURED_TARGET}</span>
           </a>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-3">
-          <input
-            type="text"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            placeholder={CONFIGURED_TARGET}
-            className="flex-1 px-4 py-3 rounded-xl bg-slate-100 dark:bg-navy-900 border border-slate-200 dark:border-cyan-400/25 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-cyan-400/40"
-            dir="ltr"
-          />
-          <button
-            type="submit"
-            disabled={scanState === 'running'}
-            className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 text-white font-semibold text-sm shadow-glow-blue hover:brightness-110 disabled:opacity-60"
-          >
-            {scanState === 'running' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-            <span>{lang === 'ar' ? 'بدء الفحص (Start Scan)' : 'Start Scan'}</span>
-          </button>
-        </div>
+        {/* Clean Target Input + Authorization */}
+        <div className="p-5 sm:p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <input
+              type="text"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder={CONFIGURED_TARGET}
+              className="flex-1 px-4 py-3 rounded-xl bg-slate-100 dark:bg-navy-900/90 border border-slate-200 dark:border-cyan-400/25 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-cyan-400/40"
+              dir="ltr"
+            />
+            <button
+              type="submit"
+              disabled={scanState === 'running'}
+              className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 text-white font-bold text-sm shadow-glow-blue hover:brightness-110 disabled:opacity-60 transition-all"
+            >
+              {scanState === 'running' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+              <span>{lang === 'ar' ? 'بدء الفحص السلبي' : 'Start Passive Scan'}</span>
+            </button>
+          </div>
 
-        <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-navy-900/50 cursor-pointer text-xs sm:text-sm">
-          <input
-            type="checkbox"
-            checked={authorized}
-            onChange={(e) => setAuthorized(e.target.checked)}
-            className="mt-0.5 w-4 h-4 accent-cyan-500"
-          />
-          <span>
-            {lang === 'ar'
-              ? 'أؤكد أن الفحص مقتصر على الفحص السلبي الآمن للرابط https://uomus.edu.iq/ فقط (بدون زحف أو تخمين أو فحص نشط).'
-              : 'I confirm running an authorized, passive-only baseline scan on https://uomus.edu.iq/ only (no crawling, fuzzing, brute force, or active exploitation).'}
-          </span>
-        </label>
-
-        {/* Admin-Gated Advanced Scan Accordion */}
-        <div className="rounded-xl border border-slate-200/80 dark:border-white/10 overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setAdvOpen((v) => !v)}
-            className="w-full px-4 py-3 flex items-center justify-between text-xs sm:text-sm font-semibold bg-slate-100/70 dark:bg-white/[0.03] hover:bg-slate-200/50 dark:hover:bg-white/[0.06]"
-          >
-            <span className="flex items-center gap-2">
-              <SlidersHorizontal className="w-4 h-4 text-cyan-400" />
-              <span>{lang === 'ar' ? 'خيارات الفحص المتقدم (مقفل افتراضياً)' : 'Advanced Scan Options (Admin-Gated)'}</span>
-            </span>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-200 dark:bg-white/10">
-              {advEnabled && adminUnlocked ? 'ADMIN UNLOCKED' : 'DISABLED'}
-            </span>
-          </button>
-
-          {advOpen && (
-            <div className="p-4 space-y-3 text-xs sm:text-sm border-t border-slate-200/80 dark:border-white/10">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <label className="flex items-start gap-2.5 cursor-pointer text-xs sm:text-sm text-slate-700 dark:text-slate-200">
+              <input
+                type="checkbox"
+                checked={authorized}
+                onChange={(e) => setAuthorized(e.target.checked)}
+                className="mt-0.5 w-4 h-4 accent-cyan-500 shrink-0"
+              />
+              <span>
                 {lang === 'ar'
-                  ? 'يبقى الفحص المتقدم معطلاً حتى يؤكد المسؤول المصرح له نطاق الاختبار المعتمد والطرق المسموح بها. لا يتم تفعيل OWASP ZAP إلا إذا كان مهيأً فعلياً على الخادم.'
-                  : 'Advanced Scan remains disabled until an authorized administrator confirms the approved testing scope and permitted passive methods. OWASP ZAP only executes if configured on the backend.'}
-              </p>
+                  ? 'أؤكد التفويض للفحص السلبي الآمن للرابط https://uomus.edu.iq/ فقط (بدون زحف أو فحص نشط).'
+                  : 'I confirm authorized, passive-only inspection of https://uomus.edu.iq/ only (no crawling or active testing).'}
+              </span>
+            </label>
+
+            <button
+              type="button"
+              onClick={() => setAdvOpen((v) => !v)}
+              className="self-start md:self-auto shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-white/15 bg-slate-100/70 dark:bg-white/[0.04] hover:border-cyan-400/45 transition-colors"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400" />
+              <span>{lang === 'ar' ? 'خيارات متقدمة (ZAP)' : 'Advanced (ZAP)'}</span>
+              {advOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+          </div>
+
+          {/* Admin-Gated Advanced Scan Panel (Hidden by Default) */}
+          {advOpen && (
+            <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] p-4 space-y-3 text-xs sm:text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold">{lang === 'ar' ? 'تأكيد المسؤول لتفعيل الفحص المتقدم' : 'Administrator Scope Gate'}</span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-200 dark:bg-white/10">
+                  {advEnabled && adminUnlocked ? 'ADMIN UNLOCKED' : 'LOCKED'}
+                </span>
+              </div>
 
               <label className="flex items-center gap-2.5 cursor-pointer">
                 <input
@@ -433,7 +436,7 @@ export function WebsiteScannerPage() {
                   value={approvedScope}
                   onChange={(e) => setApprovedScope(e.target.value)}
                   placeholder="https://uomus.edu.iq/"
-                  className="w-full px-3 py-2 rounded-lg bg-slate-100 dark:bg-navy-900 border border-slate-200 dark:border-cyan-400/20 font-mono text-xs"
+                  className="w-full px-3 py-2 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-cyan-400/20 font-mono text-xs"
                   dir="ltr"
                 />
               </div>
@@ -466,30 +469,30 @@ export function WebsiteScannerPage() {
               </label>
             </div>
           )}
-        </div>
 
-        {error && (
-          <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-600 dark:text-rose-300 font-medium">
-            {error}
-          </div>
-        )}
+          {error && (
+            <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-600 dark:text-rose-300 font-medium">
+              {error}
+            </div>
+          )}
+        </div>
       </form>
 
-      {/* Verified Scan Report View */}
+      {/* ORGANIZED TABBED REPORT CONSOLE (Replaces 7 Stacked Wall-of-Boxes Sections!) */}
       {result && (
-        <div className="space-y-5">
-          {/* Summary Banner + Download PDF Button */}
-          <div className="hybrid-navy-surface rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="rounded-3xl border border-slate-200/80 dark:border-cyan-400/25 bg-white/85 dark:bg-[#070B1E]/95 backdrop-blur-2xl shadow-2xl overflow-hidden">
+          {/* Executive Summary Banner + PDF/JSON Export */}
+          <div className="p-5 sm:p-6 bg-gradient-to-r from-[#040B1E] via-[#071535] to-[#0B1130] text-white flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-cyan-400/20">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-mono text-cyan-300">
                   {result.scanId} • {result.hostname}
                 </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[11px] font-semibold">
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold">
                   {result.scanType}
                 </span>
               </div>
-              <h2 className="text-xl font-display font-bold text-white">
+              <h2 className="text-lg sm:text-xl font-display font-bold">
                 {lang === 'ar'
                   ? 'التقرير الموثّق للفحص السلبي — جامعة المستقبل'
                   : 'Verified Passive Assessment Report — Al-Mustaqbal University'}
@@ -502,233 +505,301 @@ export function WebsiteScannerPage() {
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={handleDownloadPdf}
                 disabled={pdfLoading}
-                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white text-xs sm:text-sm font-semibold shadow-glow hover:brightness-110 disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white text-xs font-bold shadow-glow hover:brightness-110 disabled:opacity-60"
               >
                 {pdfLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileDown className="w-4 h-4" />}
-                <span>{lang === 'ar' ? 'تحميل تقرير PDF احترافي' : 'Download PDF Report'}</span>
+                <span>{lang === 'ar' ? 'تحميل تقرير PDF' : 'Download PDF'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadJsonReport(`passive-scan-${result.hostname}`, result)}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-white/20 bg-white/10 hover:bg-white/15 text-white text-xs font-semibold"
+              >
+                <FileJson className="w-4 h-4 text-cyan-300" />
+                <span>JSON</span>
               </button>
             </div>
           </div>
 
           {pdfError && (
-            <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-500">
+            <div className="mx-5 mt-4 rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-500">
               {pdfError}
             </div>
           )}
 
-          {/* Severity Classification Counts (No Arbitrary Score) */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          {/* Unified Single 6-Cell Severity Strip (Replaces 6 Heavy Boxes) */}
+          <div className="grid grid-cols-3 lg:grid-cols-6 divide-y lg:divide-y-0 divide-x rtl:divide-x-reverse divide-slate-200/70 dark:divide-white/10 border-b border-slate-200/70 dark:border-white/10 bg-slate-50/70 dark:bg-[#050817]/90">
             {[
-              { key: 'critical', label: 'Critical', color: 'text-rose-500' },
-              { key: 'high', label: 'High', color: 'text-orange-500' },
-              { key: 'medium', label: 'Medium', color: 'text-amber-500' },
-              { key: 'low', label: 'Low', color: 'text-sky-500' },
-              { key: 'informational', label: 'Informational', color: 'text-cyan-400' },
-              { key: 'passedControls', label: lang === 'ar' ? 'ضوابط متحققة' : 'Verified Pass', color: 'text-emerald-400' }
+              { key: 'critical', sev: 'Critical', label: 'Critical', color: 'text-rose-500' },
+              { key: 'high', sev: 'High', label: 'High', color: 'text-orange-500' },
+              { key: 'medium', sev: 'Medium', label: 'Medium', color: 'text-amber-500' },
+              { key: 'low', sev: 'Low', label: 'Low', color: 'text-sky-500' },
+              { key: 'informational', sev: 'Informational', label: 'Info', color: 'text-cyan-400' },
+              { key: 'passedControls', sev: null, label: lang === 'ar' ? 'ضوابط متحققة' : 'Verified Pass', color: 'text-emerald-400' }
             ].map((box) => (
-              <div key={box.key} className="glass-panel rounded-2xl p-4 text-center">
-                <div className={`font-display text-2xl font-bold ${box.color}`}>
+              <button
+                key={box.key}
+                type="button"
+                onClick={() => {
+                  if (box.sev) {
+                    setActiveReportTab('findings');
+                    setSeverityFilter((prev) => (prev === box.sev ? 'all' : box.sev));
+                  } else {
+                    setActiveReportTab('controls');
+                  }
+                }}
+                className="py-3 px-2 text-center hover:bg-cyan-500/10 transition-colors"
+              >
+                <div className={`font-display text-xl sm:text-2xl font-extrabold ${box.color}`}>
                   {result.summary?.[box.key] ?? 0}
                 </div>
-                <div className="text-xs text-slate-600 dark:text-slate-300 mt-1">{box.label}</div>
-              </div>
+                <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">{box.label}</div>
+              </button>
             ))}
           </div>
 
-          {/* TLS & HTTP Response Metadata */}
-          <div className="grid md:grid-cols-2 gap-4">
-            <div className="glass-panel rounded-2xl p-5 space-y-2">
-              <h3 className="font-display font-bold text-base flex items-center gap-2">
-                <Lock className="w-4 h-4 text-cyan-400" />
-                <span>{lang === 'ar' ? 'معلومات شهادة HTTPS / TLS' : 'HTTPS / TLS Certificate Information'}</span>
-              </h3>
-              {result.tls?.available ? (
-                <div className="text-xs space-y-1.5 text-slate-600 dark:text-slate-300 font-mono" dir="ltr">
-                  <div>Subject: {result.tls.subject}</div>
-                  <div>Protocol: {result.tls.protocol}</div>
-                  <div>Cipher: {result.tls.cipher}</div>
-                  <div>Issuer: {result.tls.issuer}</div>
-                  <div>Trusted Chain: {result.tls.trusted ? 'Yes' : `No (${result.tls.authorizationError || 'untrusted'})`}</div>
-                  <div>Valid From: {result.tls.validFrom}</div>
-                  <div>Valid To: {result.tls.validTo} ({result.tls.daysRemaining ?? '?'} days remaining)</div>
-                </div>
-              ) : (
-                <div className="text-xs text-slate-500">{result.tls?.error || 'TLS info unavailable'}</div>
-              )}
-            </div>
-
-            <div className="glass-panel rounded-2xl p-5 space-y-2">
-              <h3 className="font-display font-bold text-base flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-blue-500 dark:text-cyan-400" />
-                <span>{lang === 'ar' ? 'بيانات استجابة HTTP الأساسية' : 'Basic HTTP Response Metadata'}</span>
-              </h3>
-              <div className="text-xs space-y-1.5 text-slate-600 dark:text-slate-300 font-mono" dir="ltr">
-                <div>Target URL: {result.finalUrl}</div>
-                <div>HTTP Status: {result.httpStatus}</div>
-                <div>Content-Type: {result.contentType}</div>
-                <div>Response Time: {result.responseTimeMs} ms</div>
-                <div>Resolved IP: {result.resolvedIp}</div>
-                <div>OWASP ZAP: {result.zap?.executed ? 'Executed' : 'Not Used'}</div>
-              </div>
-            </div>
+          {/* Segmented 4-Tab Report Navigation */}
+          <div className="p-2 bg-slate-100/80 dark:bg-[#040714] border-b border-slate-200/70 dark:border-white/10 flex flex-wrap gap-1.5">
+            {[
+              { id: 'findings', icon: ShieldAlert, label: lang === 'ar' ? `النتائج المؤكدة (${result.findings?.length || 0})` : `Findings (${result.findings?.length || 0})` },
+              { id: 'controls', icon: CheckCircle2, label: lang === 'ar' ? `الضوابط والملاحظات (${observationsAndControls.length})` : `Controls & Info (${observationsAndControls.length})` },
+              { id: 'tls', icon: Lock, label: lang === 'ar' ? 'شهادة TLS وHTTP' : 'TLS & HTTP' },
+              { id: 'zap', icon: Info, label: lang === 'ar' ? 'ZAP وحدود الفحص' : 'ZAP & Scope' }
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const active = activeReportTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveReportTab(tab.id)}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+                    active
+                      ? 'bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-white/[0.05]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* Section A: Confirmed Findings */}
-          <div className="space-y-3">
-            <h3 className="font-display text-lg font-bold flex items-center gap-2">
-              <ShieldAlert className="w-5 h-5 text-amber-400" />
-              <span>
-                {lang === 'ar'
-                  ? `النتائج المؤكدة (${result.findings?.length || 0})`
-                  : `Confirmed Findings (${result.findings?.length || 0})`}
-              </span>
-            </h3>
-
-            {(result.findings || []).map((f) => (
-              <div key={f.id} className="glass-panel rounded-2xl p-5 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    {f.severity === 'Critical' || f.severity === 'High' ? (
-                      <XCircle className="w-5 h-5 text-rose-400 shrink-0" />
-                    ) : (
-                      <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
-                    )}
-                    <h4 className="font-semibold text-sm sm:text-base">{f.title[lang]}</h4>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className={`px-2.5 py-0.5 rounded-md border text-[11px] font-bold uppercase ${SEVERITY_BADGE[f.severity] || ''}`}>
-                      {f.severity}
+          {/* Clean Active Tab Body */}
+          <div className="p-5 sm:p-6">
+            {/* TAB 1: Confirmed Findings */}
+            {activeReportTab === 'findings' && (
+              <div className="space-y-3">
+                {severityFilter !== 'all' && (
+                  <div className="flex items-center justify-between text-xs bg-cyan-500/10 border border-cyan-400/30 rounded-xl px-3.5 py-2">
+                    <span>
+                      {lang === 'ar' ? `التصفية المفعّلة: ${severityFilter}` : `Filtered by: ${severityFilter}`}
                     </span>
-                    <span className="px-2 py-0.5 rounded-md bg-slate-200/70 dark:bg-white/10 text-[11px] font-mono">
-                      {f.confidence}
+                    <button
+                      type="button"
+                      onClick={() => setSeverityFilter('all')}
+                      className="font-bold text-cyan-500 underline"
+                    >
+                      {lang === 'ar' ? 'عرض الكل' : 'Show All'}
+                    </button>
+                  </div>
+                )}
+
+                {filteredFindings.length === 0 ? (
+                  <div className="py-8 text-center text-sm text-emerald-500 flex items-center justify-center gap-2">
+                    <CheckCircle2 className="w-5 h-5" />
+                    <span>
+                      {lang === 'ar'
+                        ? 'لا توجد نتائج ضمن هذا المستوى.'
+                        : 'No confirmed findings under this severity filter.'}
                     </span>
                   </div>
-                </div>
+                ) : (
+                  filteredFindings.map((f) => (
+                    <div key={f.id} className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] p-4 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          {f.severity === 'Critical' || f.severity === 'High' ? (
+                            <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                          ) : (
+                            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                          )}
+                          <h4 className="font-semibold text-sm">{f.title[lang]}</h4>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase ${SEVERITY_BADGE[f.severity] || ''}`}>
+                            {f.severity}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-md bg-slate-200/70 dark:bg-white/10 text-[10px] font-mono">
+                            {f.confidence}
+                          </span>
+                        </div>
+                      </div>
 
-                <div className="text-xs font-mono text-slate-500 dark:text-slate-400" dir="ltr">
-                  Affected URL: {f.affectedUrl}
-                </div>
+                      <div className="rounded-xl bg-slate-100 dark:bg-navy-900/85 px-3 py-2 text-[11px] font-mono text-slate-700 dark:text-cyan-200 break-all" dir="ltr">
+                        {f.evidence}
+                      </div>
 
-                <div className="rounded-xl bg-slate-100 dark:bg-navy-900/85 px-3.5 py-2 text-xs font-mono text-slate-700 dark:text-cyan-200 break-all" dir="ltr">
-                  Evidence: {f.evidence}
-                </div>
-
-                <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200">
-                  <strong className="text-blue-600 dark:text-cyan-300">{lang === 'ar' ? 'المعالجة الموصى بها: ' : 'Remediation: '}</strong>
-                  {f.remediation[lang]}
-                </p>
-              </div>
-            ))}
-          </div>
-
-          {/* Section B: Informational Observations & Verified Controls */}
-          <div className="space-y-3">
-            <h3 className="font-display text-lg font-bold flex items-center gap-2">
-              <Info className="w-5 h-5 text-cyan-400" />
-              <span>
-                {lang === 'ar'
-                  ? 'الملاحظات المعلوماتية والضوابط المتحققة'
-                  : 'Informational Observations & Verified Controls'}
-              </span>
-            </h3>
-
-            <div className="grid md:grid-cols-2 gap-3">
-              {[...(result.passedControls || []), ...(result.observations || [])].map((obs) => (
-                <div key={obs.id} className="glass-panel rounded-2xl p-4 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      {obs.kind === 'passed' ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                      ) : (
-                        <Info className="w-4 h-4 text-cyan-400 shrink-0" />
-                      )}
-                      <span className="font-semibold text-xs sm:text-sm">{obs.title[lang]}</span>
+                      <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+                        <strong className="text-blue-600 dark:text-cyan-300">{lang === 'ar' ? 'المعالجة الموصى بها: ' : 'Remediation: '}</strong>
+                        {f.remediation[lang]}
+                      </p>
                     </div>
-                    <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-500">
-                      {obs.kind === 'passed' ? 'Verified Pass' : 'Informational'}
-                    </span>
-                  </div>
-                  <div className="rounded-lg bg-slate-100 dark:bg-navy-900/80 px-3 py-1.5 text-[11px] font-mono text-slate-600 dark:text-slate-300 break-all" dir="ltr">
-                    {obs.evidence}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+                  ))
+                )}
+              </div>
+            )}
 
-          {/* ZAP Status & Assessment Limitations */}
-          <div className="glass-panel rounded-2xl p-5 space-y-3 text-xs sm:text-sm">
-            <div className="font-display font-bold">
-              {lang === 'ar' ? 'حدود التقييم وحالة OWASP ZAP' : 'Assessment Limitations & OWASP ZAP Status'}
-            </div>
-            <p className="text-slate-600 dark:text-slate-300">
-              {result.zap?.message?.[lang] ||
-                (result.zap?.executed
-                  ? lang === 'ar'
-                    ? `تم تنفيذ الفحص السلبي عبر OWASP ZAP (${result.zap.alertCount ?? 0} تنبيه).`
-                    : `OWASP ZAP passive inspection executed (${result.zap.alertCount ?? 0} alerts returned).`
-                  : '')}
-            </p>
-            {result.zap?.executed && Array.isArray(result.zap.alerts) && result.zap.alerts.length > 0 && (
-              <div className="space-y-2 pt-1">
-                {result.zap.alerts.map((al, idx) => (
-                  <div key={idx} className="rounded-xl border border-cyan-400/20 bg-slate-100/70 dark:bg-navy-900/60 p-3 text-xs space-y-1">
-                    <div className="flex items-center justify-between gap-2 font-semibold">
-                      <span>{al.name}</span>
-                      <span className="uppercase text-amber-500 font-mono">{al.risk}</span>
+            {/* TAB 2: Verified Controls & Observations */}
+            {activeReportTab === 'controls' && (
+              <div className="grid md:grid-cols-2 gap-3">
+                {observationsAndControls.map((obs) => (
+                  <div key={obs.id} className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] p-4 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        {obs.kind === 'passed' ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                        ) : (
+                          <Info className="w-4 h-4 text-cyan-400 shrink-0" />
+                        )}
+                        <span className="font-semibold text-xs sm:text-sm">{obs.title[lang]}</span>
+                      </div>
+                      <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-500 shrink-0">
+                        {obs.kind === 'passed' ? 'Verified Pass' : 'Info'}
+                      </span>
                     </div>
-                    <div className="font-mono text-[11px] text-slate-500 dark:text-cyan-300/80" dir="ltr">{al.url}</div>
+                    <div className="rounded-lg bg-slate-100 dark:bg-navy-900/80 px-3 py-1.5 text-[11px] font-mono text-slate-600 dark:text-slate-300 break-all" dir="ltr">
+                      {obs.evidence}
+                    </div>
                   </div>
                 ))}
               </div>
             )}
-            <ul className="list-disc ps-5 text-xs text-slate-500 dark:text-slate-400 space-y-1">
-              {(result.limitations || []).map((lim, i) => (
-                <li key={i}>{lim}</li>
-              ))}
-            </ul>
+
+            {/* TAB 3: TLS Certificate & HTTP Metadata */}
+            {activeReportTab === 'tls' && (
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] p-5 space-y-2.5">
+                  <h3 className="font-display font-bold text-sm sm:text-base flex items-center gap-2">
+                    <Lock className="w-4 h-4 text-cyan-400" />
+                    <span>{lang === 'ar' ? 'معلومات شهادة HTTPS / TLS' : 'HTTPS / TLS Certificate Information'}</span>
+                  </h3>
+                  {result.tls?.available ? (
+                    <div className="text-xs space-y-1.5 text-slate-600 dark:text-slate-300 font-mono" dir="ltr">
+                      <div>Subject: {result.tls.subject}</div>
+                      <div>Protocol: {result.tls.protocol}</div>
+                      <div>Cipher: {result.tls.cipher}</div>
+                      <div>Issuer: {result.tls.issuer}</div>
+                      <div>Trusted Chain: {result.tls.trusted ? 'Yes' : `No (${result.tls.authorizationError || 'untrusted'})`}</div>
+                      <div>Valid From: {result.tls.validFrom}</div>
+                      <div>Valid To: {result.tls.validTo} ({result.tls.daysRemaining ?? '?'} days remaining)</div>
+                    </div>
+                  ) : (
+                    <div className="text-xs text-slate-500">{result.tls?.error || 'TLS info unavailable'}</div>
+                  )}
+                </div>
+
+                <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] p-5 space-y-2.5">
+                  <h3 className="font-display font-bold text-sm sm:text-base flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-blue-500 dark:text-cyan-400" />
+                    <span>{lang === 'ar' ? 'بيانات استجابة HTTP الأساسية' : 'Basic HTTP Response Metadata'}</span>
+                  </h3>
+                  <div className="text-xs space-y-1.5 text-slate-600 dark:text-slate-300 font-mono" dir="ltr">
+                    <div>Target URL: {result.finalUrl}</div>
+                    <div>HTTP Status: {result.httpStatus}</div>
+                    <div>Content-Type: {result.contentType}</div>
+                    <div>Response Time: {result.responseTimeMs} ms</div>
+                    <div>Resolved IP: {result.resolvedIp}</div>
+                    <div>OWASP ZAP: {result.zap?.executed ? 'Executed' : 'Not Used'}</div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 4: OWASP ZAP Status & Limitations */}
+            {activeReportTab === 'zap' && (
+              <div className="space-y-3 text-xs sm:text-sm">
+                <p className="text-slate-600 dark:text-slate-300">
+                  {result.zap?.message?.[lang] ||
+                    (result.zap?.executed
+                      ? lang === 'ar'
+                        ? `تم تنفيذ الفحص السلبي عبر OWASP ZAP (${result.zap.alertCount ?? 0} تنبيه).`
+                        : `OWASP ZAP passive inspection executed (${result.zap.alertCount ?? 0} alerts returned).`
+                      : '')}
+                </p>
+                {result.zap?.executed && Array.isArray(result.zap.alerts) && result.zap.alerts.length > 0 && (
+                  <div className="space-y-2">
+                    {result.zap.alerts.map((al, idx) => (
+                      <div key={idx} className="rounded-xl border border-cyan-400/20 bg-slate-100/70 dark:bg-navy-900/60 p-3 text-xs space-y-1">
+                        <div className="flex items-center justify-between gap-2 font-semibold">
+                          <span>{al.name}</span>
+                          <span className="uppercase text-amber-500 font-mono">{al.risk}</span>
+                        </div>
+                        <div className="font-mono text-[11px] text-slate-500 dark:text-cyan-300/80" dir="ltr">{al.url}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <ul className="list-disc ps-5 text-xs text-slate-500 dark:text-slate-400 space-y-1.5">
+                  {(result.limitations || []).map((lim, i) => (
+                    <li key={i}>{lim}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* Session Passive Scan History */}
+      {/* Collapsible Session Passive Scan History (Zero Clutter by Default) */}
       {history.length > 0 && (
-        <div className="glass-panel rounded-2xl p-5 space-y-3">
-          <h3 className="font-display font-bold text-base flex items-center gap-2">
-            <History className="w-4 h-4 text-cyan-400" />
-            <span>{lang === 'ar' ? 'سجل الفحص السلبي للجلسة' : 'Session Passive Scan History'}</span>
-          </h3>
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs sm:text-sm">
-              <thead>
-                <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-white/10">
-                  <th className="py-2 text-start font-medium">ID</th>
-                  <th className="py-2 text-start font-medium">Type</th>
-                  <th className="py-2 text-start font-medium">Target</th>
-                  <th className="py-2 text-start font-medium">HTTP</th>
-                  <th className="py-2 text-start font-medium">Findings</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200/60 dark:divide-white/5">
-                {history.map((item) => (
-                  <tr key={item.scanId}>
-                    <td className="py-2.5 font-mono text-xs">{item.scanId}</td>
-                    <td className="py-2.5 text-xs text-emerald-500 font-semibold">{item.scanType}</td>
-                    <td className="py-2.5 font-mono text-xs text-cyan-600 dark:text-cyan-300" dir="ltr">{item.target}</td>
-                    <td className="py-2.5 font-mono text-xs">{item.httpStatus} ({item.responseTimeMs}ms)</td>
-                    <td className="py-2.5 text-xs font-mono">
-                      C:{item.summary?.critical ?? 0} H:{item.summary?.high ?? 0} M:{item.summary?.medium ?? 0} L:{item.summary?.low ?? 0}
-                    </td>
+        <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/75 dark:bg-[#080C20]/85 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setShowHistory((v) => !v)}
+            className="w-full px-5 py-3.5 flex items-center justify-between text-xs sm:text-sm font-bold hover:bg-slate-100/60 dark:hover:bg-white/[0.03] transition-colors"
+          >
+            <span className="flex items-center gap-2">
+              <History className="w-4 h-4 text-cyan-400" />
+              <span>{lang === 'ar' ? `سجل الفحوصات السابقة في الجلسة (${history.length})` : `Session Passive Scan History (${history.length})`}</span>
+            </span>
+            {showHistory ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </button>
+
+          {showHistory && (
+            <div className="px-5 pb-4 overflow-x-auto border-t border-slate-200/70 dark:border-white/10">
+              <table className="w-full text-xs sm:text-sm mt-2">
+                <thead>
+                  <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-white/10">
+                    <th className="py-2 text-start font-medium">ID</th>
+                    <th className="py-2 text-start font-medium">Type</th>
+                    <th className="py-2 text-start font-medium">Target</th>
+                    <th className="py-2 text-start font-medium">HTTP</th>
+                    <th className="py-2 text-start font-medium">Findings</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-200/60 dark:divide-white/5">
+                  {history.map((item) => (
+                    <tr key={item.scanId}>
+                      <td className="py-2.5 font-mono text-xs">{item.scanId}</td>
+                      <td className="py-2.5 text-xs text-emerald-500 font-semibold">{item.scanType}</td>
+                      <td className="py-2.5 font-mono text-xs text-cyan-600 dark:text-cyan-300" dir="ltr">{item.target}</td>
+                      <td className="py-2.5 font-mono text-xs">{item.httpStatus} ({item.responseTimeMs}ms)</td>
+                      <td className="py-2.5 text-xs font-mono">
+                        C:{item.summary?.critical ?? 0} H:{item.summary?.high ?? 0} M:{item.summary?.medium ?? 0} L:{item.summary?.low ?? 0}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 
