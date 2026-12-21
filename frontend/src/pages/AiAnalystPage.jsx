@@ -12,10 +12,22 @@ import {
   CheckCircle2,
   AlertCircle,
   Loader2,
-  KeyRound
+  KeyRound,
+  Mic,
+  MicOff,
+  Volume2,
+  VolumeX,
+  Square
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { apiGet, apiPost } from '../utils/api';
+import {
+  isSpeechRecognitionSupported,
+  isSpeechSynthesisSupported,
+  speakAiText,
+  stopAiSpeech,
+  startVoiceRecognition
+} from '../utils/aiVoice';
 
 export function AiAnalystPage() {
   const { lang } = useApp();
@@ -36,7 +48,19 @@ export function AiAnalystPage() {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [copiedIdx, setCopiedIdx] = useState(-1);
+  const [autoSpeak, setAutoSpeak] = useState(true);
+  const [speakingIdx, setSpeakingIdx] = useState(-1);
+  const [listening, setListening] = useState(false);
+  const [voiceError, setVoiceError] = useState('');
+  const recognitionRef = useRef(null);
   const endRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.abort?.();
+      stopAiSpeech();
+    };
+  }, []);
 
   useEffect(() => {
     apiGet('/ai-analyst/status')
@@ -81,22 +105,30 @@ export function AiAnalystPage() {
         powerMode,
         history: historyToSend
       });
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'assistant',
-          text: res.reply,
-          meta: {
-            live: Boolean(res.live),
-            providerName: res.providerName,
-            model: res.model,
-            tier: res.tier,
-            thinkingLevel: res.thinkingLevel,
-            latencyMs: res.latencyMs,
-            missingKeys: res.missingKeys
-          }
+      const assistantMsg = {
+        role: 'assistant',
+        text: res.reply,
+        meta: {
+          live: Boolean(res.live),
+          providerName: res.providerName,
+          model: res.model,
+          tier: res.tier,
+          thinkingLevel: res.thinkingLevel,
+          latencyMs: res.latencyMs,
+          missingKeys: res.missingKeys
         }
-      ]);
+      };
+      setMessages((prev) => {
+        const next = [...prev, assistantMsg];
+        if (autoSpeak && isSpeechSynthesisSupported()) {
+          const targetIdx = next.length - 1;
+          speakAiText(res.reply, lang, {
+            onStart: () => setSpeakingIdx(targetIdx),
+            onEnd: () => setSpeakingIdx(-1)
+          });
+        }
+        return next;
+      });
     } catch (err) {
       setMessages((prev) => [
         ...prev,
@@ -115,6 +147,56 @@ export function AiAnalystPage() {
     navigator.clipboard?.writeText(text).catch(() => {});
     setCopiedIdx(idx);
     setTimeout(() => setCopiedIdx(-1), 1600);
+  };
+
+  const handleToggleMic = () => {
+    setVoiceError('');
+    if (listening) {
+      recognitionRef.current?.stop?.();
+      setListening(false);
+      return;
+    }
+    if (!isSpeechRecognitionSupported()) {
+      setVoiceError(
+        isAr
+          ? 'المتصفح الحالي لا يدعم التحدث بالصوت (جرّب Google Chrome أو Microsoft Edge).'
+          : 'Voice input requires Chrome or Edge.'
+      );
+      return;
+    }
+    stopAiSpeech();
+    setSpeakingIdx(-1);
+    try {
+      const rec = startVoiceRecognition({
+        lang,
+        onInterim: (txt) => setInput(txt),
+        onFinal: (finalTxt) => {
+          setInput('');
+          sendMessage(finalTxt);
+        },
+        onError: (msg) => setVoiceError(msg),
+        onEnd: () => {
+          recognitionRef.current = null;
+          setListening(false);
+        }
+      });
+      recognitionRef.current = rec;
+      setListening(true);
+    } catch (err) {
+      setVoiceError(err.message);
+    }
+  };
+
+  const handleSpeakMessage = (text, idx) => {
+    if (speakingIdx === idx) {
+      stopAiSpeech();
+      setSpeakingIdx(-1);
+      return;
+    }
+    speakAiText(text, lang, {
+      onStart: () => setSpeakingIdx(idx),
+      onEnd: () => setSpeakingIdx(-1)
+    });
   };
 
   const providers = status?.providers || [];
@@ -316,20 +398,55 @@ export function AiAnalystPage() {
 
         {/* Main Chat Workspace */}
         <div className="lg:col-span-8 rounded-3xl border border-slate-200 dark:border-purple-500/30 bg-white/95 dark:bg-[#070618] p-4 sm:p-5 flex flex-col h-[600px] shadow-xl">
-          <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-200 dark:border-white/10">
-            <div className="text-xs font-mono text-slate-500 dark:text-purple-200">
+          <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-200 dark:border-white/10">
+            <div className="text-xs font-mono text-slate-500 dark:text-purple-200 truncate">
               MODE: {powerMode === 'deep' ? 'DEEP REASONING (xHigh)' : 'FAST RESPONSE (Medium)'}
             </div>
-            <button
-              type="button"
-              onClick={() =>
-                setMessages((prev) => [prev[0]])
-              }
-              className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 hover:text-rose-400"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>{isAr ? 'مسح المحادثة' : 'Clear'}</span>
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  if (autoSpeak) {
+                    stopAiSpeech();
+                    setSpeakingIdx(-1);
+                  }
+                  setAutoSpeak((v) => !v);
+                }}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                  autoSpeak
+                    ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-600 dark:text-cyan-200'
+                    : 'border-slate-300 dark:border-white/15 text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                {autoSpeak ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                <span>{isAr ? (autoSpeak ? 'الرد الصوتي مفعّل' : 'الرد الصوتي مغلق') : autoSpeak ? 'Auto Voice ON' : 'Auto Voice OFF'}</span>
+              </button>
+              {speakingIdx >= 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopAiSpeech();
+                    setSpeakingIdx(-1);
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-500/20 border border-rose-400/40 text-rose-500 dark:text-rose-200 text-[11px] font-bold"
+                >
+                  <Square className="w-3 h-3 fill-current" />
+                  <span>{isAr ? 'إيقاف' : 'Stop'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  stopAiSpeech();
+                  setSpeakingIdx(-1);
+                  setMessages((prev) => [prev[0]]);
+                }}
+                className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 hover:text-rose-400"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{isAr ? 'مسح' : 'Clear'}</span>
+              </button>
+            </div>
           </div>
 
           <div className="flex-1 overflow-y-auto space-y-3.5 pe-1">
@@ -350,14 +467,24 @@ export function AiAnalystPage() {
                         {msg.meta?.thinkingLevel ? ` (${msg.meta.thinkingLevel})` : ''}
                         {msg.meta?.latencyMs ? ` • ${msg.meta.latencyMs}ms` : ''}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => handleCopy(msg.text, i)}
-                        className="inline-flex items-center gap-1 hover:text-cyan-400"
-                      >
-                        {copiedIdx === i ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                        <span>{copiedIdx === i ? (isAr ? 'نُسخ' : 'Copied') : isAr ? 'نسخ' : 'Copy'}</span>
-                      </button>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => handleSpeakMessage(msg.text, i)}
+                          className="inline-flex items-center gap-1 hover:text-amber-400"
+                        >
+                          {speakingIdx === i ? <Square className="w-3 h-3 text-rose-400 fill-current" /> : <Volume2 className="w-3 h-3" />}
+                          <span>{speakingIdx === i ? (isAr ? 'إيقاف' : 'Stop') : isAr ? 'استماع' : 'Listen'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(msg.text, i)}
+                          className="inline-flex items-center gap-1 hover:text-cyan-400"
+                        >
+                          {copiedIdx === i ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                          <span>{copiedIdx === i ? (isAr ? 'نُسخ' : 'Copied') : isAr ? 'نسخ' : 'Copy'}</span>
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -372,18 +499,45 @@ export function AiAnalystPage() {
             <div ref={endRef} />
           </div>
 
+          {voiceError && (
+            <div className="mt-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-1.5 text-[11px] text-rose-600 dark:text-rose-200">
+              {voiceError}
+            </div>
+          )}
+
           <form
             onSubmit={(e) => {
               e.preventDefault();
               sendMessage(input);
             }}
-            className="mt-4 pt-3 border-t border-slate-200 dark:border-white/10 flex gap-2.5"
+            className="mt-3 pt-3 border-t border-slate-200 dark:border-white/10 flex gap-2"
           >
+            <button
+              type="button"
+              onClick={handleToggleMic}
+              className={`px-3.5 py-3 rounded-xl border transition-all flex items-center justify-center shrink-0 ${
+                listening
+                  ? 'bg-rose-600 border-rose-400 text-white animate-pulse shadow-[0_0_20px_-4px_rgba(244,63,94,0.9)]'
+                  : 'bg-slate-100 dark:bg-[#0D0A24] border-slate-200 dark:border-purple-500/35 text-cyan-600 dark:text-cyan-300 hover:border-cyan-400'
+              }`}
+              title={isAr ? 'تحدث بصوتك' : 'Speak with voice'}
+              aria-label={isAr ? 'تسجيل صوتي' : 'Voice input'}
+            >
+              {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            </button>
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={isAr ? 'اسأل عن أي موضوع أمن سيبراني دفاعي...' : 'Ask any defensive cybersecurity question...'}
+              placeholder={
+                listening
+                  ? isAr
+                    ? '🎤 جاري الاستماع... تحدث الآن'
+                    : '🎤 Listening... speak now'
+                  : isAr
+                    ? 'اكتب سؤالك أو اضغط المايك للتحدث...'
+                    : 'Ask a question or tap mic to speak...'
+              }
               className="flex-1 px-4 py-3 rounded-xl bg-slate-100 dark:bg-[#04030D] border border-slate-200 dark:border-purple-500/35 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-400/45"
             />
             <button
@@ -392,7 +546,7 @@ export function AiAnalystPage() {
               className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-purple-600 text-white text-sm font-bold hover:brightness-110 disabled:opacity-50"
             >
               <Send className="w-4 h-4" />
-              <span>{isAr ? 'إرسال' : 'Send'}</span>
+              <span className="hidden sm:inline">{isAr ? 'إرسال' : 'Send'}</span>
             </button>
           </form>
         </div>

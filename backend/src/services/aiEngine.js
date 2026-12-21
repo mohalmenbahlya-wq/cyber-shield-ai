@@ -3,6 +3,8 @@ import { GoogleGenAI } from '@google/genai';
 const AI_RATE_WINDOW_MS = 5 * 60 * 1000;
 const AI_RATE_MAX_REQUESTS = 20;
 const aiRateBuckets = new Map();
+const providerCooldownUntil = new Map();
+const COOLDOWN_403_MS = 10 * 60 * 1000; // Skip broken/unbilled 403 provider for 10m so replies stay ~350ms fast
 
 export function resetAiRateLimitForTests() {
   aiRateBuckets.clear();
@@ -363,13 +365,18 @@ export async function runCyberShieldAiChat({
   }
 
   const errors = [];
+  const nowTs = Date.now();
   for (const id of order) {
     if (!configuredIds.includes(id)) {
       errors.push({ provider: id, error: 'API key not configured' });
       continue;
     }
+    if (provider === 'auto' && (providerCooldownUntil.get(id) || 0) > nowTs) {
+      continue;
+    }
     try {
       const result = await runners[id]();
+      providerCooldownUntil.delete(id);
       return {
         simulated: false,
         live: true,
@@ -379,7 +386,11 @@ export async function runCyberShieldAiChat({
         timestamp: new Date().toISOString()
       };
     } catch (err) {
-      errors.push({ provider: id, error: err.message });
+      const msg = String(err?.message || '');
+      if (err?.status === 403 || err?.statusCode === 403 || /free tier is not available|403/i.test(msg)) {
+        providerCooldownUntil.set(id, Date.now() + COOLDOWN_403_MS);
+      }
+      errors.push({ provider: id, error: msg });
     }
   }
 
