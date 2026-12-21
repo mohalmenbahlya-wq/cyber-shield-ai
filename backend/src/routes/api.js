@@ -79,7 +79,8 @@ import {
   checkTtsRateLimit,
   getTtsStatus,
   synthesizeArabicSpeech,
-  transcribeAudioWithGroqWhisper
+  transcribeAudioWithGroqWhisper,
+  analyzeCameraFrameWithVision
 } from '../services/aiEngine.js';
 
 const router = express.Router();
@@ -385,6 +386,26 @@ router.post('/ai-analyst/transcribe', async (req, res) => {
     return res.json(result);
   } catch (err) {
     return res.status(err.statusCode || 500).json({ error: err.message || 'Transcription failed.' });
+  }
+});
+
+router.post('/ai-analyst/vision', async (req, res) => {
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const rl = checkAiRateLimit(clientIp);
+  if (!rl.allowed) {
+    return res.status(429).json({ error: `Rate limit reached. Retry in ${rl.retryAfterSeconds}s.` });
+  }
+  try {
+    const out = await analyzeCameraFrameWithVision({
+      imageDataUrl: req.body?.imageDataUrl,
+      question: req.body?.question,
+      lang: req.body?.lang === 'en' ? 'en' : 'ar',
+      style: req.body?.style === 'formal' ? 'formal' : 'iraqi',
+      voiceMode: Boolean(req.body?.voiceMode)
+    });
+    return res.json(out);
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message || 'Vision analysis failed.' });
   }
 });
 

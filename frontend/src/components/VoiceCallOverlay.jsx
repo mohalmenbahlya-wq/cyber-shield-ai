@@ -160,7 +160,7 @@ export function VoiceCallOverlay({ open, onClose, lang = 'ar', style = 'iraqi', 
             toggleLang,
             onEndCall: endCall
           });
-          if (res.action.type === 'open_camera') {
+          if (res.action.type === 'open_camera' || res.action.type === 'describe_camera') {
             setTimeout(() => endCall(), 900);
           }
         }
@@ -185,7 +185,12 @@ export function VoiceCallOverlay({ open, onClose, lang = 'ar', style = 'iraqi', 
           },
           onEnd: () => {
             if (!activeRef.current || myGen !== callGenRef.current) return;
-            if (res.action?.type === 'navigate' || res.action?.type === 'open_camera' || res.action?.type === 'end_call') {
+            if (
+              res.action?.type === 'navigate' ||
+              res.action?.type === 'open_camera' ||
+              res.action?.type === 'describe_camera' ||
+              res.action?.type === 'end_call'
+            ) {
               return;
             }
             if (handsFreeRef.current) {

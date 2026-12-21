@@ -3,7 +3,11 @@
 export function executeAiAction(action, { navigate, theme, toggleTheme, lang, toggleLang, onEndCall } = {}) {
   if (!action || !action.type) return false;
   if (action.type === 'open_camera') {
-    window.dispatchEvent(new CustomEvent('cs-open-camera'));
+    window.dispatchEvent(new CustomEvent('cs-open-camera', { detail: { autoDescribe: false } }));
+    return true;
+  }
+  if (action.type === 'describe_camera') {
+    window.dispatchEvent(new CustomEvent('cs-open-camera', { detail: { autoDescribe: true } }));
     return true;
   }
   if (action.type === 'navigate' && action.target && typeof navigate === 'function') {

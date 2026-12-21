@@ -268,6 +268,14 @@ export function getAiProvidersStatus() {
 
 const PLATFORM_ACTIONS = [
   {
+    key: 'describe_camera',
+    type: 'describe_camera',
+    label: { ar: 'تحليل ما أمام الكاميرا بالذكاء الاصطناعي', en: 'AI Camera Vision' },
+    patterns: /(شنو|شني|ايش|شو|اوصف|اشرح|قلي|كلي|what|describe|explain).*(تشوف|اتشوف|گدام|كدام|قدام|امام|أمام|بلكامر|بالكامر|بكامر|camera|see|front)/i,
+    ackAr: 'ثواني… فتحتلك الكاميرا ودأشوف شنو گدامي!',
+    ackEn: 'Opening the camera to see what is in front of it!'
+  },
+  {
     key: 'open_camera',
     type: 'open_camera',
     label: { ar: 'فتح الكاميرا المحلية', en: 'Open Local Camera' },
@@ -526,10 +534,88 @@ export async function transcribeAudioWithGroqWhisper({ audioBuffer, mimeType = '
   };
 }
 
+export async function analyzeCameraFrameWithVision({
+  imageDataUrl,
+  question = '',
+  lang = 'ar',
+  style = 'iraqi',
+  voiceMode = false
+}) {
+  const cleanUrl = String(imageDataUrl || '').trim();
+  if (!/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(cleanUrl)) {
+    throw Object.assign(new Error('Valid base64 image data URL is required.'), { statusCode: 400 });
+  }
+  if (cleanUrl.length > 4 * 1024 * 1024) {
+    throw Object.assign(new Error('Image payload too large (max 4MB).'), { statusCode: 413 });
+  }
+
+  const groqKey = getEnv('GROQ_API_KEY');
+  if (!groqKey) {
+    throw Object.assign(new Error('GROQ_API_KEY is not configured on the server.'), { statusCode: 503 });
+  }
+
+  const defaultQ =
+    lang === 'ar'
+      ? 'شنو اللي تشوفه گدامك بالضبط؟ اشرحلياه بوضوح واختصار.'
+      : 'Describe clearly and concisely what you see in this image.';
+  const cleanQ = String(question || '').trim().slice(0, 400) || defaultQ;
+
+  const sysPrompt =
+    lang === 'ar'
+      ? style === 'formal'
+        ? 'أنت مساعد الرؤية الحاسوبية في منصة CYBER SHIELD AI. صِف ما تراه في الصورة بدقة ووضوح باللغة العربية الفصحى المختصرة (نصوص، أشياء، أجهزة، مشهد). لا تخمّن هوية أو أسماء أشخاص حقيقيين ولا تخترع تفاصيل غير موجودة.'
+        : 'أنت عين منصة CYBER SHIELD AI الذكية! احچي بلهجة عراقية بغدادية لطيفة ومرحة وواضحة جداً، وصِف شنو اللي تشوفه بالصورة بدقة واختصار (أشياء، أجهزة، كتابات إن وجدت، ألوان، الجو العام). ' +
+          (voiceMode ? 'أجب بجملتين قصيرات وطبيعيات للصوت بدون رموز أو إيموجي أو نجوم!' : 'خَلّ وصفك حلو ومرتب.') +
+          ' ممنوع تخمّن أسماء أشخاص حقيقيين أو تخترع تفاصيل غير واضحة بالصورة.'
+      : 'You are the visual assistant of CYBER SHIELD AI. Describe concisely and accurately what is visible (objects, devices, text, setting). Never guess identities of real people or invent unseen details.';
+
+  const model = getEnv('GROQ_VISION_MODEL') || 'qwen/qwen3.8-27b';
+  const start = Date.now();
+  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${groqKey}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: 'system', content: sysPrompt },
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: cleanQ },
+            { type: 'image_url', image_url: { url: cleanUrl } }
+          ]
+        }
+      ],
+      max_tokens: voiceMode ? 220 : 500,
+      temperature: style === 'formal' ? 0.3 : 0.65
+    }),
+    signal: AbortSignal.timeout(20000)
+  });
+
+  if (!res.ok) {
+    const errTxt = await res.text().catch(() => '');
+    throw Object.assign(new Error(`Vision HTTP ${res.status}: ${errTxt.slice(0, 160)}`), { statusCode: res.status });
+  }
+  const data = await res.json();
+  const reply = String(data?.choices?.[0]?.message?.content || '').trim();
+  if (!reply) throw new Error('Empty vision description.');
+
+  return {
+    reply,
+    model,
+    provider: 'groq-vision',
+    latencyMs: Date.now() - start
+  };
+}
+
 function buildSystemPrompt(lang, style = 'iraqi', voiceMode = false) {
   const platformKnowledge = [
     'أدوات منصة CYBER SHIELD AI الحقيقية اللي تقدر تنفّذ أوامر فتحها للمستخدم (اكتب الكود بآخر ردك إن طلب المستخدم فتح أداة أو تنفيذ أمر):',
     '- [[ACTION:open_camera]] : فتح كاميرا المستخدم المحلية على جهازه (ومسح QR).',
+    '- [[ACTION:describe_camera]] : فتح الكاميرا ووصف ما أمامها بالذكاء الاصطناعي.',
     '- [[ACTION:website_scanner]] : فاحص أمان المواقع (وضع بسيط + متقدم سلبي).',
     '- [[ACTION:password_security]] : مختبر أمان كلمات المرور (zxcvbn + تسريبات HIBP).',
     '- [[ACTION:phishing_analyzer]] : محلل روابط التصيد (OpenPhish).',

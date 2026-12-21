@@ -15,6 +15,8 @@ const {
 test('detectPlatformAction recognizes Iraqi dialect commands instantaneously', async () => {
   assert.equal(detectPlatformAction('افتح كامره')?.type, 'open_camera');
   assert.equal(detectPlatformAction('شغّل الكاميرا')?.type, 'open_camera');
+  assert.equal(detectPlatformAction('شنو الي اتشوفه كدامك')?.type, 'describe_camera');
+  assert.equal(detectPlatformAction('اوصفلي شنو تشوف بالكاميرا')?.type, 'describe_camera');
   assert.equal(detectPlatformAction('وديني على فاحص المواقع')?.target, '/app/website-scanner');
   assert.equal(detectPlatformAction('افتح خريطة العراق')?.target, '/app/iraq-threat-map');
   assert.equal(detectPlatformAction('افتح اوميغا')?.target, '/app/project-omega');
