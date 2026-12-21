@@ -72,6 +72,11 @@ import {
   checkIpReputation,
   runIncidentAssistant
 } from '../services/securityTools.js';
+import {
+  getAiProvidersStatus,
+  runCyberShieldAiChat,
+  checkAiRateLimit
+} from '../services/aiEngine.js';
 
 const router = express.Router();
 const __apiFilename = fileURLToPath(import.meta.url);
@@ -349,102 +354,40 @@ router.post('/scanner/report/pdf', async (req, res) => {
   }
 });
 
-// AI Security Analyst (Live Gemini API when GEMINI_API_KEY configured; Structured Defense Playbook Engine otherwise)
+// AI Security Brain (Multi-Provider Free Tier: Gemini 4 Hydrogen, Groq GPT-OSS-120B, Qwen 3.8 27B, Optional OpenAI)
+router.get('/ai-analyst/status', (_req, res) => {
+  return res.json(getAiProvidersStatus());
+});
+
 router.post('/ai-analyst/chat', async (req, res) => {
-  const message = String(req.body?.message || '').trim().slice(0, 1200);
-  const lang = req.body?.lang === 'ar' ? 'ar' : 'en';
-  if (!message) {
-    return res.status(400).json({ error: 'Message is required.' });
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const rl = checkAiRateLimit(clientIp);
+  if (!rl.allowed) {
+    return res.status(429).json({
+      error: `Rate limit reached. Please retry in ${rl.retryAfterSeconds}s.`,
+      retryAfterSeconds: rl.retryAfterSeconds
+    });
   }
-
-  const geminiKey = process.env.GEMINI_API_KEY ? process.env.GEMINI_API_KEY.trim() : '';
-  if (geminiKey) {
-    try {
-      const systemPrompt =
-        lang === 'ar'
-          ? 'أنت مساعد الأمن السيبراني لمنصة CYBER SHIELD AI. أجب بدقة ووضوح وباللغة العربية وبخطوات عملية دفاعية فقط دون أي تعليمات هجومية، واختصر الإجابة في 4 إلى 6 نقاط واضحة.'
-          : 'You are the defensive cybersecurity analyst for CYBER SHIELD AI. Provide clear, accurate, concise defensive steps in 4-6 bullet points with zero offensive instructions.';
-      const gRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: `${systemPrompt}\n\nUser Question:\n${message}` }] }]
-          }),
-          signal: AbortSignal.timeout(12000)
-        }
-      );
-      if (gRes.ok) {
-        const gData = await gRes.json();
-        const text = gData?.candidates?.[0]?.content?.parts?.map((p) => p.text).join('\n').trim();
-        if (text) {
-          return res.json({
-            simulated: false,
-            mode: 'live-gemini',
-            model: 'gemini-2.5-flash',
-            reply: text,
-            timestamp: new Date().toISOString()
-          });
-        }
-      }
-    } catch {
-      // Fall through cleanly to local defensive knowledge engine
-    }
+  try {
+    const result = await runCyberShieldAiChat({
+      message: req.body?.message,
+      lang: req.body?.lang,
+      provider: req.body?.provider,
+      powerMode: req.body?.powerMode,
+      history: req.body?.history
+    });
+    recordLiveActivity({
+      moduleEn: 'AI Security Brain',
+      moduleAr: 'العقل السيبراني AI',
+      route: '/app/ai-analyst',
+      target: result.model || result.providerId,
+      status: result.live ? 'Live AI Reply' : 'Local Playbook',
+      severity: 'low'
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message || 'AI analyst failed.' });
   }
-
-  const lower = message.toLowerCase();
-  let topic = 'general';
-  if (lower.includes('xss') || lower.includes('sql') || lower.includes('owasp') || lower.includes('ثغر') || lower.includes('حقن')) {
-    topic = 'appsec';
-  } else if (lower.includes('router') || lower.includes('wifi') || lower.includes('راوتر') || lower.includes('واي فاي')) {
-    topic = 'router';
-  } else if (lower.includes('phish') || lower.includes('incident') || lower.includes('forensic') || lower.includes('اختراق') || lower.includes('تصيد') || lower.includes('رابط')) {
-    topic = 'incident';
-  } else if (lower.includes('password') || lower.includes('mfa') || lower.includes('كلمة') || lower.includes('مرور')) {
-    topic = 'identity';
-  } else if (lower.includes('iraq') || lower.includes('عراق') || lower.includes('تهديد') || lower.includes('cve')) {
-    topic = 'cti';
-  }
-
-  const replies = {
-    en: {
-      appsec:
-        'Web Application Hardening Guide: (1) Replace string-concatenated SQL with parameterized queries, (2) Enforce strict Content-Security-Policy (CSP), HSTS, and contextual output encoding against XSS, (3) Validate object-level authorization server-side on every endpoint. Tip: Run the Website Security Scanner module for live passive header/TLS checks.',
-      router:
-        'Network & Router Hardening Baseline: (1) Use WPA3-SAE (or WPA2-AES), (2) Disable WPS, UPnP, and WAN remote management, (3) Change default administrator credentials, and (4) Enable DNS-over-HTTPS (DoH) and keep firmware updated.',
-      incident:
-        'Immediate Incident Containment (NIST SP 800-61): (1) Disconnect the affected device from untrusted networks without shutting it down abruptly, (2) Revoke active sessions and rotate compromised passwords from a clean device, (3) Inspect suspicious links in Phishing URL Analyzer or open the Incident Response Assistant for a full step-by-step plan.',
-      identity:
-        'Password & Account Security: Use unique 16+ character passphrases in a trusted password manager, enable phishing-resistant MFA (Authenticator app / Passkey), and test password exposure safely via our Password Security Lab (k-Anonymity HIBP check).',
-      cti:
-        'Iraq Cyber Threat Intelligence Guidance: Open the Iraq Cyber Threat Map to inspect live verified CISA KEV vulnerabilities and AlienVault OTX Iraq-linked indicators, prioritize patching Critical actively exploited CVEs, and export an Executive PDF brief for stakeholders.',
-      general:
-        'CYBER SHIELD AI Defense Guidance: Prioritize (1) Phishing-resistant MFA on critical accounts, (2) Rapid patching of CISA KEV actively exploited vulnerabilities, (3) Checking suspicious URLs/IPs/files via our live analyzers before opening them, and (4) Regular backups. Ask about phishing, SQLi/XSS, passwords, hacked accounts, or Iraq CTI!'
-    },
-    ar: {
-      appsec:
-        'خطة تحصين تطبيقات الويب (OWASP): (1) استخدم الاستعلامات المعيارية (Parameterized Queries) لمنع SQL Injection، (2) فعّل ترويسات HSTS وCSP وترميز المخرجات لمنع XSS، (3) تحقق من الصلاحيات على الخادم في كل طلب API. يمكنك استخدام وحدة «فاحص أمان المواقع» للفحص السلبي المباشر.',
-      router:
-        'دليل تحصين الراوتر والشبكة: (1) اعتمد تشفير WPA3-SAE أو WPA2-AES، (2) عطّل WPS وUPnP والإدارة عن بُعد عبر WAN، (3) غيّر كلمة مرور المدير الافتراضية فوراً، (4) حدّث نظام الراوتر وفعّل DNS مشفر.',
-      incident:
-        'خطوات الاحتواء الفوري للحوادث (NIST): (1) افصل الجهاز المتأثر عن الشبكة إذا اشتبهت ببرنامج ضار، (2) غيّر كلمات المرور وانهِ الجلسات النشطة من جهاز سليم وفعّل التحقق الثنائي، (3) افحص أي رابط مشبوه في «محلل روابط التصيد» أو افتح «مساعد الاستجابة للحوادث» للحصول على خطة مرقمة خطوة بخطوة.',
-      identity:
-        'حماية الحسابات وكلمات المرور: استخدم عبارة مرور فريدة بطول 16 خانة فأكثر، فعّل المصادقة الثنائية (تطبيق مصادقة أو مفاتيح مرور)، واختبر قوة كلمات مرورك وفحص التسريبات بأمان عبر «مختبر أمان كلمات المرور» (لا يحفظ كلمة المرور أبداً).',
-      cti:
-        'توصية استخبارات التهديدات للعراق: افتح «خريطة التهديدات السيبرانية في العراق» لمتابعة ثغرات CISA KEV المستغلة فعلياً ومؤشرات AlienVault OTX المرتبطة بالعراق، وبادر بتحديث الأنظمة المصابة وتصدير تقرير PDF رسمي.',
-      general:
-        'توصيات CYBER SHIELD AI الدفاعية: (1) فعّل التحقق الثنائي MFA على جميع حساباتك المهمة، (2) افحص الروابط والملفات وعناوين IP عبر أدوات المنصة الحقيقية قبل التفاعل معها، (3) تابع ثغرات CISA KEV وحدّث أنظمتك باستمرار. اسألني عن التصيد، حماية الحسابات، ثغرات المواقع، أو خريطة تهديدات العراق!'
-    }
-  };
-
-  return res.json({
-    simulated: false,
-    mode: 'local-playbook',
-    topic,
-    reply: replies[lang][topic],
-    timestamp: new Date().toISOString()
-  });
 });
 
 // Ethical Hacking Lab (Interactive Sandboxed Challenges + Simulator + Progress)

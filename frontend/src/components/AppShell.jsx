@@ -14,6 +14,7 @@ import {
   Usb,
   Radar,
   Crown,
+  Bot,
   Sun,
   Moon,
   Languages,
@@ -48,6 +49,7 @@ export function AppShell() {
   const navItems = [
     { to: '/app', label: t.nav.dashboard, icon: LayoutDashboard, end: true, group: 'overview' },
     { to: '/app/project-omega', label: t.nav.projectOmega || 'PROJECT OMEGA', icon: Crown, group: 'overview' },
+    { to: '/app/ai-analyst', label: t.nav.aiAnalyst || 'AI Security Brain', icon: Bot, group: 'overview' },
     { to: '/app/website-scanner', label: t.nav.websiteScanner, icon: Globe, group: 'modules' },
     { to: '/app/password-security', label: t.nav.passwordSecurity, icon: KeyRound, group: 'modules' },
     { to: '/app/phishing-analyzer', label: t.nav.phishingAnalyzer, icon: Link2, group: 'modules' },

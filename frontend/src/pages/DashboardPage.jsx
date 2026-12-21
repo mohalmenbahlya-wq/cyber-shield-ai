@@ -387,10 +387,10 @@ export function DashboardPage() {
                     </div>
                   </div>
                   <Link
-                    to="/app/incident-response"
+                    to="/app/ai-analyst"
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-cyan-300 hover:underline"
                   >
-                    <span>{t.dashboard.openModule}</span>
+                    <span>{lang === 'ar' ? 'فتح العقل السيبراني الكامل (Gemini 4 + GPT-OSS)' : 'Open Full AI Brain'}</span>
                     <ArrowIcon className="w-4 h-4" />
                   </Link>
                 </div>

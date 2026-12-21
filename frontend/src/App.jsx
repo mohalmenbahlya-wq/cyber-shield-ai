@@ -19,6 +19,7 @@ import { IraqThreatMapPage } from './pages/IraqThreatMapPage';
 import { ProjectOmegaPage } from './pages/ProjectOmegaPage';
 import { OmegaNodePage } from './pages/OmegaNodePage';
 import { VerifyOmegaPage } from './pages/VerifyOmegaPage';
+import { AiAnalystPage } from './pages/AiAnalystPage';
 
 function ScrollToTop() {
   const { pathname, hash } = useLocation();
@@ -85,8 +86,8 @@ export default function App() {
             <Route path="target-links" element={<TargetLinkPage />} />
             <Route path="usb-inspector" element={<UsbInspectorPage />} />
             <Route path="iraq-threat-map" element={<IraqThreatMapPage />} />
-            {/* Redirect legacy routes cleanly so bookmarks never break */}
-            <Route path="ai-analyst" element={<Navigate to="/app/incident-response" replace />} />
+            {/* Full Multi-Provider AI Security Brain */}
+            <Route path="ai-analyst" element={<AiAnalystPage />} />
             <Route path="digital-forensics" element={<Navigate to="/app/file-hash-analyzer" replace />} />
             <Route path="network-security" element={<Navigate to="/app/log-analyzer" replace />} />
             <Route path="router-security" element={<Navigate to="/app/ip-reputation" replace />} />
