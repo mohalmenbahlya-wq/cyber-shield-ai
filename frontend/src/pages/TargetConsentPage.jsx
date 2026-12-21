@@ -1,6 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { ShieldCheck, CheckCircle2, XCircle, MapPin, BatteryCharging, Monitor, Loader2, Languages } from 'lucide-react';
+import {
+  ShieldCheck,
+  CheckCircle2,
+  XCircle,
+  MapPin,
+  BatteryCharging,
+  Monitor,
+  Loader2,
+  Languages,
+  Lock,
+  Gauge,
+  Radar
+} from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { AcademicLogos } from '../components/AcademicLogos';
 import { useApp } from '../context/AppContext';
@@ -20,10 +32,11 @@ export function TargetConsentPage() {
 
   const [submitting, setSubmitting] = useState(false);
   const [outcome, setOutcome] = useState(null); // 'consented' | 'declined'
+  const [submittedReceipt, setSubmittedReceipt] = useState(null);
   const [openedAt] = useState(() => new Date().toISOString());
 
   useEffect(() => {
-    // Strictly fetches ONLY session label/validity — collects ZERO device/IP info here
+    // Strictly fetches ONLY session label/policy/validity — collects ZERO visitor/device info before consent
     fetch(`/api/target-links/public/${encodeURIComponent(token || '')}`)
       .then(async (res) => {
         const data = await res.json();
@@ -58,13 +71,41 @@ export function TargetConsentPage() {
     setError('');
 
     try {
+      const opts = sessionMeta?.options || {};
       const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
       const connectionInfo = conn
         ? `${conn.effectiveType || 'unknown'}${conn.downlink ? ` (~${conn.downlink} Mbps)` : ''}`
         : 'Not exposed by browser';
 
+      // Non-invasive RTT network latency check (only after consent and if enabled in policy)
+      let latencyMs = null;
+      if (opts.includeLatencyTest !== false) {
+        try {
+          const t0 = performance.now();
+          await fetch('/api/health', { cache: 'no-store' });
+          latencyMs = Math.max(1, Math.round(performance.now() - t0));
+        } catch {
+          latencyMs = null;
+        }
+      }
+
+      // Non-invasive Browser Security Readiness metadata (zero camera/mic/screen/files)
+      const browserSecurity =
+        opts.includeBrowserAudit !== false
+          ? {
+              secureContext: Boolean(window.isSecureContext),
+              webCryptoSupported: Boolean(window.crypto && window.crypto.subtle),
+              cookiesEnabled: Boolean(navigator.cookieEnabled),
+              doNotTrack: navigator.doNotTrack || 'Unspecified',
+              timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Unknown',
+              language: navigator.language || 'Unknown',
+              hardwareConcurrency: navigator.hardwareConcurrency || null,
+              pixelRatio: window.devicePixelRatio || 1
+            }
+          : null;
+
       let gpsData = null;
-      if (gpsOptIn && 'geolocation' in navigator) {
+      if (opts.offerGpsOptIn !== false && gpsOptIn && 'geolocation' in navigator) {
         gpsData = await new Promise((resolve) => {
           navigator.geolocation.getCurrentPosition(
             (pos) =>
@@ -80,7 +121,7 @@ export function TargetConsentPage() {
       }
 
       let batteryData = null;
-      if (batteryOptIn && batterySupported) {
+      if (opts.offerBatteryOptIn !== false && batteryOptIn && batterySupported) {
         try {
           const bat = await navigator.getBattery();
           batteryData = {
@@ -101,6 +142,8 @@ export function TargetConsentPage() {
             openedAt,
             screenResolution: `${window.screen.width} × ${window.screen.height}`,
             connectionInfo,
+            latencyMs,
+            browserSecurity,
             gpsConsented: Boolean(gpsOptIn && gpsData),
             gps: gpsData,
             batteryConsented: Boolean(batteryOptIn && batteryData),
@@ -111,6 +154,7 @@ export function TargetConsentPage() {
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Submission failed.');
+      setSubmittedReceipt(data.submission || null);
       setOutcome('consented');
     } catch (err) {
       setError(err.message);
@@ -119,8 +163,10 @@ export function TargetConsentPage() {
     }
   };
 
+  const opts = sessionMeta?.options || {};
+
   return (
-    <div className="min-h-screen bg-[#030816] text-slate-100 cyber-grid-bg flex flex-col justify-between p-4 sm:p-6">
+    <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="min-h-screen bg-[#030816] text-slate-100 cyber-grid-bg flex flex-col justify-between p-4 sm:p-6">
       <header className="max-w-3xl w-full mx-auto flex items-center justify-between py-2">
         <BrandLogo lightText />
         <div className="flex items-center gap-3">
@@ -128,7 +174,7 @@ export function TargetConsentPage() {
           <button
             type="button"
             onClick={toggleLang}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-cyan-400/25 bg-navy-850/80 text-cyan-200"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-cyan-400/25 bg-[#0A132C] text-cyan-200"
           >
             <Languages className="w-4 h-4 text-cyan-400" />
             <span>{lang === 'en' ? 'العربية' : 'EN'}</span>
@@ -137,7 +183,7 @@ export function TargetConsentPage() {
       </header>
 
       <main className="max-w-2xl w-full mx-auto my-8">
-        <div className="hybrid-navy-surface rounded-3xl p-6 sm:p-9 space-y-6 shadow-2xl">
+        <div className="rounded-3xl border border-cyan-400/25 bg-[#070E22] bg-gradient-to-b from-[#0A132C] to-[#050916] p-6 sm:p-8 space-y-5 shadow-2xl">
           {loading ? (
             <div className="py-12 flex items-center justify-center gap-3 text-cyan-300">
               <Loader2 className="w-5 h-5 animate-spin" />
@@ -147,21 +193,41 @@ export function TargetConsentPage() {
             <div className="py-8 text-center space-y-3">
               <XCircle className="w-10 h-10 text-rose-400 mx-auto" />
               <h1 className="font-display text-xl font-bold text-white">
-                {lang === 'ar' ? 'الرابط غير صالح أو منتهي الصلاحية' : 'Link Unavailable'}
+                {lang === 'ar' ? 'الرابط غير متاح أو تم إغلاقه' : 'Diagnostic Link Unavailable'}
               </h1>
               <p className="text-sm text-slate-300">{error}</p>
             </div>
           ) : outcome === 'consented' ? (
-            <div className="py-8 text-center space-y-3">
+            <div className="py-6 text-center space-y-4">
               <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto" />
-              <h1 className="font-display text-2xl font-bold text-white">
-                {lang === 'ar' ? 'تم إرسال المعلومات التقنية بموافقتك' : 'Technical Information Shared'}
-              </h1>
-              <p className="text-sm text-slate-300">
-                {lang === 'ar'
-                  ? 'تم إرسال تفاصيل التشخيص المصرح بها إلى لوحة تحكم المسؤول بنجاح.'
-                  : 'Your consented device diagnostic details have been delivered to the administrator dashboard.'}
-              </p>
+              <div className="space-y-1">
+                <h1 className="font-display text-2xl font-bold text-white">
+                  {lang === 'ar' ? 'تم إرسال التشخيص التقني بموافقتك' : 'Technical Diagnostics Shared'}
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-300">
+                  {lang === 'ar'
+                    ? 'ظهرت النتائج الآن مباشرة في لوحة تحكم المسؤول عبر WebSocket.'
+                    : 'Your consented diagnostics have been delivered live to the administrator dashboard.'}
+                </p>
+              </div>
+
+              {submittedReceipt && (
+                <div className="rounded-2xl border border-cyan-400/20 bg-white/[0.03] p-4 text-start text-xs space-y-2">
+                  <div className="font-bold text-cyan-300">
+                    {lang === 'ar' ? 'ملخص ما تم إرساله بشفافية:' : 'Transparent Receipt of Shared Info:'}
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-2 font-mono text-[11px] text-slate-200">
+                    <div>IP: {submittedReceipt.publicIp}</div>
+                    <div>Device: {submittedReceipt.deviceType} • {submittedReceipt.os}</div>
+                    {submittedReceipt.latencyMs && <div>Latency (RTT): {submittedReceipt.latencyMs} ms</div>}
+                    {submittedReceipt.threatIntel?.checked && (
+                      <div className={submittedReceipt.threatIntel.standing === 'clean' ? 'text-emerald-300' : 'text-amber-300'}>
+                        IP Reputation: {submittedReceipt.threatIntel.standing.toUpperCase()}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           ) : outcome === 'declined' ? (
             <div className="py-8 text-center space-y-3">
@@ -181,40 +247,70 @@ export function TargetConsentPage() {
                 <div className="w-12 h-12 rounded-2xl bg-cyan-500/15 border border-cyan-400/35 flex items-center justify-center shrink-0">
                   <ShieldCheck className="w-6 h-6 text-cyan-300" />
                 </div>
-                <div>
-                  <div className="text-xs font-mono text-cyan-300 uppercase">
-                    {sessionMeta?.label} ({sessionMeta?.id})
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-mono text-cyan-300 uppercase">
+                      {sessionMeta?.label} ({sessionMeta?.id})
+                    </span>
+                    {opts.singleUse && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-400/35">
+                        {lang === 'ar' ? 'استخدام مرة واحدة' : 'Single-Use'}
+                      </span>
+                    )}
                   </div>
-                  <h1 className="font-display text-xl sm:text-2xl font-bold text-white mt-0.5">
+                  <h1 className="font-display text-xl sm:text-2xl font-bold text-white">
                     {lang === 'ar'
-                      ? 'طلب موافقة صريحة لجمع معلومات تقنية عن الجهاز'
-                      : 'Explicit Consent Request — Device Technical Information'}
+                      ? 'طلب موافقة صريحة للتشخيص التقني للجهاز'
+                      : 'Explicit Consent Request — Device Diagnostics'}
                   </h1>
                 </div>
               </div>
 
-              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                {lang === 'ar'
-                  ? 'يوضح لك موقع CYBER SHIELD AI أنه لن يتم جمع أو إرسال أي بيانات عن جهازك قبل موافقتك الصريحة أدناه. لا نحاول استخراج عنوان MAC أو أي بيانات مخفية.'
-                  : 'CYBER SHIELD AI collects zero device or network telemetry until you grant explicit consent below. No hidden identifiers or MAC addresses are requested.'}
-              </p>
+              {/* Strict Privacy & Zero-Surveillance Guarantee Banner */}
+              <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200 flex items-start gap-2.5">
+                <Lock className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" />
+                <span>
+                  {lang === 'ar'
+                    ? 'ضمان الخصوصية: لا يجمع الموقع أي بيانات قبل موافقتك، ولا يطلب أبداً الوصول إلى الكاميرا أو الميكروفون أو الصور أو الشاشة أو الملفات الخاصة.'
+                    : 'Privacy Guarantee: Zero data is collected prior to consent. This link never requests access to your camera, microphone, photos, screen, or local files.'}
+                </span>
+              </div>
 
-              {/* Transparent Disclosure of Data Requested */}
+              {/* Transparent Disclosure of Requested Non-Invasive Checks */}
               <div className="rounded-2xl border border-cyan-400/20 bg-white/[0.04] p-4 space-y-2.5 text-xs sm:text-sm">
                 <div className="font-semibold text-cyan-300 flex items-center gap-2">
                   <Monitor className="w-4 h-4" />
-                  <span>{lang === 'ar' ? 'المعلومات التقنية الأساسية المشمولة عند الموافقة:' : 'Core Technical Information Shared Upon Consent:'}</span>
+                  <span>{lang === 'ar' ? 'نطاق التشخيص التقني المشمول عند الموافقة:' : 'Diagnostic Telemetry Included Upon Consent:'}</span>
                 </div>
-                <ul className="list-disc ps-5 text-slate-300 space-y-1 text-xs">
-                  <li>{lang === 'ar' ? 'عنوان Public IP، الدولة التقريبية، ومزود الخدمة (ISP)' : 'Public IP address, approximate country/region, and ISP'}</li>
-                  <li>{lang === 'ar' ? 'نوع الجهاز (Mobile/Desktop/Tablet)، نظام التشغيل، المتصفح وإصداره' : 'Device type, operating system, browser and version'}</li>
-                  <li>{lang === 'ar' ? 'دقة الشاشة، معلومات الاتصال، ووقت فتح الرابط' : 'Screen resolution, browser connection info, and link open time'}</li>
+                <ul className="space-y-1.5 text-slate-300 text-xs">
+                  <li className="flex items-center gap-2">
+                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shrink-0" />
+                    <span>{lang === 'ar' ? 'عنوان Public IP، الدولة التقريبية، مزود الخدمة (ISP)، نوع الجهاز والنظام والمتصفح ودقة الشاشة.' : 'Public IP, approximate country/region, ISP, device type, OS, browser & screen resolution.'}</span>
+                  </li>
+                  {opts.includeThreatIntel !== false && (
+                    <li className="flex items-center gap-2">
+                      <Radar className="w-3.5 h-3.5 text-purple-300 shrink-0" />
+                      <span>{lang === 'ar' ? 'فحص سمعة عنوان IP في قواعد التهديدات العامة (SANS DShield وFeodo وOTX).' : 'Public IP reputation lookup via SANS DShield, Feodo Tracker & AlienVault OTX.'}</span>
+                    </li>
+                  )}
+                  {opts.includeBrowserAudit !== false && (
+                    <li className="flex items-center gap-2">
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                      <span>{lang === 'ar' ? 'جاهزية أمان المتصفح (HTTPS، دعم WebCrypto، الكوكيز، المنطقة الزمنية، اللغة).' : 'Browser security posture (HTTPS context, WebCrypto, cookies, timezone, language).'}</span>
+                    </li>
+                  )}
+                  {opts.includeLatencyTest !== false && (
+                    <li className="flex items-center gap-2">
+                      <Gauge className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                      <span>{lang === 'ar' ? 'قياس زمن استجابة الشبكة (Latency RTT) مع الخادم بالميلي ثانية.' : 'Live network round-trip latency measurement (ms) to the server.'}</span>
+                    </li>
+                  )}
                 </ul>
               </div>
 
               {/* Explicit Core & Separate Optional Toggles */}
               <div className="space-y-2.5 text-xs sm:text-sm">
-                <label className="flex items-start gap-3 p-3.5 rounded-xl border border-cyan-400/25 bg-white/[0.03] cursor-pointer">
+                <label className="flex items-start gap-3 p-3.5 rounded-xl border border-cyan-400/30 bg-white/[0.04] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={coreAgreed}
@@ -223,29 +319,31 @@ export function TargetConsentPage() {
                   />
                   <span>
                     {lang === 'ar'
-                      ? 'أوافق صراحةً على جمع وإرسال المعلومات التقنية الأساسية المذكورة أعلاه.'
-                      : 'I explicitly consent to share the core technical & network information listed above.'}
+                      ? 'أوافق صراحةً على جمع وإرسال معلومات التشخيص التقني المذكورة أعلاه.'
+                      : 'I explicitly consent to share the technical diagnostic information listed above.'}
                   </span>
                 </label>
 
-                <label className="flex items-start gap-3 p-3.5 rounded-xl border border-white/10 bg-white/[0.02] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={gpsOptIn}
-                    onChange={(e) => setGpsOptIn(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 accent-cyan-500"
-                  />
-                  <span className="flex items-center gap-2">
-                    <MapPin className="w-4 h-4 text-sky-400 shrink-0" />
-                    <span>
-                      {lang === 'ar'
-                        ? 'اختياري: أوافق بشكل منفصل على مشاركة الموقع الجغرافي الدقيق (GPS).'
-                        : 'Optional: Separately consent to share precise GPS location.'}
+                {opts.offerGpsOptIn !== false && (
+                  <label className="flex items-start gap-3 p-3.5 rounded-xl border border-white/10 bg-white/[0.02] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={gpsOptIn}
+                      onChange={(e) => setGpsOptIn(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 accent-cyan-500"
+                    />
+                    <span className="flex items-center gap-2">
+                      <MapPin className="w-4 h-4 text-sky-400 shrink-0" />
+                      <span>
+                        {lang === 'ar'
+                          ? 'اختياري: أوافق بشكل منفصل على مشاركة الموقع الجغرافي الدقيق (GPS).'
+                          : 'Optional: Separately consent to share precise GPS location.'}
+                      </span>
                     </span>
-                  </span>
-                </label>
+                  </label>
+                )}
 
-                {batterySupported && (
+                {opts.offerBatteryOptIn !== false && batterySupported && (
                   <label className="flex items-start gap-3 p-3.5 rounded-xl border border-white/10 bg-white/[0.02] cursor-pointer">
                     <input
                       type="checkbox"
@@ -271,15 +369,15 @@ export function TargetConsentPage() {
                 </div>
               )}
 
-              <div className="flex flex-col sm:flex-row gap-3 pt-2">
+              <div className="flex flex-col sm:flex-row gap-3 pt-1">
                 <button
                   type="button"
                   onClick={handleConsentSubmit}
                   disabled={submitting || !coreAgreed}
-                  className="flex-1 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 text-white font-semibold text-sm shadow-glow hover:brightness-110 disabled:opacity-50 inline-flex items-center justify-center gap-2"
+                  className="flex-1 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 text-white font-bold text-sm shadow-glow hover:brightness-110 disabled:opacity-50 inline-flex items-center justify-center gap-2"
                 >
                   {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>{lang === 'ar' ? 'أوافق وأرسل المعلومات' : 'Agree & Share Technical Info'}</span>
+                  <span>{lang === 'ar' ? 'أوافق وأرسل التشخيص التقني' : 'Agree & Share Diagnostics'}</span>
                 </button>
                 <button
                   type="button"
@@ -296,7 +394,7 @@ export function TargetConsentPage() {
       </main>
 
       <footer className="max-w-3xl w-full mx-auto text-center text-xs text-slate-500">
-        CYBER SHIELD AI • Consent-First Technical Diagnostics
+        CYBER SHIELD AI • Consent-First Ethical Device Diagnostics
       </footer>
     </div>
   );

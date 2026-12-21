@@ -35,6 +35,7 @@ import {
   listTargetLinkSessions,
   createTargetLinkSession,
   getTargetLinkSessionById,
+  revokeTargetLinkSession,
   deleteTargetLinkSession,
   getPublicSessionMetadata,
   declinePublicSession,
@@ -886,15 +887,24 @@ router.get('/target-links/sessions', requireAdminAuth, async (_req, res) => {
 
 router.post('/target-links/sessions', requireAdminAuth, async (req, res) => {
   try {
-    const { label, expiresInHours } = req.body || {};
+    const { label, expiresInHours, options } = req.body || {};
     const session = await createTargetLinkSession({
       label,
       expiresInHours,
+      options,
       createdBy: req.adminUser.username
     });
     return res.status(201).json({ session });
   } catch (err) {
     return res.status(400).json({ error: err.message || 'Failed to create session.' });
+  }
+});
+
+router.post('/target-links/sessions/:id/revoke', requireAdminAuth, async (req, res) => {
+  try {
+    return res.json(await revokeTargetLinkSession(req.params.id));
+  } catch (err) {
+    return res.status(err.statusCode || 404).json({ error: err.message });
   }
 });
 

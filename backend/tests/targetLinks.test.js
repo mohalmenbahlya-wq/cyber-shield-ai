@@ -10,6 +10,7 @@ import {
   createTargetLinkSession,
   getPublicSessionMetadata,
   submitConsentedTelemetry,
+  revokeTargetLinkSession,
   deleteTargetLinkSession,
   listTargetLinkSessions
 } from '../src/services/targetLinks.js';
@@ -118,6 +119,69 @@ test('Target Link Intelligence enforces consent-first telemetry, PDF export, and
   // Clean delete
   const del = await deleteTargetLinkSession(session.id);
   assert.equal(del.deleted, true);
+});
+
+test('Target Link Intelligence enforces single-use policy, browser security audit, and instant revocation', async () => {
+  const singleSession = await createTargetLinkSession({
+    label: 'Single-Use Competition Demo',
+    expiresInHours: 2,
+    options: {
+      singleUse: true,
+      includeBrowserAudit: true,
+      includeLatencyTest: true,
+      includeThreatIntel: true,
+      offerGpsOptIn: false,
+      offerBatteryOptIn: false
+    }
+  });
+
+  try {
+    const meta = await getPublicSessionMetadata(singleSession.token);
+    assert.equal(meta.options.singleUse, true);
+    assert.equal(meta.options.offerGpsOptIn, false);
+
+    const sub = await submitConsentedTelemetry({
+      token: singleSession.token,
+      consentConfirmed: true,
+      clientData: {
+        screenResolution: '1440 × 900',
+        connectionInfo: '4g',
+        latencyMs: 42,
+        browserSecurity: {
+          secureContext: true,
+          webCryptoSupported: true,
+          cookiesEnabled: true,
+          timezone: 'Asia/Baghdad',
+          language: 'ar-IQ',
+          hardwareConcurrency: 8,
+          pixelRatio: 2
+        }
+      },
+      reqIp: '127.0.0.1',
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Version/18.1 Safari/605.1.15'
+    });
+    assert.equal(sub.accepted, true);
+    assert.equal(sub.singleUseClosed, true);
+    assert.equal(sub.submission.latencyMs, 42);
+    assert.equal(sub.submission.browserSecurity.timezone, 'Asia/Baghdad');
+    assert.equal(sub.submission.threatIntel.standing, 'private-local');
+
+    // Second open or submission on single-use link must be rejected (HTTP 410)
+    await assert.rejects(() => getPublicSessionMetadata(singleSession.token), (err) => err.statusCode === 410);
+  } finally {
+    await deleteTargetLinkSession(singleSession.id);
+  }
+
+  // Test instant admin revocation
+  const revSession = await createTargetLinkSession({ label: 'Revoke Test', expiresInHours: 1 });
+  try {
+    const rev = await revokeTargetLinkSession(revSession.id);
+    assert.equal(rev.revoked, true);
+    assert.equal(rev.session.status, 'revoked');
+    await assert.rejects(() => getPublicSessionMetadata(revSession.token), (err) => err.statusCode === 410);
+  } finally {
+    await deleteTargetLinkSession(revSession.id);
+  }
 });
 
 test('normalizeDatabaseUrl repairs truncated Supabase /postgre path safely', () => {

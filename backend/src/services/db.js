@@ -138,6 +138,7 @@ function mapDbRowToSession(row) {
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
     expiresAt: row.expires_at instanceof Date ? row.expires_at.toISOString() : String(row.expires_at),
     status: row.status,
+    options: row.options && typeof row.options === 'object' ? row.options : {},
     submissions: Array.isArray(row.submissions) ? row.submissions : []
   };
 }
@@ -156,8 +157,11 @@ async function ensureSchemaAndSeed() {
           created_at TIMESTAMPTZ NOT NULL,
           expires_at TIMESTAMPTZ NOT NULL,
           status TEXT NOT NULL DEFAULT 'pending',
+          options JSONB NOT NULL DEFAULT '{}'::jsonb,
           submissions JSONB NOT NULL DEFAULT '[]'::jsonb
         );
+        ALTER TABLE target_link_sessions
+        ADD COLUMN IF NOT EXISTS options JSONB NOT NULL DEFAULT '{}'::jsonb;
         CREATE INDEX IF NOT EXISTS idx_target_link_sessions_token ON target_link_sessions (token);
 
         CREATE TABLE IF NOT EXISTS iraq_cti_records (
@@ -231,7 +235,7 @@ export async function dbListSessions() {
   const db = await ensureSchemaAndSeed();
   if (!db) return loadJsonStore();
   const res = await db.query(
-    'SELECT id, token, label, created_by, created_at, expires_at, status, submissions FROM target_link_sessions ORDER BY created_at DESC'
+    'SELECT id, token, label, created_by, created_at, expires_at, status, options, submissions FROM target_link_sessions ORDER BY created_at DESC'
   );
   return res.rows.map(mapDbRowToSession);
 }
@@ -245,9 +249,9 @@ export async function dbInsertSession(session) {
     return session;
   }
   const res = await db.query(
-    `INSERT INTO target_link_sessions (id, token, label, created_by, created_at, expires_at, status, submissions)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
-     RETURNING id, token, label, created_by, created_at, expires_at, status, submissions`,
+    `INSERT INTO target_link_sessions (id, token, label, created_by, created_at, expires_at, status, options, submissions)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb)
+     RETURNING id, token, label, created_by, created_at, expires_at, status, options, submissions`,
     [
       session.id,
       session.token,
@@ -256,6 +260,7 @@ export async function dbInsertSession(session) {
       session.createdAt,
       session.expiresAt,
       session.status,
+      JSON.stringify(session.options || {}),
       JSON.stringify(session.submissions || [])
     ]
   );
@@ -268,7 +273,7 @@ export async function dbGetSessionById(id) {
     return loadJsonStore().find((s) => s.id === id) || null;
   }
   const res = await db.query(
-    'SELECT id, token, label, created_by, created_at, expires_at, status, submissions FROM target_link_sessions WHERE id = $1 LIMIT 1',
+    'SELECT id, token, label, created_by, created_at, expires_at, status, options, submissions FROM target_link_sessions WHERE id = $1 LIMIT 1',
     [id]
   );
   return res.rows[0] ? mapDbRowToSession(res.rows[0]) : null;
@@ -280,7 +285,7 @@ export async function dbGetSessionByToken(token) {
     return loadJsonStore().find((s) => s.token === token) || null;
   }
   const res = await db.query(
-    'SELECT id, token, label, created_by, created_at, expires_at, status, submissions FROM target_link_sessions WHERE token = $1 LIMIT 1',
+    'SELECT id, token, label, created_by, created_at, expires_at, status, options, submissions FROM target_link_sessions WHERE token = $1 LIMIT 1',
     [token]
   );
   return res.rows[0] ? mapDbRowToSession(res.rows[0]) : null;
@@ -302,10 +307,10 @@ export async function dbUpdateSession(token, updater) {
   const updated = updater({ ...existing, submissions: [...(existing.submissions || [])] });
   const res = await db.query(
     `UPDATE target_link_sessions
-     SET status = $2, submissions = $3::jsonb
+     SET status = $2, options = $3::jsonb, submissions = $4::jsonb
      WHERE token = $1
-     RETURNING id, token, label, created_by, created_at, expires_at, status, submissions`,
-    [token, updated.status, JSON.stringify(updated.submissions || [])]
+     RETURNING id, token, label, created_by, created_at, expires_at, status, options, submissions`,
+    [token, updated.status, JSON.stringify(updated.options || {}), JSON.stringify(updated.submissions || [])]
   );
   return res.rows[0] ? mapDbRowToSession(res.rows[0]) : null;
 }
