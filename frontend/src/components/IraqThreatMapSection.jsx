@@ -21,9 +21,20 @@ import {
   CheckCircle2,
   Clock,
   Volume2,
-  Square
+  Square,
+  BookOpen,
+  Shield,
+  Lightbulb,
+  Users,
+  AlertCircle,
+  WifiOff
 } from 'lucide-react';
 import { IRAQ_GOVERNORATES, IRAQ_MAP_VIEWBOX } from '../data/iraqGovernorates';
+import {
+  getBeginnerThreatGuide,
+  getThreatTypeDisplay,
+  isValidOfficialRecordUrl
+} from '../data/threatBeginnerGuides';
 import { apiGet } from '../utils/api';
 
 const CLASSIFICATION_STYLES = {
@@ -114,10 +125,43 @@ const LABELED_GOV_IDS = new Set([
   'qadisiyyah'
 ]);
 
+const SEVERITY_STYLES = {
+  Critical: {
+    ar: 'حرجة (Critical)',
+    en: 'Critical',
+    badge: 'bg-rose-600/25 text-rose-200 border-rose-400/60',
+    dot: 'bg-rose-400'
+  },
+  High: {
+    ar: 'عالية (High)',
+    en: 'High',
+    badge: 'bg-orange-500/20 text-orange-200 border-orange-400/55',
+    dot: 'bg-orange-400'
+  },
+  Medium: {
+    ar: 'متوسطة (Medium)',
+    en: 'Medium',
+    badge: 'bg-amber-500/20 text-amber-200 border-amber-400/50',
+    dot: 'bg-amber-400'
+  },
+  Low: {
+    ar: 'منخفضة (Low)',
+    en: 'Low',
+    badge: 'bg-sky-500/20 text-sky-200 border-sky-400/45',
+    dot: 'bg-sky-400'
+  },
+  Unknown: {
+    ar: 'غير متوفر',
+    en: 'Not Available',
+    badge: 'bg-slate-600/25 text-slate-300 border-slate-400/35',
+    dot: 'bg-slate-400'
+  }
+};
+
 function formatShortDate(iso, lang) {
-  if (!iso) return '—';
+  if (!iso) return lang === 'ar' ? 'غير متوفر' : 'Not Available';
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
+  if (Number.isNaN(d.getTime())) return lang === 'ar' ? 'غير متوفر' : 'Not Available';
   try {
     return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-IQ' : 'en-GB', {
       year: 'numeric',
@@ -126,6 +170,23 @@ function formatShortDate(iso, lang) {
     }).format(d);
   } catch {
     return d.toISOString().slice(0, 10);
+  }
+}
+
+function formatDateTime(iso, lang) {
+  if (!iso) return lang === 'ar' ? 'غير متوفر' : 'Not Available';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return lang === 'ar' ? 'غير متوفر' : 'Not Available';
+  try {
+    return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-IQ' : 'en-GB', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    }).format(d);
+  } catch {
+    return d.toISOString().slice(0, 16).replace('T', ' ');
   }
 }
 
@@ -545,6 +606,22 @@ export function IraqThreatMapSection({ lang = 'ar', standalone = false }) {
             {sources.map((src) => {
               const isLive = src.status === 'live';
               const needsKey = src.status === 'api_key_required';
+              const isRateLimited = src.status === 'rate_limited';
+              const isAuthError = src.status === 'auth_error';
+              const badgeLabel =
+                src.statusLabel?.[isAr ? 'ar' : 'en'] ||
+                (isLive
+                  ? isAr
+                    ? 'متصل'
+                    : 'Connected'
+                  : needsKey
+                    ? isAr
+                      ? 'يحتاج مفتاح API'
+                      : 'API Key Required'
+                    : isAr
+                      ? 'غير متصل'
+                      : 'Disconnected');
+
               return (
                 <div
                   key={src.sourceKey}
@@ -554,7 +631,11 @@ export function IraqThreatMapSection({ lang = 'ar', standalone = false }) {
                     <div className="flex items-center gap-2">
                       <span
                         className={`w-2 h-2 rounded-full shrink-0 ${
-                          isLive ? 'bg-emerald-400' : needsKey ? 'bg-amber-400' : 'bg-rose-400'
+                          isLive
+                            ? 'bg-emerald-400'
+                            : needsKey || isRateLimited
+                              ? 'bg-amber-400'
+                              : 'bg-rose-400'
                         }`}
                       />
                       <a
@@ -569,38 +650,46 @@ export function IraqThreatMapSection({ lang = 'ar', standalone = false }) {
                     <div className="text-[11px] text-slate-400 mt-1 truncate">
                       {isLive
                         ? isAr
-                          ? `مباشر • ${src.recordsCount} سجل • ${formatShortDate(src.lastSyncedAt, lang)}`
-                          : `Live • ${src.recordsCount} records • ${formatShortDate(src.lastSyncedAt, lang)}`
+                          ? `مباشر • ${src.recordsCount} سجل`
+                          : `Live • ${src.recordsCount} records`
                         : needsKey
                           ? isAr
-                            ? 'يتطلب إضافة مفتاح API مجاني في الخادم'
-                            : 'Free API key required on backend'
-                          : src.errorMessage || (isAr ? 'تعذر الاتصال بالمصدر' : 'Source unreachable')}
+                            ? 'يتطلب إضافة مفتاح API في متغيرات الخادم'
+                            : 'API key required in backend environment'
+                          : isAuthError
+                            ? isAr
+                              ? 'مفتاح API غير صالح أو منتهي الصلاحية'
+                              : 'Invalid or expired API key'
+                            : isRateLimited
+                              ? isAr
+                                ? 'تم بلوغ حد الطلبات المؤقت للمصدر'
+                                : 'Upstream API rate limit reached'
+                              : isAr
+                                ? 'غير متصل — تعذر الوصول للمصدر حالياً'
+                                : 'Disconnected — source currently unreachable'}
+                    </div>
+                    <div className="text-[10px] text-slate-500 mt-0.5 truncate">
+                      {isAr ? 'آخر تحديث: ' : 'Last update: '}
+                      <span className="text-slate-300/80">{formatDateTime(src.lastSyncedAt, lang)}</span>
                     </div>
                   </div>
                   <span
                     className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                       isLive
                         ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/40'
-                        : needsKey
+                        : needsKey || isRateLimited
                           ? 'bg-amber-500/15 text-amber-200 border-amber-400/40'
                           : 'bg-rose-500/15 text-rose-200 border-rose-400/40'
                     }`}
                   >
-                    {isLive ? <CheckCircle2 className="w-3 h-3" /> : <KeyRound className="w-3 h-3" />}
-                    <span>
-                      {isLive
-                        ? isAr
-                          ? 'متصل'
-                          : 'LIVE'
-                        : needsKey
-                          ? isAr
-                            ? 'مفتاح مطلوب'
-                            : 'KEY NEEDED'
-                          : isAr
-                            ? 'خطأ'
-                            : 'ERROR'}
-                    </span>
+                    {isLive ? (
+                      <CheckCircle2 className="w-3 h-3" />
+                    ) : needsKey || isAuthError ? (
+                      <KeyRound className="w-3 h-3" />
+                    ) : (
+                      <WifiOff className="w-3 h-3" />
+                    )}
+                    <span>{badgeLabel}</span>
                   </span>
                 </div>
               );
@@ -942,6 +1031,7 @@ export function IraqThreatMapSection({ lang = 'ar', standalone = false }) {
                   <div className="space-y-2.5">
                     {threatTypes.slice(0, 5).map((item) => {
                       const pct = Math.max(8, Math.round((item.count / maxThreatCount) * 100));
+                      const ttDisplay = getThreatTypeDisplay(item.type, item.typeAr);
                       return (
                         <button
                           key={item.type}
@@ -954,11 +1044,11 @@ export function IraqThreatMapSection({ lang = 'ar', standalone = false }) {
                           }
                           className="w-full text-start group"
                         >
-                          <div className="flex items-center justify-between text-xs mb-1">
-                            <span className="text-purple-100 group-hover:text-amber-300 transition-colors font-medium">
-                              {item.type}
+                          <div className="flex items-center justify-between gap-2 text-xs mb-1">
+                            <span className="text-purple-100 group-hover:text-amber-300 transition-colors font-medium truncate">
+                              {isAr ? `${ttDisplay.en} — ${ttDisplay.ar}` : ttDisplay.en}
                             </span>
-                            <span className="font-mono text-amber-300 font-bold">{item.count}</span>
+                            <span className="font-mono text-amber-300 font-bold shrink-0">{item.count}</span>
                           </div>
                           <div className="h-2 rounded-full bg-purple-950/80 overflow-hidden border border-purple-500/20">
                             <div
@@ -1132,11 +1222,14 @@ export function IraqThreatMapSection({ lang = 'ar', standalone = false }) {
                 className="rounded-xl bg-[#0F112A] border border-purple-400/30 px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
               >
                 <option value="all">{isAr ? 'كل أنواع التهديدات' : 'All Threat Types'}</option>
-                {threatTypes.map((tt) => (
-                  <option key={tt.type} value={tt.type}>
-                    {tt.type} ({tt.count})
-                  </option>
-                ))}
+                {threatTypes.map((tt) => {
+                  const ttDisplay = getThreatTypeDisplay(tt.type, tt.typeAr);
+                  return (
+                    <option key={tt.type} value={tt.type}>
+                      {isAr ? `${ttDisplay.en} — ${ttDisplay.ar} (${tt.count})` : `${ttDisplay.en} (${tt.count})`}
+                    </option>
+                  );
+                })}
               </select>
 
               {/* Governorate Filter */}
@@ -1216,7 +1309,12 @@ export function IraqThreatMapSection({ lang = 'ar', standalone = false }) {
                                 {rec.indicatorValue}
                               </div>
                               <div className="text-white font-medium line-clamp-1 mt-0.5">{rec.title}</div>
-                              <div className="text-[11px] text-slate-400">{rec.threatType}</div>
+                              <div className="text-[11px] text-slate-400">
+                                {(() => {
+                                  const tt = getThreatTypeDisplay(rec.threatType, rec.threatTypeAr);
+                                  return isAr ? `${tt.en} — ${tt.ar}` : tt.en;
+                                })()}
+                              </div>
                             </td>
                             <td className="py-3 px-3 whitespace-nowrap">
                               <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${clsMeta.badge}`}>
@@ -1274,6 +1372,12 @@ export function IraqThreatMapSection({ lang = 'ar', standalone = false }) {
                         </div>
                         <div className="font-mono text-xs text-amber-300 font-semibold break-all">{rec.indicatorValue}</div>
                         <div className="text-xs font-semibold text-white">{rec.title}</div>
+                        <div className="text-[11px] text-purple-200/80">
+                          {(() => {
+                            const tt = getThreatTypeDisplay(rec.threatType, rec.threatTypeAr);
+                            return isAr ? `${tt.en} — ${tt.ar}` : tt.en;
+                          })()}
+                        </div>
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 pt-1 border-t border-purple-500/15">
                           <span>{rec.source} • {formatShortDate(rec.observedAt, lang)}</span>
                           <span className="font-mono text-amber-300">{rec.confidenceScore}%</span>
@@ -1293,110 +1397,280 @@ export function IraqThreatMapSection({ lang = 'ar', standalone = false }) {
         </div>
       </div>
 
-      {/* Record Inspection Modal (Read-Only Detail View) */}
-      {selectedRecord && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
-          onClick={() => setSelectedRecord(null)}
-        >
+      {/* Record Inspection Modal (Preserves Exact Dark Purple Design + Ordered Beginner Friendly Explanation) */}
+      {selectedRecord && (() => {
+        const clsMeta = CLASSIFICATION_STYLES[selectedRecord.classification] || CLASSIFICATION_STYLES.Unverified;
+        const attrMeta = ATTRIBUTION_STYLES[selectedRecord.attributionScope] || ATTRIBUTION_STYLES.global_threat;
+        const sevMeta = SEVERITY_STYLES[selectedRecord.severity] || SEVERITY_STYLES.Unknown;
+        const ttDisplay = getThreatTypeDisplay(selectedRecord.threatType, selectedRecord.threatTypeAr);
+        const guide = getBeginnerThreatGuide(selectedRecord.threatType, lang);
+        const hasValidRef = isValidOfficialRecordUrl(selectedRecord.referenceUrl);
+        const govObj = selectedRecord.governorate ? govById[selectedRecord.governorate] : null;
+        const notAvailableLabel = isAr ? 'غير متوفر' : 'Not Available';
+
+        return (
           <div
-            onClick={(e) => e.stopPropagation()}
-            dir={isAr ? 'rtl' : 'ltr'}
-            className="w-full max-w-xl rounded-2xl border border-purple-400/40 bg-[#0A091B] p-5 sm:p-6 shadow-2xl space-y-4 text-slate-100"
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md"
+            onClick={() => setSelectedRecord(null)}
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                      (CLASSIFICATION_STYLES[selectedRecord.classification] || CLASSIFICATION_STYLES.Unverified).badge
-                    }`}
-                  >
-                    {isAr
-                      ? (CLASSIFICATION_STYLES[selectedRecord.classification] || CLASSIFICATION_STYLES.Unverified).ar
-                      : selectedRecord.classification}
-                  </span>
-                  <span
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
-                      (ATTRIBUTION_STYLES[selectedRecord.attributionScope] || ATTRIBUTION_STYLES.global_threat).cls
-                    }`}
-                  >
-                    {isAr
-                      ? (ATTRIBUTION_STYLES[selectedRecord.attributionScope] || ATTRIBUTION_STYLES.global_threat).ar
-                      : (ATTRIBUTION_STYLES[selectedRecord.attributionScope] || ATTRIBUTION_STYLES.global_threat).en}
-                  </span>
-                </div>
-                <h4 className="font-display text-base sm:text-lg font-bold text-white">{selectedRecord.title}</h4>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedRecord(null)}
-                className="p-1.5 rounded-lg border border-white/10 text-slate-400 hover:text-white"
-                aria-label="Close details"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+            <div
+              onClick={(e) => e.stopPropagation()}
+              dir={isAr ? 'rtl' : 'ltr'}
+              data-testid="iraq-cti-detail-modal"
+              className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-purple-400/40 bg-[#0A091B] p-5 sm:p-6 shadow-2xl space-y-4 text-slate-100"
+            >
+              {/* 1. Threat Name & ID + 2. Severity Badge (Strictly Separated from Confidence) */}
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-2 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* Severity Badge */}
+                    <span
+                      data-testid="modal-severity-badge"
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${sevMeta.badge}`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${sevMeta.dot}`} />
+                      <span>
+                        {isAr ? `الخطورة: ${sevMeta.ar}` : `Severity: ${sevMeta.en}`}
+                      </span>
+                    </span>
 
-            <div className="grid grid-cols-2 gap-3 text-xs rounded-xl bg-[#11122C] border border-purple-500/20 p-3.5">
-              <div>
-                <div className="text-slate-400">{isAr ? 'المؤشر' : 'Indicator'}</div>
-                <div className="font-mono text-amber-300 font-semibold break-all mt-0.5">
-                  {selectedRecord.indicatorValue}
-                </div>
-              </div>
-              <div>
-                <div className="text-slate-400">{isAr ? 'نوع التهديد' : 'Threat Type'}</div>
-                <div className="text-white font-semibold mt-0.5">{selectedRecord.threatType}</div>
-              </div>
-              <div>
-                <div className="text-slate-400">{isAr ? 'المصدر' : 'Source'}</div>
-                <div className="text-purple-200 font-semibold mt-0.5">{selectedRecord.source}</div>
-              </div>
-              <div>
-                <div className="text-slate-400">{isAr ? 'درجة الثقة / التاريخ' : 'Confidence / Date'}</div>
-                <div className="text-white font-mono mt-0.5">
-                  {selectedRecord.confidenceScore}% • {formatShortDate(selectedRecord.observedAt, lang)}
-                </div>
-              </div>
-            </div>
+                    {/* Classification Badge */}
+                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${clsMeta.badge}`}>
+                      {isAr ? clsMeta.ar : selectedRecord.classification}
+                    </span>
 
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">{selectedRecord.summary}</p>
+                    {/* Attribution Scope Badge */}
+                    <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${attrMeta.cls}`}>
+                      {isAr ? attrMeta.ar : attrMeta.en}
+                    </span>
+                  </div>
 
-            {selectedRecord.governorate && selectedRecord.governorateEvidence && (
-              <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 p-3 text-xs text-amber-100 space-y-1">
-                <div className="font-bold text-amber-300">
-                  {isAr ? 'دليل الإسناد الجغرافي للمحافظة:' : 'Governorate Attribution Evidence:'}
+                  <h4 className="font-display text-base sm:text-lg font-bold text-white leading-snug">
+                    {selectedRecord.title || notAvailableLabel}
+                  </h4>
+                  <div className="text-[11px] font-mono text-amber-300/90 break-all" dir="ltr">
+                    {selectedRecord.indicatorValue || notAvailableLabel}
+                  </div>
                 </div>
-                <div>{selectedRecord.governorateEvidence}</div>
-              </div>
-            )}
 
-            <div className="flex items-center justify-between pt-2 border-t border-white/10">
-              {selectedRecord.referenceUrl ? (
-                <a
-                  href={selectedRecord.referenceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300 hover:text-amber-200"
+                <button
+                  type="button"
+                  onClick={() => setSelectedRecord(null)}
+                  className="p-1.5 rounded-lg border border-white/10 text-slate-400 hover:text-white shrink-0"
+                  aria-label={isAr ? 'إغلاق التفاصيل' : 'Close details'}
                 >
-                  <span>{isAr ? 'فتح المرجع الرسمي' : 'Open Official Reference'}</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              ) : (
-                <span />
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* 3. Core Verified Threat Information */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs rounded-xl bg-[#11122C] border border-purple-500/20 p-3.5">
+                <div>
+                  <div className="text-slate-400">
+                    {isAr ? 'مؤشر التهديد (CVE / IP / Domain)' : 'Indicator (CVE / IP / Domain)'}
+                  </div>
+                  <div className="font-mono text-amber-300 font-semibold break-all mt-0.5" dir="ltr">
+                    {selectedRecord.indicatorValue || notAvailableLabel}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-slate-400">{isAr ? 'مصدر المعلومة' : 'Intelligence Source'}</div>
+                  <div className="text-purple-200 font-semibold mt-0.5">
+                    {Array.isArray(selectedRecord.corroboratingSources) && selectedRecord.corroboratingSources.length > 1
+                      ? selectedRecord.corroboratingSources.join(' • ')
+                      : selectedRecord.source || notAvailableLabel}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-slate-400">{isAr ? 'تاريخ الرصد / التحديث' : 'Observed / Updated Date'}</div>
+                  <div className="text-white font-mono mt-0.5">
+                    {formatDateTime(selectedRecord.observedAt, lang)}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-slate-400">
+                    {isAr ? 'درجة الثقة في المصدر (منفصلة عن الخطورة)' : 'Source Confidence (Distinct from Severity)'}
+                  </div>
+                  <div className="text-white font-mono mt-0.5">
+                    {Number.isFinite(Number(selectedRecord.confidenceScore))
+                      ? `${selectedRecord.confidenceScore}% (${selectedRecord.confidenceLabel || notAvailableLabel})`
+                      : notAvailableLabel}
+                  </div>
+                </div>
+
+                <div className="sm:col-span-2 pt-2 border-t border-purple-500/15 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-slate-400">{isAr ? 'المحافظة الموثّقة: ' : 'Verified Governorate: '}</span>
+                    <span className="text-slate-200 font-medium">
+                      {govObj ? (isAr ? govObj.nameAr : govObj.nameEn) : notAvailableLabel}
+                    </span>
+                  </div>
+                  {selectedRecord.severityBasis && (
+                    <span className="text-[11px] text-purple-200/80">
+                      {isAr ? selectedRecord.severityBasis.ar : selectedRecord.severityBasis.en}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* 4. Bilingual Threat Type (English + Arabic) */}
+              <div className="rounded-xl bg-[#11122C] border border-purple-400/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="text-xs text-slate-400">
+                  {isAr ? 'نوع التهديد (بالإنجليزية والعربية)' : 'Threat Type (English & Arabic)'}
+                </div>
+                <div className="text-xs sm:text-sm font-bold text-white flex flex-wrap items-center gap-2">
+                  <span dir="ltr" className="text-amber-300 font-mono">
+                    {ttDisplay.en}
+                  </span>
+                  <span className="text-purple-400" aria-hidden="true">
+                    —
+                  </span>
+                  <span className="text-purple-100">{ttDisplay.ar}</span>
+                </div>
+              </div>
+
+              {/* Verified Source Summary (Clearly Labeled as Official Feed Data) */}
+              <div className="rounded-xl border border-purple-500/20 bg-[#0D0E24] p-3.5 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-purple-200 flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>{isAr ? 'الملخص المؤكد من المصدر الرسمي' : 'Verified Official Source Summary'}</span>
+                  </span>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-400/30 text-emerald-300">
+                    {selectedRecord.source || notAvailableLabel}
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  {selectedRecord.summary || notAvailableLabel}
+                </p>
+              </div>
+
+              {selectedRecord.governorate && selectedRecord.governorateEvidence && (
+                <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 p-3 text-xs text-amber-100 space-y-1">
+                  <div className="font-bold text-amber-300">
+                    {isAr ? 'دليل الإسناد الجغرافي للمحافظة:' : 'Governorate Attribution Evidence:'}
+                  </div>
+                  <div>{selectedRecord.governorateEvidence}</div>
+                </div>
               )}
-              <button
-                type="button"
-                onClick={() => setSelectedRecord(null)}
-                className="px-4 py-1.5 rounded-xl bg-purple-600/80 hover:bg-purple-500 text-xs font-semibold text-white"
+
+              {/* 5–8. Beginner Friendly Explanation Section (Clearly Distinguished From Source Facts) */}
+              <div
+                data-testid="beginner-friendly-section"
+                className="rounded-2xl border border-purple-400/35 bg-gradient-to-b from-[#13102F]/95 to-[#0D0B22]/95 p-4 sm:p-5 space-y-3.5"
               >
-                {isAr ? 'إغلاق' : 'Close'}
-              </button>
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-purple-400/20">
+                  <div className="flex items-center gap-2">
+                    <span className="w-7 h-7 rounded-lg bg-purple-500/20 border border-purple-400/40 flex items-center justify-center text-amber-300 shrink-0">
+                      <Info className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <h5 className="text-sm font-bold text-white">
+                        {isAr
+                          ? 'افهم التهديد ببساطة | Beginner Friendly Explanation'
+                          : 'Beginner Friendly Explanation | افهم التهديد ببساطة'}
+                      </h5>
+                      <p className="text-[11px] text-purple-200/75">
+                        {isAr
+                          ? 'تفسير تعليمي مبسّط لغير المتخصصين (منفصل عن نص المصدر الرسمي أعلاه)'
+                          : 'Simplified educational explanation for non-specialists (distinct from official source facts above)'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 5. ما معنى هذا التهديد؟ */}
+                <div className="rounded-xl bg-[#0B0A1F]/80 border border-purple-500/20 p-3 space-y-1">
+                  <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                    <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isAr ? 'ما معنى هذا التهديد؟' : 'What does this threat mean?'}</span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">{guide.whatIsIt}</p>
+                </div>
+
+                {/* 6. كيف يحدث؟ */}
+                <div className="rounded-xl bg-[#0B0A1F]/80 border border-purple-500/20 p-3 space-y-1">
+                  <div className="text-xs font-bold text-purple-200 flex items-center gap-1.5">
+                    <Activity className="w-3.5 h-3.5 text-purple-300 shrink-0" />
+                    <span>{isAr ? 'كيف يحدث؟' : 'How does it happen?'}</span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">{guide.howItWorks}</p>
+                </div>
+
+                {/* 7. ما الأضرار المحتملة؟ + مثال واقعي + من قد يتأثر به؟ */}
+                <div className="rounded-xl bg-[#0B0A1F]/80 border border-purple-500/20 p-3 space-y-2.5">
+                  <div className="space-y-1">
+                    <div className="text-xs font-bold text-rose-300 flex items-center gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isAr ? 'ما الأضرار المحتملة؟' : 'What are the potential harms?'}</span>
+                    </div>
+                    <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">{guide.potentialHarm}</p>
+                  </div>
+
+                  <div className="pt-2 border-t border-purple-500/15 space-y-1">
+                    <div className="text-xs font-bold text-amber-200 flex items-center gap-1.5">
+                      <Lightbulb className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                      <span>{isAr ? 'مثال من الحياة الواقعية:' : 'Real-Life Example:'}</span>
+                    </div>
+                    <p className="text-xs text-slate-300 leading-relaxed">{guide.realLifeExample}</p>
+                  </div>
+
+                  <div className="pt-2 border-t border-purple-500/15 space-y-1">
+                    <div className="text-xs font-bold text-sky-200 flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                      <span>{isAr ? 'من الأشخاص أو الجهات التي قد تتأثر به؟' : 'Who might be affected?'}</span>
+                    </div>
+                    <p className="text-xs text-slate-300 leading-relaxed">{guide.whoIsAffected}</p>
+                  </div>
+                </div>
+
+                {/* 8. كيف أحمي نفسي؟ */}
+                <div className="rounded-xl bg-emerald-950/25 border border-emerald-400/30 p-3 space-y-1.5">
+                  <div className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                    <Shield className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isAr ? 'كيف أحمي نفسي؟' : 'How can I protect myself?'}</span>
+                  </div>
+                  <ul className="space-y-1.5 text-xs sm:text-sm text-emerald-50/90 leading-relaxed list-disc list-inside">
+                    {guide.howToProtect.map((step, i) => (
+                      <li key={i}>{step}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              {/* 9. Official Reference Button (Validated Record-Specific Link in New Tab) */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
+                {hasValidRef ? (
+                  <a
+                    href={selectedRecord.referenceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="modal-official-ref-link"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-amber-400/45 bg-amber-500/15 hover:bg-amber-500/25 text-xs font-bold text-amber-200 transition-colors"
+                  >
+                    <span>{isAr ? 'فتح المرجع الرسمي' : 'Open Official Reference'}</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                ) : (
+                  <span className="text-xs text-slate-400">
+                    {isAr ? 'المرجع الرسمي: غير متوفر لهذا السجل' : 'Official Reference: Not Available'}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedRecord(null)}
+                  className="px-4 py-2 rounded-xl bg-purple-600/80 hover:bg-purple-500 text-xs font-semibold text-white transition-colors"
+                >
+                  {isAr ? 'إغلاق' : 'Close'}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </section>
   );
 }

@@ -64,17 +64,55 @@ const AUTHORITATIVE_OTX_AUTHORS = new Set([
   'sentinelone'
 ]);
 
-const AUTO_SYNC_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes to respect API rate limits
+const AUTO_SYNC_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes default for OTX & CISA KEV
+const SOURCE_SYNC_INTERVAL_MS = {
+  otx: 30 * 60 * 1000, // 30 minutes
+  cisa_kev: 30 * 60 * 1000, // 30 minutes
+  abuseipdb: 6 * 60 * 60 * 1000 // 6 hours (protects AbuseIPDB free tier 5/day blacklist quota)
+};
 const MANUAL_SYNC_COOLDOWN_MS = 2 * 60 * 1000; // 2 minutes between forced admin syncs
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 45;
 
 let lastSyncCompletedAt = 0;
 let inFlightSyncPromise = null;
+const lastSourceSuccessAt = new Map();
 const queryRateLimitByIp = new Map();
+
+export const THREAT_TYPE_LABELS = {
+  'OS Command Injection': { en: 'OS Command Injection', ar: 'حقن أوامر نظام التشغيل' },
+  'SQL Injection': { en: 'SQL Injection', ar: 'حقن قواعد البيانات (SQL)' },
+  'Remote Code Execution': { en: 'Remote Code Execution', ar: 'تنفيذ شيفرة برمجية عن بُعد' },
+  'Authentication Bypass': { en: 'Authentication Bypass', ar: 'تجاوز المصادقة وتسجيل الدخول' },
+  'Privilege Escalation': { en: 'Privilege Escalation', ar: 'تصعيد الصلاحيات' },
+  'Path Traversal': { en: 'Path Traversal', ar: 'تجاوز المسارات والوصول لملفات النظام' },
+  'Cross-Site Scripting (XSS)': { en: 'Cross-Site Scripting (XSS)', ar: 'حقن شيفرات في المتصفح (XSS)' },
+  'Server-Side Request Forgery (SSRF)': { en: 'Server-Side Request Forgery (SSRF)', ar: 'تزوير طلبات الخادم (SSRF)' },
+  Ransomware: { en: 'Ransomware', ar: 'برمجيات الفدية' },
+  Phishing: { en: 'Phishing', ar: 'التصيد الإلكتروني' },
+  Malware: { en: 'Malware', ar: 'برمجيات خبيثة' },
+  'Brute Force': { en: 'Brute Force', ar: 'هجوم تخمين كلمات المرور' },
+  'Brute Force / Scanning': { en: 'Brute Force', ar: 'هجوم تخمين كلمات المرور والفحص العشوائي' },
+  'Data Breach': { en: 'Data Breach', ar: 'تسريب البيانات' },
+  DDoS: { en: 'DDoS', ar: 'هجوم حجب الخدمة الموزّع (DDoS)' },
+  'APT / Intrusion': { en: 'APT / Intrusion', ar: 'تسلل متقدم ومستمر (APT)' },
+  'Malicious IP': { en: 'Malicious IP', ar: 'عنوان إنترنت مشبوه أو ضار' },
+  'Exploited Vulnerability': { en: 'Exploited Vulnerability', ar: 'ثغرة أمنية مستغلّة فعلياً' },
+  'Suspicious Activity': { en: 'Suspicious Activity', ar: 'نشاط مشبوه' }
+};
+
+export function getThreatTypeBilingual(threatType) {
+  const raw = String(threatType || '').trim();
+  if (THREAT_TYPE_LABELS[raw]) return THREAT_TYPE_LABELS[raw];
+  return {
+    en: raw || 'Unclassified Threat',
+    ar: 'تهديد أمني غير مصنّف'
+  };
+}
 
 export function resetIraqCtiRateLimitForTests() {
   queryRateLimitByIp.clear();
+  lastSourceSuccessAt.clear();
   lastSyncCompletedAt = 0;
   inFlightSyncPromise = null;
 }
@@ -207,16 +245,165 @@ export function extractExplicitGovernorateEvidence(text, { allowAttribution = fa
   return { governorate: null, governorateEvidence: null };
 }
 
-function inferThreatType(text, fallback = 'Suspicious Activity') {
+export function inferThreatType(text, fallback = 'Suspicious Activity', { cwes = [], knownRansomware = false } = {}) {
+  const cweSet = new Set(
+    (Array.isArray(cwes) ? cwes : [])
+      .map((c) => String(c || '').trim().toUpperCase())
+      .filter(Boolean)
+  );
   const t = String(text || '').toLowerCase();
-  if (/ransomware|lockbit|blackcat|akira|clop|ransom/.test(t)) return 'Ransomware';
-  if (/phish|credential|spoof|lure|smishing/.test(t)) return 'Phishing';
+
+  // Confirmed ransomware campaign use takes top priority when flagged by authoritative advisory
+  if (knownRansomware) return 'Ransomware';
+
+  // 1. Specific vulnerability / attack classes derived strictly from CWE or official text
+  if (cweSet.has('CWE-78') || /os command injection|command injection|shell command injection/.test(t)) {
+    return 'OS Command Injection';
+  }
+  if (cweSet.has('CWE-89') || /sql injection|\bsqli\b/.test(t)) {
+    return 'SQL Injection';
+  }
+  if (
+    cweSet.has('CWE-22') ||
+    cweSet.has('CWE-23') ||
+    /path traversal|directory traversal|arbitrary file (read|write|upload|download)/.test(t)
+  ) {
+    return 'Path Traversal';
+  }
+  if (
+    cweSet.has('CWE-287') ||
+    cweSet.has('CWE-288') ||
+    cweSet.has('CWE-306') ||
+    /authentication bypass|auth bypass|improper authentication|missing authentication/.test(t)
+  ) {
+    return 'Authentication Bypass';
+  }
+  if (cweSet.has('CWE-269') || cweSet.has('CWE-266') || /privilege escalation|elevation of privilege/.test(t)) {
+    return 'Privilege Escalation';
+  }
+  if (cweSet.has('CWE-79') || /cross-site scripting|\bxss\b/.test(t)) {
+    return 'Cross-Site Scripting (XSS)';
+  }
+  if (cweSet.has('CWE-918') || /server-side request forgery|\bssrf\b/.test(t)) {
+    return 'Server-Side Request Forgery (SSRF)';
+  }
+  if (
+    cweSet.has('CWE-94') ||
+    cweSet.has('CWE-502') ||
+    /remote code execution|arbitrary code execution|\brce\b|code injection|deserialization of untrusted/.test(t)
+  ) {
+    return 'Remote Code Execution';
+  }
+
+  // 2. Threat campaign & network threat classes
+  if (knownRansomware || /ransomware|lockbit|blackcat|akira|clop|ransom/.test(t)) return 'Ransomware';
+  if (/phish|credential harvest|spoof|lure|smishing/.test(t)) return 'Phishing';
+  if (/data breach|data leak|exfiltration|information disclosure|sensitive information/.test(t)) return 'Data Breach';
   if (/apt|espionage|oilrig|muddywater|apt34|apt33|intrusion|backdoor/.test(t)) return 'APT / Intrusion';
-  if (/botnet|c2|command and control|cobalt|trojan|malware|stealer|rat\b/.test(t)) return 'Malware';
+  if (/botnet|c2|command and control|cobalt|trojan|malware|stealer|\brat\b|spyware/.test(t)) return 'Malware';
   if (/ddos|denial of service|flood|amplification/.test(t)) return 'DDoS';
-  if (/brute|ssh|rdp|scanner|port scan|credential stuffing/.test(t)) return 'Brute Force / Scanning';
-  if (/cve-\d{4}-\d+|vulnerabilit|zero-day|rce|exploit/.test(t)) return 'Exploited Vulnerability';
+  if (/brute[- ]?force|ssh brute|rdp brute|credential stuffing|password spray/.test(t)) return 'Brute Force';
+  if (/malicious ip|reported ip|abuseipdb/.test(t)) return 'Malicious IP';
+  if (/cve-\d{4}-\d+|vulnerabilit|zero-day|exploit/.test(t)) return 'Exploited Vulnerability';
   return fallback;
+}
+
+/**
+ * Derive explicit severity strictly separate from source confidenceScore.
+ * Never equates confidenceScore with severity; returns null ("Not Available") when source provides no severity evidence.
+ */
+export function deriveRecordSeverity(rec) {
+  if (!rec || typeof rec !== 'object') {
+    return { severity: null, severityAr: 'غير متوفر', severityEn: 'Not Available', severityBasis: null };
+  }
+
+  const srcKey = String(rec.sourceKey || '').toLowerCase();
+  const tt = String(rec.threatType || '');
+
+  // AbuseIPDB /blacklist provides abuseConfidenceScore ONLY (no severity rating)
+  if (srcKey === 'abuseipdb') {
+    return {
+      severity: null,
+      severityAr: 'غير متوفر',
+      severityEn: 'Not Available',
+      severityBasis: {
+        ar: 'مصدر AbuseIPDB يوفر نسبة الثقة بالبلاغات فقط ولا يصدر تقييم خطورة CVSS.',
+        en: 'AbuseIPDB provides abuse confidence score only and does not publish a CVSS severity rating.'
+      }
+    };
+  }
+
+  // CISA KEV contains actively exploited vulnerabilities (severity reflects confirmed active exploitation + impact class)
+  if (srcKey === 'cisa_kev') {
+    const isCriticalClass = [
+      'OS Command Injection',
+      'Remote Code Execution',
+      'SQL Injection',
+      'Authentication Bypass',
+      'Privilege Escalation',
+      'Ransomware'
+    ].includes(tt);
+    if (isCriticalClass) {
+      return {
+        severity: 'Critical',
+        severityAr: 'حرجة',
+        severityEn: 'Critical',
+        severityBasis: {
+          ar: 'ثغرة مستغلّة فعلياً في كتالوج CISA KEV ضمن فئة تنفيذ الأوامر أو السيطرة الكاملة أو الفدية.',
+          en: 'Actively exploited in the CISA KEV catalog within a high-impact execution, auth-bypass, or ransomware class.'
+        }
+      };
+    }
+    return {
+      severity: 'High',
+      severityAr: 'عالية',
+      severityEn: 'High',
+      severityBasis: {
+        ar: 'ثغرة مؤكدة الاستغلال الفعلي في كتالوج CISA KEV وتتطلب تحديثاً عاجلاً.',
+        en: 'Confirmed actively exploited vulnerability in the CISA KEV catalog requiring urgent remediation.'
+      }
+    };
+  }
+
+  // AlienVault OTX pulses: never assign severity to Unverified reports
+  if (srcKey === 'otx') {
+    if (rec.classification === 'Unverified') {
+      return {
+        severity: null,
+        severityAr: 'غير متوفر',
+        severityEn: 'Not Available',
+        severityBasis: {
+          ar: 'التقرير غير مؤكد في المصدر، لذا لا تُسند له درجة خطورة افتراضية.',
+          en: 'Report is unverified in source; no arbitrary severity rating is assigned.'
+        }
+      };
+    }
+    if (
+      rec.classification === 'Verified Incident' ||
+      ['Ransomware', 'APT / Intrusion', 'Remote Code Execution', 'OS Command Injection', 'Data Breach'].includes(tt)
+    ) {
+      return {
+        severity: 'High',
+        severityAr: 'عالية',
+        severityEn: 'High',
+        severityBasis: {
+          ar: 'مصنّف بناءً على طبيعة التهديد ومؤشرات النبضة الموثّقة في AlienVault OTX.',
+          en: 'Derived from documented threat class and pulse evidence in AlienVault OTX.'
+        }
+      };
+    }
+    return {
+      severity: 'Medium',
+      severityAr: 'متوسطة',
+      severityEn: 'Medium',
+      severityBasis: {
+        ar: 'مؤشر تهديد عام من AlienVault OTX يتطلب المراقبة والتحقق.',
+        en: 'Threat intelligence indicator from AlienVault OTX requiring monitoring and validation.'
+      }
+    };
+  }
+
+  return { severity: null, severityAr: 'غير متوفر', severityEn: 'Not Available', severityBasis: null };
 }
 
 function confidenceLabelFromScore(score) {
@@ -230,16 +417,20 @@ function safeIsoDate(value) {
   return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
 }
 
-function safeHttpUrl(url) {
+export function validateOfficialReferenceUrl(url) {
   try {
     const parsed = new URL(String(url || '').trim());
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-      return parsed.toString();
-    }
-    return null;
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    // Reject bare homepages — official reference must point to a specific record/advisory path
+    if (!parsed.pathname || parsed.pathname === '/' || parsed.pathname.trim() === '') return null;
+    return parsed.toString();
   } catch {
     return null;
   }
+}
+
+function safeHttpUrl(url) {
+  return validateOfficialReferenceUrl(url);
 }
 
 /**
@@ -276,7 +467,7 @@ export function normalizeAbuseIpRecord(entry, ingestedAt = new Date().toISOStrin
     sourceKey: 'abuseipdb',
     classification,
     attributionScope: 'iraq_origin_ip',
-    threatType: 'Brute Force / Scanning',
+    threatType: 'Malicious IP',
     indicatorType,
     indicatorValue: ipCheck.ip,
     title,
@@ -287,7 +478,7 @@ export function normalizeAbuseIpRecord(entry, ingestedAt = new Date().toISOStrin
     confidenceLabel: confidenceLabelFromScore(score),
     observedAt: safeIsoDate(entry.lastReportedAt),
     ingestedAt,
-    referenceUrl: `https://www.abuseipdb.com/check/${encodeURIComponent(ipCheck.ip)}`
+    referenceUrl: validateOfficialReferenceUrl(`https://www.abuseipdb.com/check/${encodeURIComponent(ipCheck.ip)}`)
   };
 }
 
@@ -424,6 +615,11 @@ export function normalizeCisaKevEntry(vuln, ingestedAt = new Date().toISOString(
   const desc = scrubPii(vuln.shortDescription || '');
   const action = scrubPii(vuln.requiredAction || '');
   const isRansomware = String(vuln.knownRansomwareCampaignUse || '').toLowerCase() === 'known';
+  const cwes = Array.isArray(vuln.cwes) ? vuln.cwes : [];
+  const detectedThreatType = inferThreatType(`${name} ${desc}`, 'Exploited Vulnerability', {
+    cwes,
+    knownRansomware: isRansomware
+  });
 
   const title = `${cve} — ${vendor} ${product}: ${name}`.slice(0, 180);
   const summary = `${desc}${action ? ` Required action: ${action}` : ''} [Global CISA KEV advisory — relevant for defensive patching in Iraq; not an Iraq-specific breach.]`.slice(
@@ -445,7 +641,7 @@ export function normalizeCisaKevEntry(vuln, ingestedAt = new Date().toISOString(
     sourceKey: 'cisa_kev',
     classification: 'Threat Intelligence',
     attributionScope: 'global_threat',
-    threatType: isRansomware ? 'Ransomware' : 'Exploited Vulnerability',
+    threatType: detectedThreatType,
     indicatorType: 'cve',
     indicatorValue: cve,
     title,
@@ -456,11 +652,44 @@ export function normalizeCisaKevEntry(vuln, ingestedAt = new Date().toISOString(
     confidenceLabel: 'High',
     observedAt: safeIsoDate(vuln.dateAdded),
     ingestedAt,
-    referenceUrl: `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cve)}`
+    referenceUrl: validateOfficialReferenceUrl(`https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cve)}`)
   };
 }
 
-async function fetchJsonWithTimeout(url, headers = {}, timeoutMs = 8000) {
+export function classifyUpstreamError(err, sourceName) {
+  const code = Number(err?.statusCode || 0);
+  if (code === 401 || code === 403) {
+    return {
+      status: 'auth_error',
+      errorMessage: `${sourceName}: API key invalid, unauthorized, or expired (HTTP ${code}).`
+    };
+  }
+  if (code === 429) {
+    const retryNote = err?.retryAfter ? ` Retry after ${err.retryAfter}s.` : '';
+    return {
+      status: 'rate_limited',
+      errorMessage: `${sourceName}: API rate limit exceeded (HTTP 429).${retryNote}`
+    };
+  }
+  const msg = String(err?.message || '').toLowerCase();
+  const isNetworkOrTimeout =
+    err?.name === 'TimeoutError' ||
+    err?.name === 'AbortError' ||
+    !code ||
+    /timeout|aborted|fetch failed|enotfound|econnrefused|econnreset|network/.test(msg);
+  if (isNetworkOrTimeout) {
+    return {
+      status: 'offline',
+      errorMessage: `${sourceName}: Connection timed out or upstream unreachable.`
+    };
+  }
+  return {
+    status: 'error',
+    errorMessage: `${sourceName}: Upstream error (HTTP ${code}).`
+  };
+}
+
+async function fetchJsonWithTimeout(url, headers = {}, timeoutMs = 8500) {
   const res = await fetch(url, {
     headers: {
       Accept: 'application/json',
@@ -472,14 +701,20 @@ async function fetchJsonWithTimeout(url, headers = {}, timeoutMs = 8000) {
   if (!res.ok) {
     const err = new Error(`HTTP ${res.status}`);
     err.statusCode = res.status;
+    const retryAfter = res.headers?.get?.('retry-after');
+    if (retryAfter) err.retryAfter = retryAfter;
     throw err;
   }
   return res.json();
 }
 
-async function syncCisaKevSource(ingestedAt) {
+async function syncCisaKevSource(ingestedAt, { force = false } = {}) {
   const sourceKey = 'cisa_kev';
   const sourceName = 'CISA KEV';
+  const lastOk = lastSourceSuccessAt.get(sourceKey) || 0;
+  if (!force && lastOk && Date.now() - lastOk < SOURCE_SYNC_INTERVAL_MS.cisa_kev) {
+    return null;
+  }
   try {
     const data = await fetchJsonWithTimeout(
       'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json',
@@ -494,6 +729,7 @@ async function syncCisaKevSource(ingestedAt) {
 
     const records = sorted.map((v) => normalizeCisaKevEntry(v, ingestedAt)).filter(Boolean);
     await dbUpsertIraqCtiRecords(records);
+    lastSourceSuccessAt.set(sourceKey, Date.now());
     return dbSaveIraqSyncState({
       sourceKey,
       sourceName,
@@ -503,18 +739,19 @@ async function syncCisaKevSource(ingestedAt) {
       errorMessage: null
     });
   } catch (err) {
+    const classified = classifyUpstreamError(err, sourceName);
     return dbSaveIraqSyncState({
       sourceKey,
       sourceName,
-      status: err.statusCode === 429 ? 'rate_limited' : 'error',
+      status: classified.status,
       recordsCount: 0,
       lastSyncedAt: ingestedAt,
-      errorMessage: `CISA KEV fetch failed: ${err.message}`
+      errorMessage: classified.errorMessage
     });
   }
 }
 
-async function syncOtxSource(ingestedAt) {
+async function syncOtxSource(ingestedAt, { force = false } = {}) {
   const sourceKey = 'otx';
   const sourceName = 'AlienVault OTX';
   const apiKey = String(process.env.OTX_API_KEY || '').trim();
@@ -528,6 +765,10 @@ async function syncOtxSource(ingestedAt) {
       errorMessage: 'OTX_API_KEY is not configured in backend environment variables.'
     });
   }
+  const lastOk = lastSourceSuccessAt.get(sourceKey) || 0;
+  if (!force && lastOk && Date.now() - lastOk < SOURCE_SYNC_INTERVAL_MS.otx) {
+    return null;
+  }
 
   try {
     const data = await fetchJsonWithTimeout(
@@ -538,6 +779,7 @@ async function syncOtxSource(ingestedAt) {
     const pulses = Array.isArray(data?.results) ? data.results : [];
     const records = pulses.map((p) => normalizeOtxPulse(p, ingestedAt)).filter(Boolean);
     await dbUpsertIraqCtiRecords(records);
+    lastSourceSuccessAt.set(sourceKey, Date.now());
     return dbSaveIraqSyncState({
       sourceKey,
       sourceName,
@@ -547,18 +789,19 @@ async function syncOtxSource(ingestedAt) {
       errorMessage: null
     });
   } catch (err) {
+    const classified = classifyUpstreamError(err, sourceName);
     return dbSaveIraqSyncState({
       sourceKey,
       sourceName,
-      status: err.statusCode === 429 ? 'rate_limited' : 'error',
+      status: classified.status,
       recordsCount: 0,
       lastSyncedAt: ingestedAt,
-      errorMessage: `AlienVault OTX fetch failed: ${err.message}`
+      errorMessage: classified.errorMessage
     });
   }
 }
 
-async function syncAbuseIpDbSource(ingestedAt) {
+async function syncAbuseIpDbSource(ingestedAt, { force = false } = {}) {
   const sourceKey = 'abuseipdb';
   const sourceName = 'AbuseIPDB v2';
   const apiKey = String(process.env.ABUSEIPDB_API_KEY || '').trim();
@@ -572,11 +815,15 @@ async function syncAbuseIpDbSource(ingestedAt) {
       errorMessage: 'ABUSEIPDB_API_KEY is not configured in backend environment variables.'
     });
   }
+  const lastOk = lastSourceSuccessAt.get(sourceKey) || 0;
+  if (!force && lastOk && Date.now() - lastOk < SOURCE_SYNC_INTERVAL_MS.abuseipdb) {
+    return null;
+  }
 
   try {
     const data = await fetchJsonWithTimeout(
       'https://api.abuseipdb.com/api/v2/blacklist?confidenceMinimum=75&limit=1000',
-      { Key: apiKey },
+      { Key: apiKey, Accept: 'application/json' },
       8500
     );
     const entries = Array.isArray(data?.data) ? data.data : [];
@@ -585,6 +832,7 @@ async function syncAbuseIpDbSource(ingestedAt) {
       .filter(Boolean)
       .slice(0, 60);
     await dbUpsertIraqCtiRecords(records);
+    lastSourceSuccessAt.set(sourceKey, Date.now());
     return dbSaveIraqSyncState({
       sourceKey,
       sourceName,
@@ -594,13 +842,14 @@ async function syncAbuseIpDbSource(ingestedAt) {
       errorMessage: null
     });
   } catch (err) {
+    const classified = classifyUpstreamError(err, sourceName);
     return dbSaveIraqSyncState({
       sourceKey,
       sourceName,
-      status: err.statusCode === 429 ? 'rate_limited' : 'error',
+      status: classified.status,
       recordsCount: 0,
       lastSyncedAt: ingestedAt,
-      errorMessage: `AbuseIPDB v2 fetch failed: ${err.message}`
+      errorMessage: classified.errorMessage
     });
   }
 }
@@ -622,14 +871,14 @@ export async function syncIraqThreatIntel({ force = false } = {}) {
   inFlightSyncPromise = (async () => {
     try {
       const results = await Promise.all([
-        syncOtxSource(ingestedAt),
-        syncAbuseIpDbSource(ingestedAt),
-        syncCisaKevSource(ingestedAt)
+        syncOtxSource(ingestedAt, { force }),
+        syncAbuseIpDbSource(ingestedAt, { force }),
+        syncCisaKevSource(ingestedAt, { force })
       ]);
       lastSyncCompletedAt = Date.now();
       return {
         syncedAt: ingestedAt,
-        sources: results
+        sources: results.filter(Boolean)
       };
     } finally {
       inFlightSyncPromise = null;
@@ -689,11 +938,123 @@ function applyFiltersToRecords(records, filters, nowMs = Date.now()) {
       if (rec.governorate !== filters.governorate) return false;
     }
     if (searchLower) {
-      const hay = `${rec.title} ${rec.summary} ${rec.indicatorValue} ${rec.source} ${rec.threatType}`.toLowerCase();
+      const hay = `${rec.title} ${rec.summary} ${rec.indicatorValue} ${rec.source} ${rec.threatType} ${rec.threatTypeAr || ''}`.toLowerCase();
       if (!hay.includes(searchLower)) return false;
     }
     return true;
   });
+}
+
+/**
+ * Deduplicate merged indicators across all 3 CTI sources (OTX, AbuseIPDB v2, CISA KEV)
+ * while preserving primary source attribution, original discovery date, and validated reference URL.
+ */
+export function deduplicateMergedRecords(records = []) {
+  const byCanonical = new Map();
+  const SOURCE_PRIORITY = { cisa_kev: 3, otx: 2, abuseipdb: 1 };
+
+  for (const raw of records) {
+    if (!raw) continue;
+    const indType = String(raw.indicatorType || '').toLowerCase();
+    const indVal = String(raw.indicatorValue || '').toLowerCase().trim();
+    const isCrossSourceMatchable = ['cve', 'ipv4', 'ipv6', 'domain', 'sha256', 'url'].includes(indType) && Boolean(indVal);
+    const key = isCrossSourceMatchable ? `${indType}|${indVal}` : raw.dedupeKey || raw.id;
+
+    if (!byCanonical.has(key)) {
+      byCanonical.set(key, {
+        ...raw,
+        corroboratingSources: [raw.source]
+      });
+      continue;
+    }
+
+    const existing = byCanonical.get(key);
+    const mergedSources = Array.from(new Set([...(existing.corroboratingSources || [existing.source]), raw.source]));
+    const incomingPriority = SOURCE_PRIORITY[raw.sourceKey] || 0;
+    const existingPriority = SOURCE_PRIORITY[existing.sourceKey] || 0;
+
+    // Preserve verified Iraq targeting attribution if either record carries stronger Iraq evidence
+    const prefersIncomingPrimary =
+      (raw.classification === 'Verified Incident' && existing.classification !== 'Verified Incident') ||
+      (incomingPriority > existingPriority && existing.classification !== 'Verified Incident');
+
+    const primary = prefersIncomingPrimary ? raw : existing;
+    const secondary = prefersIncomingPrimary ? existing : raw;
+
+    // Keep earliest genuine discovery timestamp if valid
+    const primaryTime = new Date(primary.observedAt).getTime();
+    const secondaryTime = new Date(secondary.observedAt).getTime();
+    const observedAt =
+      Number.isFinite(primaryTime) && Number.isFinite(secondaryTime)
+        ? new Date(Math.max(primaryTime, secondaryTime)).toISOString()
+        : primary.observedAt || secondary.observedAt;
+
+    byCanonical.set(key, {
+      ...primary,
+      governorate: primary.governorate || secondary.governorate || null,
+      governorateEvidence: primary.governorateEvidence || secondary.governorateEvidence || null,
+      referenceUrl: validateOfficialReferenceUrl(primary.referenceUrl) || validateOfficialReferenceUrl(secondary.referenceUrl),
+      confidenceScore: Math.max(Number(primary.confidenceScore || 0), Number(secondary.confidenceScore || 0)),
+      observedAt,
+      corroboratingSources: mergedSources
+    });
+  }
+
+  return Array.from(byCanonical.values()).sort(
+    (a, b) => new Date(b.observedAt || 0).getTime() - new Date(a.observedAt || 0).getTime()
+  );
+}
+
+/**
+ * Enrich each stored record with accurate bilingual threatType, separated severity vs confidence,
+ * and validated official referenceUrl (without altering PostgreSQL schema).
+ */
+export function enrichRecordForResponse(raw) {
+  if (!raw) return null;
+  let threatType = raw.threatType;
+
+  // Upgrade previously stored generic labels from real title/summary facts without inventing data
+  if (raw.sourceKey === 'cisa_kev' && (threatType === 'Exploited Vulnerability' || !threatType)) {
+    threatType = inferThreatType(`${raw.title} ${raw.summary}`, 'Exploited Vulnerability');
+  } else if (raw.sourceKey === 'abuseipdb' && threatType === 'Brute Force / Scanning') {
+    threatType = 'Malicious IP';
+  }
+
+  const bilingual = getThreatTypeBilingual(threatType);
+  const sev = deriveRecordSeverity({ ...raw, threatType });
+  const validRef = validateOfficialReferenceUrl(raw.referenceUrl);
+
+  return {
+    ...raw,
+    threatType: bilingual.en,
+    threatTypeAr: bilingual.ar,
+    threatTypeBilingual: `${bilingual.en} — ${bilingual.ar}`,
+    severity: sev.severity,
+    severityAr: sev.severityAr,
+    severityEn: sev.severityEn,
+    severityBasis: sev.severityBasis,
+    referenceUrl: validRef,
+    corroboratingSources: Array.isArray(raw.corroboratingSources) ? raw.corroboratingSources : [raw.source]
+  };
+}
+
+function getSourceStatusLabel(status) {
+  switch (status) {
+    case 'live':
+      return { ar: 'متصل', en: 'Connected' };
+    case 'api_key_required':
+      return { ar: 'يحتاج مفتاح API', en: 'API Key Required' };
+    case 'auth_error':
+      return { ar: 'مفتاح غير صالح / منتهٍ', en: 'Key Invalid / Expired' };
+    case 'rate_limited':
+      return { ar: 'حد الاستخدام', en: 'Rate Limited' };
+    case 'offline':
+      return { ar: 'غير متصل', en: 'Disconnected' };
+    case 'error':
+      return { ar: 'غير متصل', en: 'Disconnected' };
+    default:
+      return { ar: 'غير متصل', en: 'Not Synced' };
+  }
 }
 
 function buildDefaultSourceStates(existingStates = []) {
@@ -707,16 +1068,20 @@ function buildDefaultSourceStates(existingStates = []) {
   return defs.map((d) => {
     const saved = byKey.get(d.sourceKey);
     const keyConfigured = d.envVar ? Boolean(process.env[d.envVar] && process.env[d.envVar].trim()) : true;
+    const status = !keyConfigured ? 'api_key_required' : saved?.status || 'never_synced';
     return {
       sourceKey: d.sourceKey,
       sourceName: d.sourceName,
       docsUrl: d.docsUrl,
       requiresApiKey: Boolean(d.envVar),
       apiKeyConfigured: keyConfigured,
-      status: saved?.status || (keyConfigured ? 'never_synced' : 'api_key_required'),
+      status,
+      statusLabel: getSourceStatusLabel(status),
       recordsCount: saved?.recordsCount ?? 0,
       lastSyncedAt: saved?.lastSyncedAt || null,
-      errorMessage: saved?.errorMessage || null
+      errorMessage: !keyConfigured
+        ? `${d.envVar} is not configured in backend environment variables.`
+        : saved?.errorMessage || null
     };
   });
 }
@@ -734,12 +1099,13 @@ export async function getIraqThreatIntelOverview(rawFilters = {}, { skipAutoSync
     }
   }
 
-  const [allRecords, rawSyncStates, database] = await Promise.all([
+  const [rawRecords, rawSyncStates, database] = await Promise.all([
     dbListIraqCtiRecords({ limit: 400 }),
     dbGetIraqSyncStates(),
     checkDatabaseHealth()
   ]);
 
+  const allRecords = deduplicateMergedRecords(rawRecords).map(enrichRecordForResponse).filter(Boolean);
   const sources = buildDefaultSourceStates(rawSyncStates);
   const filteredRecords = applyFiltersToRecords(allRecords, filters);
 
@@ -800,13 +1166,16 @@ export async function getIraqThreatIntelOverview(rawFilters = {}, { skipAutoSync
     }
   }
 
-  // Threat type breakdown across stored records
+  // Threat type breakdown across stored records (with Arabic + English labels)
   const typeCounts = new Map();
   for (const rec of allRecords) {
     typeCounts.set(rec.threatType, (typeCounts.get(rec.threatType) || 0) + 1);
   }
   const threatTypes = Array.from(typeCounts.entries())
-    .map(([type, count]) => ({ type, count }))
+    .map(([type, count]) => {
+      const label = getThreatTypeBilingual(type);
+      return { type: label.en, typeAr: label.ar, count };
+    })
     .sort((a, b) => b.count - a.count);
 
   const classificationCounts = {

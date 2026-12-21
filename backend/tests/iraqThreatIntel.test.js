@@ -12,7 +12,14 @@ import {
   sanitizeIraqCtiFilters,
   checkIraqCtiRateLimit,
   resetIraqCtiRateLimitForTests,
-  getIraqThreatIntelOverview
+  getIraqThreatIntelOverview,
+  inferThreatType,
+  getThreatTypeBilingual,
+  deriveRecordSeverity,
+  validateOfficialReferenceUrl,
+  classifyUpstreamError,
+  deduplicateMergedRecords,
+  enrichRecordForResponse
 } from '../src/services/iraqThreatIntel.js';
 
 test('validatePublicIp accepts valid public IPs and rejects private/reserved/malformed values', () => {
@@ -181,13 +188,122 @@ test('getIraqThreatIntelOverview syncs real CISA KEV and reports missing API key
     const cisaSrc = overview.sources.find((s) => s.sourceKey === 'cisa_kev');
     assert.equal(otxSrc.status, 'api_key_required');
     assert.equal(abuseSrc.status, 'api_key_required');
-    assert.ok(['live', 'error'].includes(cisaSrc.status));
+    assert.ok(['live', 'offline', 'error', 'rate_limited'].includes(cisaSrc.status));
     if (cisaSrc.status === 'live') {
       assert.ok(overview.metrics.globalAdvisories > 0);
       assert.ok(overview.records.every((r) => r.attributionScope === 'global_threat'));
+      assert.ok(overview.records.every((r) => Boolean(r.threatTypeAr) && Boolean(r.threatType)));
     }
   } finally {
     if (prevOtx !== undefined) process.env.OTX_API_KEY = prevOtx;
     if (prevAbuse !== undefined) process.env.ABUSEIPDB_API_KEY = prevAbuse;
   }
+});
+
+test('inferThreatType and getThreatTypeBilingual accurately classify real vulnerability & threat classes in EN and AR', () => {
+  assert.equal(inferThreatType('Mitel MiCollab OS Command Injection Vulnerability', 'Exploited Vulnerability'), 'OS Command Injection');
+  assert.equal(inferThreatType('Generic title', 'Exploited Vulnerability', { cwes: ['CWE-78'] }), 'OS Command Injection');
+  assert.equal(inferThreatType('SQL Injection in portal login', 'Exploited Vulnerability'), 'SQL Injection');
+  assert.equal(inferThreatType('Credential phishing campaign', 'Suspicious Activity'), 'Phishing');
+  assert.equal(inferThreatType('Trojan malware stealer', 'Suspicious Activity'), 'Malware');
+  assert.equal(inferThreatType('SSH brute force attempts', 'Suspicious Activity'), 'Brute Force');
+  assert.equal(inferThreatType('Customer data breach disclosure', 'Suspicious Activity'), 'Data Breach');
+
+  const osCmd = getThreatTypeBilingual('OS Command Injection');
+  assert.equal(osCmd.en, 'OS Command Injection');
+  assert.equal(osCmd.ar, 'حقن أوامر نظام التشغيل');
+
+  const malIp = getThreatTypeBilingual('Malicious IP');
+  assert.equal(malIp.ar, 'عنوان إنترنت مشبوه أو ضار');
+});
+
+test('deriveRecordSeverity strictly separates severity from confidenceScore and never invents ratings', () => {
+  // AbuseIPDB gives confidence only -> severity MUST be null (Not Available) even at 98% confidence
+  const abuseRec = normalizeAbuseIpRecord({
+    ipAddress: '37.236.120.22',
+    countryCode: 'IQ',
+    abuseConfidenceScore: 98,
+    lastReportedAt: '2026-12-20T10:00:00Z'
+  });
+  assert.equal(abuseRec.threatType, 'Malicious IP');
+  const abuseSev = deriveRecordSeverity(abuseRec);
+  assert.equal(abuseSev.severity, null);
+  assert.equal(abuseSev.severityAr, 'غير متوفر');
+
+  // CISA KEV OS Command Injection -> Critical
+  const kevOsCmd = normalizeCisaKevEntry({
+    cveID: 'CVE-2026-55555',
+    vendorProject: 'VendorX',
+    product: 'ApplianceY',
+    vulnerabilityName: 'VendorX OS Command Injection Vulnerability',
+    shortDescription: 'Allows OS command injection via crafted HTTP request.',
+    cwes: ['CWE-78'],
+    knownRansomwareCampaignUse: 'Unknown',
+    dateAdded: '2026-12-20'
+  });
+  assert.equal(kevOsCmd.threatType, 'OS Command Injection');
+  const kevEnriched = enrichRecordForResponse(kevOsCmd);
+  assert.equal(kevEnriched.severity, 'Critical');
+  assert.equal(kevEnriched.threatTypeAr, 'حقن أوامر نظام التشغيل');
+
+  // Unverified OTX -> severity null (never invented)
+  const unverifiedOtx = normalizeOtxPulse({
+    id: 'p-unv',
+    name: 'Unconfirmed Iraq IP listing',
+    description: 'General mention of Basra subnet.',
+    targeted_countries: [],
+    author_name: 'random_user'
+  });
+  const unvSev = deriveRecordSeverity(unverifiedOtx);
+  assert.equal(unvSev.severity, null);
+});
+
+test('deduplicateMergedRecords removes duplicate indicators across CISA KEV, OTX, and AbuseIPDB while retaining primary source and URL', () => {
+  const cisaRec = normalizeCisaKevEntry({
+    cveID: 'CVE-2026-77777',
+    vendorProject: 'Acme',
+    product: 'RouterOS',
+    vulnerabilityName: 'OS Command Injection',
+    shortDescription: 'Command injection flaw.',
+    cwes: ['CWE-78'],
+    dateAdded: '2026-12-19'
+  });
+  const otxDuplicateCve = normalizeOtxPulse({
+    id: 'pulse-77777',
+    name: 'Iraq Telecom Targeted Using CVE-2026-77777',
+    description: 'Active campaign targeting telecom infrastructure in Baghdad, Iraq.',
+    targeted_countries: ['Iraq'],
+    author_name: 'Unit42',
+    indicators: [{ type: 'CVE', indicator: 'CVE-2026-77777' }],
+    modified: '2026-12-20T00:00:00Z'
+  });
+
+  const merged = deduplicateMergedRecords([cisaRec, otxDuplicateCve]);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].indicatorValue, 'CVE-2026-77777');
+  assert.ok(merged[0].corroboratingSources.includes('CISA KEV'));
+  assert.ok(merged[0].corroboratingSources.includes('AlienVault OTX'));
+  assert.ok(merged[0].referenceUrl.startsWith('https://'));
+});
+
+test('classifyUpstreamError and validateOfficialReferenceUrl handle auth, rate limits, offline errors, and bare homepages properly', () => {
+  assert.equal(classifyUpstreamError({ statusCode: 401, message: 'HTTP 401' }, 'AlienVault OTX').status, 'auth_error');
+  assert.equal(classifyUpstreamError({ statusCode: 403, message: 'HTTP 403' }, 'AbuseIPDB v2').status, 'auth_error');
+  assert.equal(classifyUpstreamError({ statusCode: 429, retryAfter: '60', message: 'HTTP 429' }, 'AbuseIPDB v2').status, 'rate_limited');
+  assert.equal(classifyUpstreamError({ name: 'TimeoutError', message: 'The operation was aborted due to timeout' }, 'AlienVault OTX').status, 'offline');
+
+  // Must reject bare homepages and non-http schemes
+  assert.equal(validateOfficialReferenceUrl('https://otx.alienvault.com/'), null);
+  assert.equal(validateOfficialReferenceUrl('https://www.abuseipdb.com'), null);
+  assert.equal(validateOfficialReferenceUrl('javascript:alert(1)'), null);
+
+  // Must accept exact specific record URLs
+  assert.equal(
+    validateOfficialReferenceUrl('https://nvd.nist.gov/vuln/detail/CVE-2026-146857'),
+    'https://nvd.nist.gov/vuln/detail/CVE-2026-146857'
+  );
+  assert.equal(
+    validateOfficialReferenceUrl('https://www.abuseipdb.com/check/37.236.120.14'),
+    'https://www.abuseipdb.com/check/37.236.120.14'
+  );
 });
