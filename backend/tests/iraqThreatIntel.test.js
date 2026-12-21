@@ -21,6 +21,7 @@ import {
   deduplicateMergedRecords,
   enrichRecordForResponse
 } from '../src/services/iraqThreatIntel.js';
+import { generateIraqCtiPdf } from '../src/services/pdfReport.js';
 
 test('validatePublicIp accepts valid public IPs and rejects private/reserved/malformed values', () => {
   assert.equal(validatePublicIp('185.220.101.5').valid, true);
@@ -308,4 +309,42 @@ test('classifyUpstreamError and validateOfficialReferenceUrl handle auth, rate l
     validateOfficialReferenceUrl('https://www.abuseipdb.com/check/37.236.120.14'),
     'https://www.abuseipdb.com/check/37.236.120.14'
   );
+});
+
+test('generateIraqCtiPdf produces a valid non-empty Arabic RTL PDF buffer from real overview structure', async () => {
+  const sampleOverview = {
+    metrics: {
+      verifiedIraqIncidents: 0,
+      iraqThreatIndicators: 7,
+      suspiciousIps: 0,
+      globalAdvisories: 25,
+      filteredTotal: 1
+    },
+    sources: [
+      { sourceKey: 'otx', sourceName: 'AlienVault OTX', status: 'live', recordsCount: 10, lastSyncedAt: '2026-12-21T17:00:00Z' },
+      { sourceKey: 'cisa_kev', sourceName: 'CISA KEV', status: 'live', recordsCount: 25, lastSyncedAt: '2026-12-21T17:00:00Z' },
+      { sourceKey: 'abuseipdb', sourceName: 'AbuseIPDB v2', status: 'api_key_required', recordsCount: 0, lastSyncedAt: null }
+    ],
+    threatTypes: [{ type: 'OS Command Injection', typeAr: 'حقن أوامر نظام التشغيل', count: 5 }],
+    records: [
+      {
+        title: 'CVE-2026-146857 Test Advisory',
+        indicatorValue: 'CVE-2026-146857',
+        threatType: 'OS Command Injection',
+        classification: 'Threat Intelligence',
+        severity: 'Critical',
+        confidenceScore: 95,
+        source: 'CISA KEV',
+        observedAt: '2026-12-20T00:00:00Z'
+      }
+    ],
+    attributionPolicy: {
+      ar: 'سياسة صارمة تمنع اختلاق أي حوادث غير موثقة.'
+    }
+  };
+
+  const pdfBuf = await generateIraqCtiPdf(sampleOverview, { attributionScope: 'all' });
+  assert.ok(Buffer.isBuffer(pdfBuf));
+  assert.ok(pdfBuf.length > 5000);
+  assert.equal(pdfBuf.subarray(0, 5).toString('ascii'), '%PDF-');
 });

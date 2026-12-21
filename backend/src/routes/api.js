@@ -17,7 +17,7 @@ import {
   resetLabProgress
 } from '../services/ethicalLab.js';
 import { performWebsiteScan, SCAN_STAGES } from '../services/websiteScanner.js';
-import { generatePassiveScanPdf, generateIpReputationPdf, generateTargetLinkPdf, generateUsbInspectionPdf, generatePasswordSecurityPdf } from '../services/pdfReport.js';
+import { generatePassiveScanPdf, generateIpReputationPdf, generateTargetLinkPdf, generateUsbInspectionPdf, generatePasswordSecurityPdf, generateIraqCtiPdf } from '../services/pdfReport.js';
 import { evaluatePasswordSecurity, queryHibpRange, checkHibpRateLimit } from '../services/passwordLab.js';
 import { analyzeUsbDeviceSnapshot } from '../services/usbInspector.js';
 import path from 'node:path';
@@ -517,6 +517,41 @@ router.get('/iraq-cti/overview', async (req, res) => {
   } catch (err) {
     return res.status(502).json({
       error: err.message || 'Failed to load Iraq Cyber Threat Intelligence overview.'
+    });
+  }
+});
+
+// IRAQ CYBER THREAT INTELLIGENCE MAP — Official Executive Arabic PDF Report (Server-Authoritative Real Data Only)
+router.post('/iraq-cti/report/pdf', async (req, res) => {
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const limit = checkIraqCtiRateLimit(clientIp);
+  if (!limit.ok) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    return res.status(429).json({
+      error: `Rate limit exceeded. Try again in ${limit.retryAfterSeconds}s.`,
+      errorAr: `تم تجاوز معدل الطلبات المسموح. يرجى المحاولة بعد ${limit.retryAfterSeconds} ثانية.`
+    });
+  }
+
+  try {
+    const filterInput = req.body?.filters && typeof req.body.filters === 'object' ? req.body.filters : {};
+    const overview = await getIraqThreatIntelOverview({
+      dateRange: filterInput.dateRange,
+      threatType: filterInput.threatType,
+      classification: filterInput.classification,
+      attributionScope: filterInput.attributionScope,
+      governorate: filterInput.governorate,
+      search: filterInput.search
+    });
+    const pdfBuffer = await generateIraqCtiPdf(overview, filterInput);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename="CyberShieldAI-Iraq-CTI-Executive-Report.pdf"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Length', pdfBuffer.length);
+    return res.send(pdfBuffer);
+  } catch (err) {
+    return res.status(500).json({
+      error: err.message || 'Failed to generate Iraq CTI executive PDF report.'
     });
   }
 });

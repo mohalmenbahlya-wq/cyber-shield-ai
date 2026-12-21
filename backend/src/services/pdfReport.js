@@ -809,3 +809,294 @@ export function generatePasswordSecurityPdf(report = {}) {
     doc.end();
   });
 }
+
+export function generateIraqCtiPdf(overview, activeFilters = {}) {
+  return new Promise((resolve, reject) => {
+    const hasArabicFonts = fs.existsSync(ARABIC_FONT_REGULAR) && fs.existsSync(ARABIC_FONT_BOLD);
+    const doc = new PDFDocument({
+      size: 'A4',
+      margin: 45,
+      bufferPages: true,
+      info: {
+        Title: 'CYBER SHIELD AI - Iraq Cyber Threat Intelligence Executive Brief',
+        Author: 'CYBER SHIELD AI — Al-Mustaqbal University',
+        Subject: 'Iraq Cyber Threat Intelligence Report (Evidence-Based)'
+      }
+    });
+
+    if (hasArabicFonts) {
+      doc.registerFont('ArabicRegular', ARABIC_FONT_REGULAR);
+      doc.registerFont('ArabicBold', ARABIC_FONT_BOLD);
+    }
+
+    const chunks = [];
+    doc.on('data', (chunk) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    const pageWidth = doc.page.width;
+    const contentWidth = pageWidth - 90;
+
+    // 1. Royal Deep Purple / Navy Header with Gold Accent + Official University Logos
+    doc.rect(0, 0, pageWidth, 114).fill('#09071A');
+    doc.rect(0, 114, pageWidth, 4).fill('#F59E0B');
+
+    const univLogoPath = path.join(LOGOS_DIR, 'university-logo.jpg');
+    const collegeLogoPath = path.join(LOGOS_DIR, 'college-logo.jpg');
+    if (fs.existsSync(univLogoPath)) {
+      doc.image(univLogoPath, 45, 22, { fit: [46, 46], align: 'center', valign: 'center' });
+    }
+    if (fs.existsSync(collegeLogoPath)) {
+      doc.image(collegeLogoPath, 100, 22, { fit: [46, 46], align: 'center', valign: 'center' });
+    }
+
+    if (hasArabicFonts) {
+      drawArabicWrapped(doc, 'التقرير التنفيذي لاستخبارات التهديدات السيبرانية في العراق', {
+        x: 160,
+        y: 22,
+        width: pageWidth - 205,
+        fontSize: 14.5,
+        bold: true,
+        color: '#FFFFFF',
+        align: 'right',
+        lineGap: 2
+      });
+      drawArabicWrapped(doc, 'CYBER SHIELD AI — خريطة التهديدات السيبرانية الوطنية (بيانات حقيقية وموثقة)', {
+        x: 160,
+        y: 52,
+        width: pageWidth - 205,
+        fontSize: 9.5,
+        color: '#FCD34D',
+        align: 'right',
+        lineGap: 2
+      });
+      drawArabicWrapped(doc, 'جامعة المستقبل • كلية الهندسة • قسم هندسة تقنيات الأمن السيبراني', {
+        x: 160,
+        y: 74,
+        width: pageWidth - 205,
+        fontSize: 8.5,
+        color: '#C4B5FD',
+        align: 'right',
+        lineGap: 2
+      });
+    } else {
+      doc.font('Helvetica-Bold').fontSize(15).fillColor('#FFFFFF').text('IRAQ CYBER THREAT INTELLIGENCE BRIEF', 160, 26);
+      doc.font('Helvetica').fontSize(9.5).fillColor('#FCD34D').text('CYBER SHIELD AI — Evidence-Based CTI Report', 160, 52);
+    }
+
+    doc.y = 132;
+
+    const metrics = overview?.metrics || {};
+    const sources = Array.isArray(overview?.sources) ? overview.sources : [];
+    const threatTypes = Array.isArray(overview?.threatTypes) ? overview.threatTypes : [];
+    const records = Array.isArray(overview?.records) ? overview.records : [];
+    const liveSources = sources.filter((s) => s.status === 'live').length;
+    const generatedIso = new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+
+    // 2. Executive KPI Summary Strip (4 Real Boxes)
+    const kpiTop = doc.y;
+    const kpiGap = 8;
+    const kpiW = (contentWidth - kpiGap * 3) / 4;
+    const kpis = [
+      { label: 'تنبيهات عالمية (KEV)', value: String(metrics.globalAdvisories ?? 0), border: '#6366F1', bg: '#EEF2FF', color: '#312E81' },
+      { label: 'عناوين IP مشبوهة', value: String(metrics.suspiciousIps ?? 0), border: '#D97706', bg: '#FFFBEB', color: '#92400E' },
+      { label: 'مؤشرات التهديد للعراق', value: String(metrics.iraqThreatIndicators ?? 0), border: '#9333EA', bg: '#FAF5FF', color: '#581C87' },
+      { label: 'حوادث مؤكدة بالعراق', value: String(metrics.verifiedIraqIncidents ?? 0), border: '#E11D48', bg: '#FFF1F2', color: '#881337' }
+    ];
+
+    kpis.forEach((box, idx) => {
+      const bx = 45 + idx * (kpiW + kpiGap);
+      doc.roundedRect(bx, kpiTop, kpiW, 60, 7).fillAndStroke(box.bg, box.border);
+      doc.font('Helvetica-Bold').fontSize(18).fillColor(box.color).text(box.value, bx, kpiTop + 10, { width: kpiW, align: 'center' });
+      if (hasArabicFonts) {
+        drawArabicWrapped(doc, box.label, {
+          x: bx + 4,
+          y: kpiTop + 36,
+          width: kpiW - 8,
+          fontSize: 8.2,
+          bold: true,
+          color: '#334155',
+          align: 'center',
+          lineGap: 0
+        });
+      }
+    });
+
+    doc.y = kpiTop + 72;
+
+    const drawArabicHeading = (title) => {
+      if (doc.y + 44 > doc.page.height - 55) doc.addPage();
+      if (hasArabicFonts) {
+        drawArabicWrapped(doc, title, {
+          x: 45,
+          y: doc.y + 4,
+          width: contentWidth,
+          fontSize: 11.5,
+          bold: true,
+          color: '#1E1B4B',
+          align: 'right',
+          lineGap: 2
+        });
+      } else {
+        doc.font('Helvetica-Bold').fontSize(11.5).fillColor('#1E1B4B').text(title, 45, doc.y + 4);
+      }
+      const lineY = doc.y + 1;
+      doc.moveTo(45, lineY).lineTo(pageWidth - 45, lineY).lineWidth(1.2).strokeColor('#A855F7').stroke();
+      doc.y = lineY + 8;
+    };
+
+    if (hasArabicFonts) {
+      drawArabicWrapped(
+        doc,
+        `تاريخ إصدار التقرير: ${generatedIso}  |  المصادر المتصلة فعلياً: ${liveSources} من ${sources.length || 3}  |  إجمالي السجلات المطابقة: ${metrics.filteredTotal ?? records.length}`,
+        {
+          x: 45,
+          width: contentWidth,
+          fontSize: 8.8,
+          bold: true,
+          color: '#475569',
+          align: 'right',
+          lineGap: 3
+        }
+      );
+
+      const filterSummaryParts = [];
+      if (activeFilters.governorate && activeFilters.governorate !== 'all') filterSummaryParts.push(`المحافظة: ${activeFilters.governorate}`);
+      if (activeFilters.attributionScope && activeFilters.attributionScope !== 'all') filterSummaryParts.push(`الإسناد: ${activeFilters.attributionScope}`);
+      if (activeFilters.classification && activeFilters.classification !== 'all') filterSummaryParts.push(`التصنيف: ${activeFilters.classification}`);
+      if (activeFilters.threatType && activeFilters.threatType !== 'all') filterSummaryParts.push(`نوع التهديد: ${activeFilters.threatType}`);
+      if (activeFilters.search) filterSummaryParts.push(`بحث: ${activeFilters.search}`);
+      if (filterSummaryParts.length > 0) {
+        drawArabicWrapped(doc, `الفلاتر المطبّقة في هذا التقرير: ${filterSummaryParts.join(' • ')}`, {
+          x: 45,
+          width: contentWidth,
+          fontSize: 8.5,
+          color: '#6D28D9',
+          align: 'right',
+          lineGap: 3
+        });
+      }
+      doc.y += 4;
+
+      // 3. Connected Threat Intelligence Feeds
+      drawArabicHeading('1. حالة مصادر استخبارات التهديدات الحقيقية');
+      for (const src of sources) {
+        const statusAr =
+          src.status === 'live'
+            ? `متصل ومباشر (${src.recordsCount || 0} سجل)`
+            : src.status === 'api_key_required'
+              ? 'يحتاج مفتاح API في متغيرات الخادم'
+              : src.status === 'rate_limited'
+                ? 'تم بلوغ حد الطلبات المؤقت'
+                : 'غير متصل حالياً';
+        const synced = src.lastSyncedAt ? String(src.lastSyncedAt).slice(0, 16).replace('T', ' ') : 'غير متوفر';
+        drawArabicWrapped(doc, `• ${src.sourceName}: ${statusAr} — آخر مزامنة: ${synced}`, {
+          x: 45,
+          width: contentWidth,
+          fontSize: 9.2,
+          color: src.status === 'live' ? '#065F46' : '#64748B',
+          align: 'right',
+          lineGap: 3
+        });
+      }
+      doc.y += 4;
+
+      // 4. Detected Threat Types
+      if (threatTypes.length > 0) {
+        drawArabicHeading('2. أبرز أنواع التهديدات المرصودة');
+        for (const item of threatTypes.slice(0, 8)) {
+          const label = item.typeAr ? `${item.type} — ${item.typeAr}` : item.type;
+          drawArabicWrapped(doc, `• ${label}: ${item.count} سجل`, {
+            x: 45,
+            width: contentWidth,
+            fontSize: 9.2,
+            color: '#1E293B',
+            align: 'right',
+            lineGap: 2.5
+          });
+        }
+        doc.y += 4;
+      }
+
+      // 5. Verified Records List (Top 15)
+      drawArabicHeading(`3. أحدث السجلات والمؤشرات الموثقة (عرض ${Math.min(records.length, 15)} من ${records.length})`);
+      if (records.length === 0) {
+        drawArabicWrapped(
+          doc,
+          'لا توجد سجلات مطابقة للفلاتر المحددة حالياً. لا تقوم المنصة باختلاق أي حوادث أو مواقع جغرافية غير موثقة.',
+          { x: 45, width: contentWidth, fontSize: 9.2, color: '#475569', align: 'right' }
+        );
+      } else {
+        records.slice(0, 15).forEach((rec, idx) => {
+          const sev = rec.severity ? `الخطورة: ${rec.severity}` : 'الخطورة: غير متوفر';
+          const conf = Number.isFinite(Number(rec.confidenceScore)) ? `الثقة: ${rec.confidenceScore}%` : '';
+          const dt = rec.observedAt ? String(rec.observedAt).slice(0, 10) : 'غير متوفر';
+          drawArabicWrapped(
+            doc,
+            `${idx + 1}. ${rec.title || rec.indicatorValue} [${rec.classification || 'Threat Intelligence'}]`,
+            {
+              x: 45,
+              width: contentWidth,
+              fontSize: 9.4,
+              bold: true,
+              color: '#0F172A',
+              align: 'right',
+              lineGap: 2
+            }
+          );
+          drawArabicWrapped(
+            doc,
+            `المؤشر: ${rec.indicatorValue || 'N/A'}  |  النوع: ${rec.threatType || 'N/A'}  |  المصدر: ${rec.source || 'N/A'}  |  ${sev}  |  ${conf}  |  التاريخ: ${dt}`,
+            {
+              x: 45,
+              width: contentWidth - 8,
+              fontSize: 8.3,
+              color: '#475569',
+              align: 'right',
+              lineGap: 4
+            }
+          );
+        });
+      }
+      doc.y += 4;
+
+      // 6. Strict Attribution Policy
+      drawArabicHeading('4. منهجية الشفافية والفصل الصارم في الإسناد الجغرافي');
+      drawArabicWrapped(
+        doc,
+        overview?.attributionPolicy?.ar ||
+          'تلتزم منصة CYBER SHIELD AI بعدم اختلاق أي حوادث أو إسقاطها على المحافظات العراقية الـ 18 ما لم يتوفر دليل استهداف صريح وموثق، مع فصل كامل بين عناوين IP العراقية والتنبيهات العالمية والحوادث المؤكدة.',
+        {
+          x: 45,
+          width: contentWidth,
+          fontSize: 9,
+          color: '#334155',
+          align: 'right',
+          lineGap: 3
+        }
+      );
+    }
+
+    const range = doc.bufferedPageRange();
+    for (let i = range.start; i < range.start + range.count; i += 1) {
+      doc.switchToPage(i);
+      if (hasArabicFonts) {
+        drawArabicWrapped(
+          doc,
+          `CYBER SHIELD AI — خريطة التهديدات السيبرانية في العراق • جامعة المستقبل • صفحة ${i + 1} من ${range.count}`,
+          {
+            x: 45,
+            y: doc.page.height - 34,
+            width: contentWidth,
+            fontSize: 8,
+            color: '#64748B',
+            align: 'center',
+            lineGap: 0
+          }
+        );
+      }
+    }
+
+    doc.end();
+  });
+}
