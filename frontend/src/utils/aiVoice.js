@@ -1,4 +1,8 @@
-// Zero-cost browser Voice Input (SpeechRecognition) & Voice Output (SpeechSynthesis) helper for CYBER SHIELD AI
+// Neural Arabic TTS (Backend: Azure ar-IQ native OR Groq Orpheus Arabic Neural)
+// with graceful fallback to Browser SpeechSynthesis + SpeechRecognition Voice Input.
+
+let activeAudio = null;
+let activeAudioUrl = null;
 
 export function isSpeechRecognitionSupported() {
   if (typeof window === 'undefined') return false;
@@ -7,7 +11,7 @@ export function isSpeechRecognitionSupported() {
 
 export function isSpeechSynthesisSupported() {
   if (typeof window === 'undefined') return false;
-  return Boolean(window.speechSynthesis && typeof window.SpeechSynthesisUtterance !== 'undefined');
+  return true; // Backend neural TTS works on all modern browsers with HTMLAudioElement
 }
 
 export function cleanTextForSpeech(raw = '') {
@@ -16,7 +20,7 @@ export function cleanTextForSpeech(raw = '') {
     .replace(/`([^`]+)`/g, '$1')
     .replace(/https?:\/\/\S+/g, '')
     .replace(/\p{Extended_Pictographic}/gu, ' ')
-    .replace(/[*_~#>|]/g, ' ')
+    .replace(/[*_~#>|[\]]/g, ' ')
     .replace(/[-•]{2,}/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -24,7 +28,7 @@ export function cleanTextForSpeech(raw = '') {
 }
 
 function pickBestVoice(lang = 'ar') {
-  if (!isSpeechSynthesisSupported()) return null;
+  if (typeof window === 'undefined' || !window.speechSynthesis) return null;
   const voices = window.speechSynthesis.getVoices() || [];
   if (!voices.length) return null;
   if (lang === 'ar') {
@@ -44,20 +48,38 @@ function pickBestVoice(lang = 'ar') {
 }
 
 export function stopAiSpeech() {
-  if (!isSpeechSynthesisSupported()) return;
-  try {
-    window.speechSynthesis.cancel();
-  } catch {
-    // Non-fatal
+  if (activeAudio) {
+    try {
+      activeAudio.pause();
+      activeAudio.src = '';
+    } catch {
+      // Ignore
+    }
+    activeAudio = null;
+  }
+  if (activeAudioUrl) {
+    try {
+      URL.revokeObjectURL(activeAudioUrl);
+    } catch {
+      // Ignore
+    }
+    activeAudioUrl = null;
+  }
+  if (typeof window !== 'undefined' && window.speechSynthesis) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // Non-fatal
+    }
   }
 }
 
-export function speakAiText(text, lang = 'ar', { onStart, onEnd } = {}) {
-  if (!isSpeechSynthesisSupported()) return false;
-  const cleaned = cleanTextForSpeech(text);
-  if (!cleaned) return false;
+function speakWithBrowserFallback(cleaned, lang, { onStart, onEnd } = {}) {
+  if (typeof window === 'undefined' || !window.speechSynthesis || typeof window.SpeechSynthesisUtterance === 'undefined') {
+    onEnd?.();
+    return false;
+  }
   try {
-    window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(cleaned);
     const voice = pickBestVoice(lang);
     if (voice) {
@@ -77,6 +99,46 @@ export function speakAiText(text, lang = 'ar', { onStart, onEnd } = {}) {
     onEnd?.();
     return false;
   }
+}
+
+export function speakAiText(text, lang = 'ar', { onStart, onEnd, voice = 'fahad' } = {}) {
+  const cleaned = cleanTextForSpeech(text);
+  if (!cleaned) return false;
+  stopAiSpeech();
+
+  // For Arabic, prefer expressive server neural TTS (Azure ar-IQ if set, else Groq Orpheus Arabic Neural)
+  if (lang === 'ar') {
+    onStart?.();
+    fetch('/api/ai-analyst/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: cleaned, voice })
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
+        const blob = await res.blob();
+        if (!blob.size) throw new Error('Empty audio blob');
+        const url = URL.createObjectURL(blob);
+        activeAudioUrl = url;
+        const audio = new Audio(url);
+        activeAudio = audio;
+        audio.onended = () => {
+          stopAiSpeech();
+          onEnd?.();
+        };
+        audio.onerror = () => {
+          stopAiSpeech();
+          speakWithBrowserFallback(cleaned, lang, { onStart, onEnd });
+        };
+        await audio.play();
+      })
+      .catch(() => {
+        speakWithBrowserFallback(cleaned, lang, { onStart, onEnd });
+      });
+    return true;
+  }
+
+  return speakWithBrowserFallback(cleaned, lang, { onStart, onEnd });
 }
 
 export function startVoiceRecognition({ lang = 'ar', onInterim, onFinal, onError, onEnd }) {

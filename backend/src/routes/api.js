@@ -75,7 +75,10 @@ import {
 import {
   getAiProvidersStatus,
   runCyberShieldAiChat,
-  checkAiRateLimit
+  checkAiRateLimit,
+  checkTtsRateLimit,
+  getTtsStatus,
+  synthesizeArabicSpeech
 } from '../services/aiEngine.js';
 
 const router = express.Router();
@@ -356,7 +359,35 @@ router.post('/scanner/report/pdf', async (req, res) => {
 
 // AI Security Brain (Multi-Provider Free Tier: Gemini 4 Hydrogen, Groq GPT-OSS-120B, Qwen 3.8 27B, Optional OpenAI)
 router.get('/ai-analyst/status', (_req, res) => {
-  return res.json(getAiProvidersStatus());
+  return res.json({
+    ...getAiProvidersStatus(),
+    tts: getTtsStatus()
+  });
+});
+
+router.post('/ai-analyst/tts', async (req, res) => {
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const rl = checkTtsRateLimit(clientIp);
+  if (!rl.allowed) {
+    return res.status(429).json({
+      error: `TTS rate limit reached. Retry in ${rl.retryAfterSeconds}s.`,
+      retryAfterSeconds: rl.retryAfterSeconds
+    });
+  }
+  try {
+    const out = await synthesizeArabicSpeech({
+      text: req.body?.text,
+      voice: req.body?.voice || 'fahad'
+    });
+    res.setHeader('Content-Type', out.contentType);
+    res.setHeader('X-TTS-Provider', out.provider);
+    res.setHeader('X-TTS-Voice', out.voice);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Length', out.audioBuffer.length);
+    return res.send(out.audioBuffer);
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message || 'TTS synthesis failed.' });
+  }
 });
 
 router.post('/ai-analyst/chat', async (req, res) => {

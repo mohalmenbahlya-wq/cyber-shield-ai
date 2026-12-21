@@ -5,8 +5,48 @@ const {
   getAiProvidersStatus,
   runCyberShieldAiChat,
   checkAiRateLimit,
+  checkTtsRateLimit,
+  getTtsStatus,
+  synthesizeArabicSpeech,
   resetAiRateLimitForTests
 } = await import('../src/services/aiEngine.js');
+
+test('synthesizeArabicSpeech uses Groq Orpheus Arabic Neural TTS when GROQ_API_KEY is set', async () => {
+  const prevG = process.env.GROQ_API_KEY;
+  const prevA = process.env.AZURE_SPEECH_KEY;
+  process.env.GROQ_API_KEY = 'gsk_test_tts';
+  delete process.env.AZURE_SPEECH_KEY;
+
+  const origFetch = globalThis.fetch;
+  let capturedBody = null;
+  globalThis.fetch = async (url, opts) => {
+    assert.ok(String(url).includes('/audio/speech'));
+    capturedBody = JSON.parse(opts.body);
+    return {
+      ok: true,
+      arrayBuffer: async () => Buffer.from('RIFF_FAKE_WAV_BYTES').buffer
+    };
+  };
+
+  try {
+    assert.equal(getTtsStatus().activeProvider, 'groq-orpheus-arabic');
+    const out = await synthesizeArabicSpeech({ text: '**يا هلا بيك!** شلونك؟ 😀', voice: 'fahad' });
+    assert.equal(out.provider, 'groq-orpheus-arabic');
+    assert.equal(out.contentType, 'audio/wav');
+    assert.equal(capturedBody.model, 'canopylabs/orpheus-arabic-saudi');
+    assert.equal(capturedBody.voice, 'fahad');
+    assert.ok(!capturedBody.input.includes('**'));
+    assert.ok(out.audioBuffer.length > 0);
+  } finally {
+    globalThis.fetch = origFetch;
+    if (prevG) process.env.GROQ_API_KEY = prevG;
+    else delete process.env.GROQ_API_KEY;
+    if (prevA) process.env.AZURE_SPEECH_KEY = prevA;
+  }
+
+  resetAiRateLimitForTests();
+  assert.equal(checkTtsRateLimit('9.9.9.9').allowed, true);
+});
 
 test('getAiProvidersStatus honestly reports configured vs missing free AI keys without leaking secrets', () => {
   const prevG = process.env.GEMINI_API_KEY;

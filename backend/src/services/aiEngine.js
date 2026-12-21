@@ -2,12 +2,139 @@ import { GoogleGenAI } from '@google/genai';
 
 const AI_RATE_WINDOW_MS = 5 * 60 * 1000;
 const AI_RATE_MAX_REQUESTS = 20;
+const TTS_RATE_MAX_REQUESTS = 15;
 const aiRateBuckets = new Map();
+const ttsRateBuckets = new Map();
 const providerCooldownUntil = new Map();
 const COOLDOWN_403_MS = 10 * 60 * 1000; // Skip broken/unbilled 403 provider for 10m so replies stay ~350ms fast
 
+const GROQ_ARABIC_VOICES = new Set(['fahad', 'sultan', 'lulwa', 'noura']);
+
 export function resetAiRateLimitForTests() {
   aiRateBuckets.clear();
+  ttsRateBuckets.clear();
+}
+
+export function checkTtsRateLimit(clientIp = 'unknown') {
+  const key = String(clientIp || 'unknown').split(',')[0].trim() || 'unknown';
+  const now = Date.now();
+  const bucket = ttsRateBuckets.get(key);
+  if (!bucket || now - bucket.windowStart > AI_RATE_WINDOW_MS) {
+    ttsRateBuckets.set(key, { windowStart: now, count: 1 });
+    return { allowed: true, remaining: TTS_RATE_MAX_REQUESTS - 1 };
+  }
+  if (bucket.count >= TTS_RATE_MAX_REQUESTS) {
+    return {
+      allowed: false,
+      remaining: 0,
+      retryAfterSeconds: Math.max(1, Math.ceil((bucket.windowStart + AI_RATE_WINDOW_MS - now) / 1000))
+    };
+  }
+  bucket.count += 1;
+  return { allowed: true, remaining: TTS_RATE_MAX_REQUESTS - bucket.count };
+}
+
+export function getTtsStatus() {
+  const azureReady = Boolean(getEnv('AZURE_SPEECH_KEY') && getEnv('AZURE_SPEECH_REGION'));
+  const groqReady = Boolean(getEnv('GROQ_API_KEY'));
+  return {
+    available: azureReady || groqReady,
+    activeProvider: azureReady ? 'azure-ar-iq' : groqReady ? 'groq-orpheus-arabic' : 'browser-fallback',
+    dialectLabel: azureReady
+      ? 'ar-IQ Native Iraqi (Azure Neural)'
+      : groqReady
+        ? 'Neural Arabic (Groq Orpheus — Saudi/Gulf accent)'
+        : 'Browser Built-In TTS Fallback',
+    voices: azureReady
+      ? ['ar-IQ-BasselNeural', 'ar-IQ-RanaNeural']
+      : ['fahad', 'sultan', 'lulwa', 'noura']
+  };
+}
+
+function cleanTtsInput(raw = '', maxChars = 420) {
+  const cleaned = String(raw || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/\p{Extended_Pictographic}/gu, ' ')
+    .replace(/[*_~#>|[\]]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (cleaned.length <= maxChars) return cleaned;
+  const cut = cleaned.slice(0, maxChars);
+  const lastStop = Math.max(cut.lastIndexOf('.'), cut.lastIndexOf('!'), cut.lastIndexOf('؟'), cut.lastIndexOf('،'));
+  return (lastStop > 120 ? cut.slice(0, lastStop + 1) : cut).trim();
+}
+
+function escapeXml(str = '') {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+export async function synthesizeArabicSpeech({ text, voice = 'fahad' } = {}) {
+  const cleanText = cleanTtsInput(text, 420);
+  if (!cleanText) {
+    throw Object.assign(new Error('Text is required for speech synthesis.'), { statusCode: 400 });
+  }
+
+  // Priority 1: Optional True Native Iraqi (ar-IQ-BasselNeural / ar-IQ-RanaNeural) via Azure Speech REST API
+  const azureKey = getEnv('AZURE_SPEECH_KEY');
+  const azureRegion = getEnv('AZURE_SPEECH_REGION');
+  if (azureKey && azureRegion) {
+    const chosenVoice = voice === 'rana' || voice === 'lulwa' || voice === 'noura' ? 'ar-IQ-RanaNeural' : 'ar-IQ-BasselNeural';
+    const ssml = `<speak version='1.0' xml:lang='ar-IQ'><voice name='${chosenVoice}'>${escapeXml(cleanText)}</voice></speak>`;
+    const res = await fetch(`https://${encodeURIComponent(azureRegion)}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+      method: 'POST',
+      headers: {
+        'Ocp-Apim-Subscription-Key': azureKey,
+        'Content-Type': 'application/ssml+xml',
+        'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3'
+      },
+      body: ssml,
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!res.ok) {
+      throw Object.assign(new Error(`Azure Speech HTTP ${res.status}`), { statusCode: res.status });
+    }
+    const buf = Buffer.from(await res.arrayBuffer());
+    return { audioBuffer: buf, contentType: 'audio/mpeg', provider: 'azure-ar-iq', voice: chosenVoice };
+  }
+
+  // Priority 2: Groq Free Neural Arabic TTS (canopylabs/orpheus-arabic-saudi) using existing GROQ_API_KEY
+  const groqKey = getEnv('GROQ_API_KEY');
+  if (groqKey) {
+    const safeVoice = GROQ_ARABIC_VOICES.has(String(voice || '').toLowerCase())
+      ? String(voice).toLowerCase()
+      : 'fahad';
+    const res = await fetch('https://api.groq.com/openai/v1/audio/speech', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${groqKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        model: getEnv('GROQ_TTS_MODEL') || 'canopylabs/orpheus-arabic-saudi',
+        voice: safeVoice,
+        input: cleanText,
+        response_format: 'wav'
+      }),
+      signal: AbortSignal.timeout(18000)
+    });
+    if (!res.ok) {
+      const errTxt = await res.text().catch(() => '');
+      throw Object.assign(new Error(`Groq TTS HTTP ${res.status}: ${errTxt.slice(0, 120)}`), { statusCode: res.status });
+    }
+    const buf = Buffer.from(await res.arrayBuffer());
+    return { audioBuffer: buf, contentType: 'audio/wav', provider: 'groq-orpheus-arabic', voice: safeVoice };
+  }
+
+  throw Object.assign(new Error('No server neural TTS key configured (set GROQ_API_KEY or AZURE_SPEECH_KEY).'), {
+    statusCode: 503
+  });
 }
 
 export function checkAiRateLimit(clientIp = 'unknown') {

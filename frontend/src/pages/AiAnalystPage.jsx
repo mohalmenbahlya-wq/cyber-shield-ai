@@ -39,6 +39,7 @@ export function AiAnalystPage() {
   const [provider, setProvider] = useState('auto');
   const [powerMode, setPowerMode] = useState('fast');
   const [dialectStyle, setDialectStyle] = useState('iraqi');
+  const [ttsVoice, setTtsVoice] = useState('fahad');
   const [showSettings, setShowSettings] = useState(false);
 
   const [messages, setMessages] = useState([]);
@@ -132,7 +133,7 @@ export function AiAnalystPage() {
         const next = [...prev, assistantMsg];
         if (autoSpeak && isSpeechSynthesisSupported()) {
           const targetIdx = next.length - 1;
-          speakAiText(res.reply, lang, { onStart: () => setSpeakingIdx(targetIdx), onEnd: () => setSpeakingIdx(-1) });
+          speakAiText(res.reply, lang, { voice: ttsVoice, onStart: () => setSpeakingIdx(targetIdx), onEnd: () => setSpeakingIdx(-1) });
         }
         return next;
       });
@@ -185,7 +186,7 @@ export function AiAnalystPage() {
       setSpeakingIdx(-1);
       return;
     }
-    speakAiText(text, lang, { onStart: () => setSpeakingIdx(idx), onEnd: () => setSpeakingIdx(-1) });
+    speakAiText(text, lang, { voice: ttsVoice, onStart: () => setSpeakingIdx(idx), onEnd: () => setSpeakingIdx(-1) });
   };
 
   const handleCopy = (text, idx) => {
@@ -361,6 +362,36 @@ export function AiAnalystPage() {
                 </button>
               </div>
             </div>
+            <div className="pt-2 border-t border-slate-200 dark:border-white/10 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500 dark:text-slate-300 font-semibold">{isAr ? 'نبرة الصوت العربي' : 'Arabic Voice'}</span>
+                <span className="text-[10px] font-mono text-cyan-500 dark:text-cyan-300">
+                  {status?.tts?.activeProvider === 'azure-ar-iq' ? 'ar-IQ' : 'Neural'}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {[
+                  { id: 'fahad', label: isAr ? 'فهد (رجالي)' : 'Fahad (M)' },
+                  { id: 'sultan', label: isAr ? 'سلطان (رجالي)' : 'Sultan (M)' },
+                  { id: 'lulwa', label: isAr ? 'لولوة (نسائي)' : 'Lulwa (F)' },
+                  { id: 'noura', label: isAr ? 'نورة (نسائي)' : 'Noura (F)' }
+                ].map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => setTtsVoice(v.id)}
+                    className={`px-2 py-1.5 rounded-lg border text-[11px] font-semibold ${
+                      ttsVoice === v.id
+                        ? 'border-amber-400 bg-amber-500/15 text-slate-900 dark:text-amber-200'
+                        : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {v.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {!anyLive && (
               <div className="pt-2 border-t border-slate-200 dark:border-white/10 space-y-1.5 text-[11px] text-amber-600 dark:text-amber-300">
                 <div className="flex items-center gap-1.5 font-bold"><KeyRound className="w-3.5 h-3.5" /><span>{isAr ? 'أضف مفتاحاً مجانياً في Render:' : 'Add a free key in Render:'}</span></div>
