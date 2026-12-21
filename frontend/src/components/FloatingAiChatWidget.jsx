@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { executeAiAction } from '../utils/aiActionExecutor';
 import {
   Bot,
   X,
@@ -30,7 +31,8 @@ import {
 } from '../utils/aiVoice';
 
 export function FloatingAiChatWidget() {
-  const { lang } = useApp();
+  const { lang, theme, toggleTheme, toggleLang } = useApp();
+  const navigate = useNavigate();
   const isAr = lang === 'ar';
 
   const [open, setOpen] = useState(false);
@@ -102,6 +104,19 @@ export function FloatingAiChatWidget() {
         powerMode: 'fast',
         history
       });
+      if (res.action) {
+        executeAiAction(res.action, {
+          navigate: (path) => {
+            navigate(path);
+            if (res.action.type === 'navigate') handleClose();
+          },
+          theme,
+          toggleTheme,
+          lang,
+          toggleLang
+        });
+        if (res.action.type === 'open_camera') handleClose();
+      }
       setMessages((prev) => {
         const next = [
           ...prev,

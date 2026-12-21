@@ -23,8 +23,10 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { apiGet, apiPost } from '../utils/api';
+import { useNavigate } from 'react-router-dom';
 import { AiMessageContent } from '../components/AiMessageContent';
 import { VoiceCallOverlay } from '../components/VoiceCallOverlay';
+import { executeAiAction } from '../utils/aiActionExecutor';
 import {
   isSpeechRecognitionSupported,
   isSpeechSynthesisSupported,
@@ -34,7 +36,8 @@ import {
 } from '../utils/aiVoice';
 
 export function AiAnalystPage() {
-  const { lang } = useApp();
+  const { lang, theme, toggleTheme, toggleLang } = useApp();
+  const navigate = useNavigate();
   const isAr = lang === 'ar';
 
   const [status, setStatus] = useState(null);
@@ -130,9 +133,13 @@ export function AiAnalystPage() {
           live: Boolean(res.live),
           model: res.model,
           thinkingLevel: res.thinkingLevel,
-          latencyMs: res.latencyMs
+          latencyMs: res.latencyMs,
+          actionLabel: res.action?.label?.[lang] || null
         }
       };
+      if (res.action) {
+        executeAiAction(res.action, { navigate, theme, toggleTheme, lang, toggleLang });
+      }
       setMessages((prev) => {
         const next = [...prev, assistantMsg];
         if ((autoSpeak || fromVoice) && isSpeechSynthesisSupported()) {

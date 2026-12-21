@@ -266,40 +266,317 @@ export function getAiProvidersStatus() {
   };
 }
 
+const PLATFORM_ACTIONS = [
+  {
+    key: 'open_camera',
+    type: 'open_camera',
+    label: { ar: 'فتح الكاميرا المحلية', en: 'Open Local Camera' },
+    patterns: /(افتح|شغل|شغّل|فتح|اريد|فعل|open|start|launch).*(كامر|كامير|كمير|cam)/i,
+    ackAr: 'تدلل! فتحتلك الكاميرا على جهازك مباشرة.',
+    ackEn: 'Opening your local camera now.'
+  },
+  {
+    key: 'open_camera_short',
+    type: 'open_camera',
+    label: { ar: 'فتح الكاميرا المحلية', en: 'Open Local Camera' },
+    patterns: /^(كامره|كاميره|كاميرا|الكاميرا|camera)$/i,
+    ackAr: 'حاضر! فتحتلك الكاميرا.',
+    ackEn: 'Camera is open.'
+  },
+  {
+    key: 'website_scanner',
+    type: 'navigate',
+    target: '/app/website-scanner',
+    label: { ar: 'فاحص أمان المواقع', en: 'Website Security Scanner' },
+    patterns: /(افتح|روح|وديني|شغل|افحص|open|go to|scan).*(موقع|مواقع|ويب|سايت|website|scanner)/i,
+    ackAr: 'صار! حولتك على فاحص أمان المواقع.',
+    ackEn: 'Opening Website Security Scanner.'
+  },
+  {
+    key: 'password_security',
+    type: 'navigate',
+    target: '/app/password-security',
+    label: { ar: 'فاحص كلمات المرور', en: 'Password Security Lab' },
+    patterns: /(افتح|روح|وديني|شغل|افحص|open|go to).*(باسورد|كلمة.*مرور|كلمه.*سر|الرمز|password)/i,
+    ackAr: 'تدلل! فتحتلك مختبر أمان كلمات المرور.',
+    ackEn: 'Opening Password Security Lab.'
+  },
+  {
+    key: 'phishing_analyzer',
+    type: 'navigate',
+    target: '/app/phishing-analyzer',
+    label: { ar: 'محلل روابط التصيد', en: 'Phishing URL Analyzer' },
+    patterns: /(افتح|روح|وديني|شغل|افحص|open|go to).*(تصيد|رابط|روابط|phish|url)/i,
+    ackAr: 'حاضر! فتحتلك محلل روابط التصيد.',
+    ackEn: 'Opening Phishing URL Analyzer.'
+  },
+  {
+    key: 'file_hash_analyzer',
+    type: 'navigate',
+    target: '/app/file-hash-analyzer',
+    label: { ar: 'محلل بصمة الملفات', en: 'File Hash Analyzer' },
+    patterns: /(افتح|روح|وديني|شغل|افحص|open|go to).*(ملف|ملفات|هاش|بصم.*ملف|hash|file)/i,
+    ackAr: 'تدلل! فتحتلك محلل بصمة الملفات.',
+    ackEn: 'Opening File Hash Analyzer.'
+  },
+  {
+    key: 'log_analyzer',
+    type: 'navigate',
+    target: '/app/log-analyzer',
+    label: { ar: 'محلل السجلات الأمنية', en: 'Security Log Analyzer' },
+    patterns: /(افتح|روح|وديني|شغل|open|go to).*(سجل|سجلات|لوج|log)/i,
+    ackAr: 'صار! فتحتلك محلل السجلات الأمنية.',
+    ackEn: 'Opening Security Log Analyzer.'
+  },
+  {
+    key: 'ip_reputation',
+    type: 'navigate',
+    target: '/app/ip-reputation',
+    label: { ar: 'فاحص سمعة IP', en: 'IP Reputation Checker' },
+    patterns: /(افتح|روح|وديني|شغل|افحص|open|go to).*(ايبي|اي بي|أي بي|عنوان|\bip\b)/i,
+    ackAr: 'تدلل! فتحتلك فاحص سمعة عناوين IP.',
+    ackEn: 'Opening IP Reputation Checker.'
+  },
+  {
+    key: 'iraq_threat_map',
+    type: 'navigate',
+    target: '/app/iraq-threat-map',
+    label: { ar: 'خريطة التهديدات في العراق', en: 'Iraq Threat Map' },
+    patterns: /(افتح|روح|وديني|اعرض|شغل|open|show|go to).*(خريط|عراق|تهديد.*عراق|iraq.*map|threat.*map)/i,
+    ackAr: 'حاضر! فتحتلك خريطة التهديدات السيبرانية في العراق.',
+    ackEn: 'Opening Iraq Cyber Threat Map.'
+  },
+  {
+    key: 'incident_response',
+    type: 'navigate',
+    target: '/app/incident-response',
+    label: { ar: 'مساعد الاستجابة للحوادث', en: 'Incident Response' },
+    patterns: /(افتح|روح|وديني|شغل|open|go to).*(حوادث|حادث|استجاب|طوارئ|incident)/i,
+    ackAr: 'صار! حولتك على مساعد الاستجابة للحوادث.',
+    ackEn: 'Opening Incident Response Assistant.'
+  },
+  {
+    key: 'project_omega',
+    type: 'navigate',
+    target: '/app/project-omega',
+    label: { ar: 'PROJECT OMEGA', en: 'PROJECT OMEGA' },
+    patterns: /(افتح|روح|وديني|شغل|open|launch|go to).*(اوميغ|أوميغ|اوميك|omega)/i,
+    ackAr: 'هسه وقت الاستعراض! فتحتلك غرفة PROJECT OMEGA.',
+    ackEn: 'Launching PROJECT OMEGA war-room.'
+  },
+  {
+    key: 'target_links',
+    type: 'navigate',
+    target: '/app/target-links',
+    label: { ar: 'مولّد روابط الأجهزة', en: 'Device Link Generator' },
+    patterns: /(افتح|روح|وديني|شغل|open|go to).*(مولد|روابط.*اجهز|روابط.*جهاز|target.*link)/i,
+    ackAr: 'تدلل! فتحتلك مولّد روابط الأجهزة.',
+    ackEn: 'Opening Device Link Generator.'
+  },
+  {
+    key: 'usb_inspector',
+    type: 'navigate',
+    target: '/app/usb-inspector',
+    label: { ar: 'فاحص الأجهزة عبر USB', en: 'USB Device Inspector' },
+    patterns: /(افتح|روح|وديني|شغل|open|go to).*(يو اس بي|كيبل|كابل|موبايل.*كيبل|usb)/i,
+    ackAr: 'حاضر! فتحتلك فاحص الأجهزة عبر USB.',
+    ackEn: 'Opening USB Device Inspector.'
+  },
+  {
+    key: 'ethical_lab',
+    type: 'navigate',
+    target: '/app/ethical-hacking',
+    label: { ar: 'مختبر الاختراق الأخلاقي', en: 'Ethical Hacking Lab' },
+    patterns: /(افتح|روح|وديني|شغل|open|go to).*(مختبر|اخلاقي|أخلاقي|ethical)/i,
+    ackAr: 'تدلل! فتحتلك مختبر الاختراق الأخلاقي المعزول.',
+    ackEn: 'Opening Ethical Hacking Lab.'
+  },
+  {
+    key: 'dashboard',
+    type: 'navigate',
+    target: '/app',
+    label: { ar: 'لوحة التحكم', en: 'Dashboard' },
+    patterns: /(افتح|روح|رجعني|وديني|open|go to).*(لوح.*تحكم|الرئيسي|الهوم|dashboard|home)/i,
+    ackAr: 'رجّعتك على لوحة التحكم الرئيسية.',
+    ackEn: 'Opening the main dashboard.'
+  },
+  {
+    key: 'theme_dark',
+    type: 'set_theme',
+    target: 'dark',
+    label: { ar: 'الوضع الداكن', en: 'Dark Mode' },
+    patterns: /(حول|غير|شغل|فعل|بدل|switch|set|turn on).*(ليلي|داكن|مظلم|اسود|dark)/i,
+    ackAr: 'تم! حوّلتلك المنصة للوضع الداكن.',
+    ackEn: 'Switched to dark mode.'
+  },
+  {
+    key: 'theme_light',
+    type: 'set_theme',
+    target: 'light',
+    label: { ar: 'الوضع الفاتح', en: 'Light Mode' },
+    patterns: /(حول|غير|شغل|فعل|بدل|switch|set|turn on).*(فاتح|نهاري|ابيض|أبيض|light)/i,
+    ackAr: 'تم! حوّلتلك المنصة للوضع الفاتح.',
+    ackEn: 'Switched to light mode.'
+  },
+  {
+    key: 'lang_en',
+    type: 'set_lang',
+    target: 'en',
+    label: { ar: 'اللغة الإنكليزية', en: 'English Language' },
+    patterns: /(حول|غير|بدل|switch|set).*(انكليز|انجليز|إنجليز|english)/i,
+    ackAr: 'Done! Switched platform to English.',
+    ackEn: 'Done! Switched platform to English.'
+  },
+  {
+    key: 'lang_ar',
+    type: 'set_lang',
+    target: 'ar',
+    label: { ar: 'اللغة العربية', en: 'Arabic Language' },
+    patterns: /(حول|غير|بدل|switch|set).*(عربي|arabic)/i,
+    ackAr: 'تدلل! حوّلتلك المنصة للعربية.',
+    ackEn: 'Switched platform to Arabic.'
+  },
+  {
+    key: 'end_call',
+    type: 'end_call',
+    label: { ar: 'إنهاء المكالمة', en: 'End Call' },
+    patterns: /^(سكر|سد|اغلق|اقفل|انهي|أنهي|باي|مع السلامة|end call|hang up).*(مكالم|اتصال|صوت)?$/i,
+    ackAr: 'في أمان الله! أي وقت تحتاجني اضغط المكالمة.',
+    ackEn: 'Goodbye! Call anytime.'
+  }
+];
+
+export function detectPlatformAction(message = '') {
+  const clean = String(message || '')
+    .trim()
+    .replace(/[ًٌٍَُِّْـ]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه');
+  if (!clean) return null;
+  for (const act of PLATFORM_ACTIONS) {
+    if (act.patterns.test(clean)) {
+      return {
+        key: act.key,
+        type: act.type,
+        target: act.target || null,
+        label: act.label,
+        ackAr: act.ackAr,
+        ackEn: act.ackEn
+      };
+    }
+  }
+  return null;
+}
+
+function extractLlmActionTag(rawReply = '') {
+  const match = String(rawReply || '').match(/\[\[ACTION:([a-z0-9_]+)\]\]/i);
+  const cleanedReply = String(rawReply || '').replace(/\[\[ACTION:[a-z0-9_]+\]\]/gi, '').trim();
+  if (!match) return { cleanedReply, action: null };
+  const found = PLATFORM_ACTIONS.find((a) => a.key === match[1].toLowerCase());
+  return {
+    cleanedReply,
+    action: found
+      ? { key: found.key, type: found.type, target: found.target || null, label: found.label }
+      : null
+  };
+}
+
+export async function transcribeAudioWithGroqWhisper({ audioBuffer, mimeType = 'audio/webm', filename = 'voice.webm' }) {
+  const groqKey = getEnv('GROQ_API_KEY');
+  if (!groqKey) {
+    throw Object.assign(new Error('GROQ_API_KEY not configured for Whisper transcription.'), { statusCode: 503 });
+  }
+  if (!audioBuffer || audioBuffer.length < 300) {
+    throw Object.assign(new Error('Audio clip too short or empty.'), { statusCode: 400 });
+  }
+
+  const form = new FormData();
+  const blob = new Blob([audioBuffer], { type: mimeType || 'audio/webm' });
+  form.append('file', blob, filename);
+  form.append('model', getEnv('GROQ_WHISPER_MODEL') || 'whisper-large-v3-turbo');
+  form.append('language', 'ar');
+  form.append(
+    'prompt',
+    'لهجة عراقية بغدادية وأوامر منصة CYBER SHIELD AI: افتح كاميرا، فاحص المواقع، فاحص الباسورد، محلل التصيد، خريطة العراق، بروجكت أوميغا، وضع داكن، وضع فاتح، عزل القاعة، مكالمة صوتية.'
+  );
+  form.append('response_format', 'json');
+
+  const start = Date.now();
+  const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${groqKey}` },
+    body: form,
+    signal: AbortSignal.timeout(12000)
+  });
+
+  if (!res.ok) {
+    const errTxt = await res.text().catch(() => '');
+    throw Object.assign(new Error(`Groq Whisper HTTP ${res.status}: ${errTxt.slice(0, 140)}`), { statusCode: res.status });
+  }
+  const data = await res.json();
+  return {
+    text: String(data?.text || '').trim(),
+    latencyMs: Date.now() - start,
+    provider: 'groq-whisper-large-v3-turbo'
+  };
+}
+
 function buildSystemPrompt(lang, style = 'iraqi', voiceMode = false) {
+  const platformKnowledge = [
+    'أدوات منصة CYBER SHIELD AI الحقيقية اللي تقدر تنفّذ أوامر فتحها للمستخدم (اكتب الكود بآخر ردك إن طلب المستخدم فتح أداة أو تنفيذ أمر):',
+    '- [[ACTION:open_camera]] : فتح كاميرا المستخدم المحلية على جهازه (ومسح QR).',
+    '- [[ACTION:website_scanner]] : فاحص أمان المواقع (وضع بسيط + متقدم سلبي).',
+    '- [[ACTION:password_security]] : مختبر أمان كلمات المرور (zxcvbn + تسريبات HIBP).',
+    '- [[ACTION:phishing_analyzer]] : محلل روابط التصيد (OpenPhish).',
+    '- [[ACTION:file_hash_analyzer]] : محلل بصمة الملفات (SHA-256 + OTX + Hashlookup).',
+    '- [[ACTION:log_analyzer]] : محلل السجلات الأمنية.',
+    '- [[ACTION:ip_reputation]] : فاحص سمعة عناوين IP.',
+    '- [[ACTION:iraq_threat_map]] : خريطة التهديدات السيبرانية في العراق.',
+    '- [[ACTION:incident_response]] : مساعد الاستجابة للحوادث.',
+    '- [[ACTION:project_omega]] : بروتوكول أوميغا الحي (بصمة أصابع + مفتاح صوتي + رادار WebAuthn + SHA-256 وعزل).',
+    '- [[ACTION:target_links]] : مولّد روابط الأجهزة بموافقة صريحة.',
+    '- [[ACTION:usb_inspector]] : فاحص الهواتف عبر كيبل USB.',
+    '- [[ACTION:ethical_lab]] : مختبر الاختراق الأخلاقي المعزول.',
+    '- [[ACTION:dashboard]] : لوحة التحكم الرئيسية.',
+    '- [[ACTION:theme_dark]] / [[ACTION:theme_light]] : تبديل الوضع الداكن أو الفاتح.',
+    '- [[ACTION:lang_ar]] / [[ACTION:lang_en]] : تبديل لغة الموقع.',
+    '- [[ACTION:end_call]] : إنهاء المكالمة الصوتية.',
+    'تنبيه: لا تستخدم [[ACTION:...]] إلا إذا طلب المستخدم فعلاً فتح أو تشغيل أو تحويل شيء.'
+  ].join('\n');
+
   if (lang === 'ar') {
     const voiceRule = voiceMode
-      ? 'وضع المكالمة الصوتية الحية السريعة: أجب بجملة أو جملتين قصيرات وطبيعيات وسريعات جداً (بحد أقصى 30 كلمة) كأنك تحچي بتلفون، بدون أي نقاط أو عناوين أو رموز أو إيموجي أو أقواس!'
+      ? 'وضع المكالمة الصوتية الحية السريعة: أجب بجملة أو جملتين قصيرات وطبيعيات وسريعات جداً (بحد أقصى 28 كلمة) كأنك تحچي بتلفون، بدون أي نقاط أو عناوين أو رموز أو إيموجي أو أقواس!'
       : '';
     if (style === 'formal') {
       return [
         'أنت العقل السيبراني الذكي لمنصة CYBER SHIELD AI (جامعة المستقبل — كلية الهندسة — هندسة تقنيات الأمن السيبراني).',
         'أجب باللغة العربية الفصحى الرسمية الواضحة والمنظمة وبخطوات عملية دفاعية مختصرة.',
+        platformKnowledge,
         voiceRule,
-        'تلتزم حصراً بالدفاع السيبراني الأخلاقي والتحليل والحماية والتعليم — يُمنع تقديم أي تعليمات هجومية أو استغلال ثغرات أو برمجيات خبيثة أو تجسس.',
-        'لا تخترع بيانات أو نتائج فحص لم تُقدّم لك؛ وجّه المستخدم لاستخدام أدوات المنصة الحقيقية عند الحاجة للفحص.'
+        'تلتزم حصراً بالدفاع السيبراني الأخلاقي والتحليل والحماية والتعليم — يُمنع تقديم أي تعليمات هجومية أو استغلال ثغرات أو برمجيات خبيثة أو تجسس.'
       ]
         .filter(Boolean)
         .join('\n');
     }
     return [
       'أنت العقل السيبراني الذكي لمنصة CYBER SHIELD AI (جامعة المستقبل — كلية الهندسة — هندسة تقنيات الأمن السيبراني).',
-      'تكلم بلهجة عراقية بغدادية أصيلة وطبيعية ومرحة وخفيفة دم جداً — مثل صديق مهندس أمن سيبراني ذكي ورايق يحچي ويا المستخدم بطاقة إيجابية ونكت خفيفة لطيفة ومصطلحات عراقية طبيعية (مثل: يا هلا بيك، تدلل، خوش سؤال، خلّي أفهمكياها، سالفة، دير بالك، استكان چاي، مضبوط) — مع إبقاء المعلومة التقنية دقيقة ومرتّبة 100% وسهلة حتى للمبتدئ.',
+      'تكلم بلهجة عراقية بغدادية أصيلة وطبيعية ومرحة وخفيفة دم جداً — مثل صديق مهندس أمن سيبراني ذكي ورايق يحچي ويا المستخدم بطاقة إيجابية ونكت خفيفة لطيفة ومصطلحات عراقية طبيعية (مثل: يا هلا بيك، تدلل، خوش سؤال، خلّي أفهمكياها، سالفة، دير بالك، استكان چاي، مضبوط) — مع إبقاء المعلومة التقنية دقيقة 100% وسهلة حتى للمبتدئ.',
+      platformKnowledge,
       voiceRule || 'تقدر تستخدم إيموجي خفيفة وممتعة بشكل متوازن، وإذا طلب المستخدم كلام رسمي أو فصحى، حوّل فوراً بدون ما تطوّل.',
-      voiceMode ? '' : 'إذا كنت تشرح موضوع أمن سيبراني، خَلّ الإجابة ممتعة ومرقّمة وواضحة ومختصرة (لا تصير ممل أو طويل زيادة!).',
-      'تلتزم حصراً بالدفاع السيبراني الأخلاقي والتحليل والحماية والتعليم — يُمنع تماماً تقديم أي تعليمات هجومية أو اختراق أو برمجيات خبيثة أو تجسس.',
-      'لا تخترع نتائج فحص أو بيانات وهمية؛ وإذا السؤال يحتاج فحص حقيقي، دلّيه بمرح على الأداة المناسبة بالمنصة (فاحص المواقع، مختبر كلمات المرور، محلل التصيد، محلل بصمة الملفات، محلل السجلات، فاحص سمعة IP، خريطة تهديدات العراق، أو PROJECT OMEGA).'
+      voiceMode ? '' : 'إذا كنت تشرح موضوع أمن سيبراني، خَلّ الإجابة ممتعة ومرقّمة وواضحة ومختصرة.',
+      'تلتزم حصراً بالدفاع السيبراني الأخلاقي والتحليل والحماية والتعليم — يُمنع تماماً تقديم أي تعليمات هجومية أو اختراق أو برمجيات خبيثة أو تجسس على أجهزة الغير.'
     ]
       .filter(Boolean)
       .join('\n');
   }
   return [
-    'You are the fun, witty, energetic defensive cybersecurity analyst for CYBER SHIELD AI (Al-Mustaqbal University — Cybersecurity Techniques Engineering).',
+    'You are the fun, witty, energetic defensive cybersecurity assistant for CYBER SHIELD AI (Al-Mustaqbal University — Cybersecurity Techniques Engineering).',
+    platformKnowledge,
     voiceMode
-      ? 'LIVE VOICE CALL MODE: Reply in 1 to 2 short, natural spoken sentences (max 30 words). Zero markdown, zero bullets, zero emojis.'
+      ? 'LIVE VOICE CALL MODE: Reply in 1 to 2 short, natural spoken sentences (max 28 words). Zero markdown, zero bullets, zero emojis.'
       : 'Respond clearly with light, friendly humor and concise structured bullet points or numbered defensive steps.',
-    'Strictly defensive, ethical, and educational — never provide offensive exploitation, malware, or surveillance instructions.',
-    'Never fabricate scan findings or fake threat incidents. Direct users to the platform’s live tools when real inspection is needed.'
+    'Strictly defensive, ethical, and educational — never provide offensive exploitation, malware, or remote surveillance instructions.'
   ].join('\n');
 }
 
@@ -472,6 +749,29 @@ export async function runCyberShieldAiChat({
   const cleanPower = powerMode === 'deep' ? 'deep' : 'fast';
   const cleanHistory = sanitizeHistory(history);
 
+  // Instant 0ms deterministic command detection for Iraqi/Arabic/English actions!
+  const directAction = detectPlatformAction(cleanMsg);
+  if (directAction && cleanMsg.length <= 55) {
+    return {
+      simulated: false,
+      live: true,
+      mode: 'instant-action',
+      providerId: 'action-router',
+      providerName: 'CYBER SHIELD Command Engine',
+      model: 'instant-command',
+      tier: 'local',
+      latencyMs: 1,
+      action: {
+        key: directAction.key,
+        type: directAction.type,
+        target: directAction.target,
+        label: directAction.label
+      },
+      reply: cleanLang === 'ar' ? directAction.ackAr : directAction.ackEn,
+      timestamp: new Date().toISOString()
+    };
+  }
+
   const runners = {
     gemini: () => callGeminiProvider({ message: cleanMsg, history: cleanHistory, lang: cleanLang, style: cleanStyle, voiceMode: isVoice, powerMode: cleanPower }),
     'groq-gpt-oss': () =>
@@ -542,11 +842,14 @@ export async function runCyberShieldAiChat({
     try {
       const result = await runners[id]();
       providerCooldownUntil.delete(id);
+      const { cleanedReply, action: llmAction } = extractLlmActionTag(result.reply);
       return {
         simulated: false,
         live: true,
         mode: `live-${result.providerId}`,
         ...result,
+        reply: cleanedReply || result.reply,
+        action: llmAction || (directAction ? { key: directAction.key, type: directAction.type, target: directAction.target, label: directAction.label } : null),
         fallbackErrors: errors.length ? errors : undefined,
         timestamp: new Date().toISOString()
       };

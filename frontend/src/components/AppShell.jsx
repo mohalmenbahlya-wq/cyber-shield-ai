@@ -29,6 +29,7 @@ import { AcademicLogos } from './AcademicLogos';
 import { AuroraCyberBackground } from './AuroraCyberBackground';
 import { SimulatedBadge, SimulationNoticeBanner } from './SimulatedBadge';
 import { FloatingAiChatWidget } from './FloatingAiChatWidget';
+import { CameraModal } from './CameraModal';
 import { useApp } from '../context/AppContext';
 import { apiGet } from '../utils/api';
 
@@ -267,6 +268,7 @@ export function AppShell() {
         </main>
       </div>
       {!hideFloatingChat && <FloatingAiChatWidget />}
+      <CameraModal />
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { AuroraCyberBackground } from '../components/AuroraCyberBackground';
 import { GlowingServiceCard } from '../components/GlowingServiceCard';
 import { OmegaFlagshipCard } from '../components/OmegaFlagshipCard';
 import { FloatingAiChatWidget } from '../components/FloatingAiChatWidget';
+import { CameraModal } from '../components/CameraModal';
 import { LiveThreatRadar } from '../components/LiveThreatRadar';
 import { ServiceIcon } from '../components/ServiceIcon';
 import { SimulatedBadge } from '../components/SimulatedBadge';
@@ -216,6 +217,7 @@ export function LandingPage() {
       </footer>
       </div>
       <FloatingAiChatWidget />
+      <CameraModal />
     </div>
   );
 }

@@ -8,8 +8,24 @@ const {
   checkTtsRateLimit,
   getTtsStatus,
   synthesizeArabicSpeech,
+  detectPlatformAction,
   resetAiRateLimitForTests
 } = await import('../src/services/aiEngine.js');
+
+test('detectPlatformAction recognizes Iraqi dialect commands instantaneously', async () => {
+  assert.equal(detectPlatformAction('افتح كامره')?.type, 'open_camera');
+  assert.equal(detectPlatformAction('شغّل الكاميرا')?.type, 'open_camera');
+  assert.equal(detectPlatformAction('وديني على فاحص المواقع')?.target, '/app/website-scanner');
+  assert.equal(detectPlatformAction('افتح خريطة العراق')?.target, '/app/iraq-threat-map');
+  assert.equal(detectPlatformAction('افتح اوميغا')?.target, '/app/project-omega');
+  assert.equal(detectPlatformAction('حول وضع فاتح')?.type, 'set_theme');
+  assert.equal(detectPlatformAction('حول وضع فاتح')?.target, 'light');
+
+  const instant = await runCyberShieldAiChat({ message: 'افتح كامره', lang: 'ar' });
+  assert.equal(instant.mode, 'instant-action');
+  assert.equal(instant.action.type, 'open_camera');
+  assert.equal(instant.latencyMs, 1);
+});
 
 test('synthesizeArabicSpeech uses Groq Orpheus Arabic Neural TTS when GROQ_API_KEY is set', async () => {
   const prevG = process.env.GROQ_API_KEY;

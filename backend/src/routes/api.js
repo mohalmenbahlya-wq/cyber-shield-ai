@@ -78,7 +78,8 @@ import {
   checkAiRateLimit,
   checkTtsRateLimit,
   getTtsStatus,
-  synthesizeArabicSpeech
+  synthesizeArabicSpeech,
+  transcribeAudioWithGroqWhisper
 } from '../services/aiEngine.js';
 
 const router = express.Router();
@@ -363,6 +364,28 @@ router.get('/ai-analyst/status', (_req, res) => {
     ...getAiProvidersStatus(),
     tts: getTtsStatus()
   });
+});
+
+router.post('/ai-analyst/transcribe', async (req, res) => {
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const rl = checkAiRateLimit(clientIp);
+  if (!rl.allowed) {
+    return res.status(429).json({ error: `Rate limit reached. Retry in ${rl.retryAfterSeconds}s.` });
+  }
+  try {
+    const audioBase64 = String(req.body?.audioBase64 || '').trim();
+    const mimeType = String(req.body?.mimeType || 'audio/webm').slice(0, 64);
+    const filename = mimeType.includes('mp4') ? 'voice.mp4' : mimeType.includes('ogg') ? 'voice.ogg' : 'voice.webm';
+    if (!audioBase64) return res.status(400).json({ error: 'Audio payload is required.' });
+    const audioBuffer = Buffer.from(audioBase64, 'base64');
+    if (audioBuffer.length > 6 * 1024 * 1024) {
+      return res.status(413).json({ error: 'Audio clip too large (max 6MB).' });
+    }
+    const result = await transcribeAudioWithGroqWhisper({ audioBuffer, mimeType, filename });
+    return res.json(result);
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message || 'Transcription failed.' });
+  }
 });
 
 router.post('/ai-analyst/tts', async (req, res) => {
