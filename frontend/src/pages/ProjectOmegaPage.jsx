@@ -22,15 +22,14 @@ import {
   AlertTriangle,
   Copy,
   Check,
-  Mic,
-  MicOff,
+  Smartphone,
   Sparkles,
   Megaphone,
   ExternalLink,
   X
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { playOmegaSfx, transmitSonicFrame, startSonicReceiver } from '../utils/omegaAudio';
+import { playOmegaSfx, transmitSonicFrame } from '../utils/omegaAudio';
 
 const OMEGA_STORAGE_KEY = 'cs_omega_host_session';
 
@@ -319,16 +318,11 @@ export function ProjectOmegaPage() {
   const keyDwellRef = useRef([]);
   const keyFlightRef = useRef([]);
 
-  // Chapter 2: Sonic Air-Gap
+  // Chapter 2: Sonic Air-Gap (Host = Transmitter ONLY; Receiver lives on Judge Phone)
   const [sonicTransmitting, setSonicTransmitting] = useState(false);
   const [sonicProgress, setSonicProgress] = useState(0);
   const [sonicSpectrum, setSonicSpectrum] = useState([]);
-  const [sonicListening, setSonicListening] = useState(false);
-  const [sonicRxStatus, setSonicRxStatus] = useState('');
-  const [sonicRxSnr, setSonicRxSnr] = useState(0);
-  const [sonicRxError, setSonicRxError] = useState('');
-  const [sonicRxMatch, setSonicRxMatch] = useState(null);
-  const receiverRef = useRef(null);
+  const [sonicQrDataUrl, setSonicQrDataUrl] = useState('');
 
   // Chapter 4: Ledger Tamper & PDF Dossier
   const [tamperIdx, setTamperIdx] = useState(1);
@@ -397,7 +391,6 @@ export function ProjectOmegaPage() {
       setEnrollSamples([]);
       setDuelResult(null);
       setDossierInfo(null);
-      setSonicRxMatch(null);
       playOmegaSfx('node_join', muted);
     } catch (err) {
       setError(err.message);
@@ -442,6 +435,11 @@ export function ProjectOmegaPage() {
           setRoom((prev) => {
             if (prev && msg.payload.metrics?.hardwareVerifiedNodes > (prev.metrics?.hardwareVerifiedNodes || 0)) {
               playOmegaSfx('hardware_verified', muted);
+            } else if (
+              prev &&
+              (msg.payload.sonicChallenge?.verifiedCount || 0) > (prev.sonicChallenge?.verifiedCount || 0)
+            ) {
+              playOmegaSfx('match', muted);
             } else if (prev && msg.payload.metrics?.totalNodes > (prev.metrics?.totalNodes || 0)) {
               playOmegaSfx('node_join', muted);
             }
@@ -462,6 +460,22 @@ export function ProjectOmegaPage() {
     if (!room?.id || !room?.joinCode) return '';
     return `${window.location.origin}/omega/${room.id}?code=${room.joinCode}`;
   }, [room?.id, room?.joinCode]);
+
+  const sonicJoinUrl = useMemo(() => {
+    if (!joinUrl) return '';
+    return `${joinUrl}&tab=sonic`;
+  }, [joinUrl]);
+
+  useEffect(() => {
+    if (!sonicJoinUrl) return;
+    QRCode.toDataURL(sonicJoinUrl, {
+      width: 280,
+      margin: 1,
+      color: { dark: '#070618', light: '#FFFFFF' }
+    })
+      .then(setSonicQrDataUrl)
+      .catch(() => {});
+  }, [sonicJoinUrl]);
 
   useEffect(() => {
     if (!joinUrl) return;
@@ -597,10 +611,9 @@ export function ProjectOmegaPage() {
     }
   };
 
-  // Sonic handlers
+  // Sonic handlers (Host transmits ONLY; decoding happens on the doctor/judge's phone)
   const handleIssueSonic = async () => {
     setError('');
-    setSonicRxMatch(null);
     try {
       const res = await fetch(`/api/omega/rooms/${room.id}/sonic/issue`, {
         method: 'POST',
@@ -630,46 +643,6 @@ export function ProjectOmegaPage() {
     } finally {
       setSonicTransmitting(false);
       setSonicProgress(100);
-    }
-  };
-
-  const handleToggleHostRx = async () => {
-    if (sonicListening) {
-      receiverRef.current?.stop();
-      receiverRef.current = null;
-      setSonicListening(false);
-      return;
-    }
-    setSonicRxError('');
-    setSonicRxMatch(null);
-    try {
-      const rx = await startSonicReceiver({
-        onSpectrum: (bins) => setSonicSpectrum(bins),
-        onStatus: (_s, msg) => setSonicRxStatus(msg),
-        onSnr: (v) => setSonicRxSnr(v),
-        onDecoded: async ({ code, snrDb }) => {
-          setSonicListening(false);
-          receiverRef.current = null;
-          const res = await fetch(`/api/omega/public/${room.id}/sonic/verify`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ joinCode: room.joinCode, decodedCode: code, snrDb })
-          });
-          const data = await res.json().catch(() => ({}));
-          if (data.verified) {
-            setSonicRxMatch({ code, snrDb });
-            if (data.room) setRoom(data.room);
-            playOmegaSfx('match', muted);
-          } else {
-            setSonicRxError(`Decoded ${code}, mismatch with active challenge.`);
-          }
-        },
-        onError: (msg) => setSonicRxError(msg)
-      });
-      receiverRef.current = rx;
-      setSonicListening(true);
-    } catch (err) {
-      setSonicRxError(err.message);
     }
   };
 
@@ -1159,32 +1132,53 @@ export function ProjectOmegaPage() {
                   ))}
                 </div>
 
-                {/* Built-in Host Receiver Test */}
-                <div className="rounded-2xl border border-cyan-400/30 bg-[#0A0820] p-4 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-cyan-200">{isAr ? 'مختبر الاستقبال المباشر (أو استقبل من هاتف الحكم)' : 'Receiver Self-Test'}</span>
-                    <span className="font-mono text-[11px] text-amber-300">SNR: {sonicRxSnr} dB</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleToggleHostRx}
-                    className={`w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold border ${
-                      sonicListening
-                        ? 'border-rose-400 bg-rose-500/20 text-rose-200'
-                        : 'border-cyan-400/45 bg-cyan-500/15 text-cyan-200'
-                    }`}
-                  >
-                    {sonicListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                    <span>{sonicListening ? (isAr ? 'إيقاف المايك' : 'Stop Listening') : isAr ? 'استمع بالمايك للتأكد من الفك' : 'Listen & Decode'}</span>
-                  </button>
-                  {sonicRxStatus && <p className="text-[11px] text-slate-300">{sonicRxStatus}</p>}
-                  {sonicRxMatch && (
-                    <p className="text-xs font-bold text-emerald-300">
-                      ✅ {isAr ? `تم الفك والتحقق بنجاح: ${sonicRxMatch.code}` : `Decoded & Verified: ${sonicRxMatch.code}`}
-                    </p>
+                {/* Doctor's Phone Receiver Panel (NO host mic on presenter screen!) */}
+                <div className="rounded-2xl border border-purple-400/35 bg-[#0A0820] p-4 flex flex-col sm:flex-row items-center gap-4">
+                  {sonicQrDataUrl && (
+                    <div className="p-2 rounded-xl bg-white shrink-0 shadow-[0_0_24px_-6px_rgba(168,85,247,0.65)]">
+                      <img src={sonicQrDataUrl} alt="Doctor Sonic Receiver QR" className="w-28 h-28 object-contain" />
+                    </div>
                   )}
-                  {sonicRxError && <p className="text-[11px] text-rose-300">{sonicRxError}</p>}
+                  <div className="space-y-2 text-xs text-center sm:text-start flex-1 min-w-0">
+                    <div className="font-bold text-amber-200 flex items-center justify-center sm:justify-start gap-1.5">
+                      <Smartphone className="w-4 h-4 text-purple-300 shrink-0" />
+                      <span>{isAr ? 'الاستقبال يكون على جهاز الدكتور فقط' : 'Receiver Runs on Judge Phone Only'}</span>
+                    </div>
+                    <ol className="text-[11px] text-slate-300 space-y-1 leading-relaxed">
+                      <li>{isAr ? '1. يمسح الدكتور هذا الرمز بهاتفه ويضغط «افتح المايك واستمع».' : '1. Judge scans this QR and taps "Listen" on their phone.'}</li>
+                      <li>{isAr ? '2. اضغط زر الإرسال الصوتي هنا من اللابتوب (ثانيتين فقط).' : '2. Click Transmit on this laptop (2-second burst).'}</li>
+                      <li>{isAr ? '3. بمجرد ما يفك هاتف الدكتور الإشارة تظهر النتيجة هنا فوراً!' : '3. Verification appears live right here via WebSocket!'}</li>
+                    </ol>
+                    <button
+                      type="button"
+                      onClick={() => copyText(sonicJoinUrl, 'sonicUrl')}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-bold text-white"
+                    >
+                      {copiedKey === 'sonicUrl' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedKey === 'sonicUrl' ? (isAr ? 'تم نسخ رابط الاستقبال' : 'Copied!') : isAr ? 'نسخ رابط الاستقبال للهاتف' : 'Copy Sonic Receiver Link'}</span>
+                    </button>
+                  </div>
                 </div>
+
+                {/* Live Capture Confirmation Banner (pushed from Doctor's phone via WebSocket) */}
+                {room.sonicChallenge.lastVerifiedBy ? (
+                  <div className="rounded-2xl border-2 border-emerald-400 bg-emerald-500/15 p-3.5 text-center space-y-1">
+                    <div className="font-display font-black text-sm sm:text-base text-emerald-200">
+                      ✅ {isAr
+                        ? `التقطه جهاز «${room.sonicChallenge.lastVerifiedBy.nodeLabel}» من الهواء بنجاح!`
+                        : `Captured over air by ${room.sonicChallenge.lastVerifiedBy.nodeLabel}!`}
+                    </div>
+                    <div className="font-mono text-[11px] text-emerald-100/90">
+                      CRC-8 VERIFIED{room.sonicChallenge.lastVerifiedBy.snrDb !== null ? ` • SNR: ${room.sonicChallenge.lastVerifiedBy.snrDb} dB` : ''} • CODE: {room.sonicChallenge.code}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-dashed border-cyan-400/35 bg-cyan-500/5 px-3.5 py-2.5 text-[11px] text-cyan-200/90 text-center">
+                    {isAr
+                      ? 'بانتظار التقاط هاتف الدكتور للإشارة الصوتية... (تظهر النتيجة هنا لحظياً بدون تحديث الصفحة)'
+                      : 'Waiting for judge phone to decode the acoustic burst over air...'}
+                  </div>
+                )}
                 <p className="text-[11px] text-slate-400 leading-relaxed">
                   {isAr
                     ? 'أمانة علمية: يعمل البث الصوتي بأفضل دقة على مسافة 0.5 – 1.5 متر وبهدوء نسبي وقت الإرسال (حوالي ثانيتين). يوجد بديل إدخال يدوي في صفحة هاتف الحكم في حال ضوضاء القاعة.'

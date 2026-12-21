@@ -24,6 +24,7 @@ export function OmegaNodePage() {
   const { roomId } = useParams();
   const [searchParams] = useSearchParams();
   const joinCode = (searchParams.get('code') || '').toUpperCase();
+  const focusSonic = searchParams.get('tab') === 'sonic';
 
   const [roomMeta, setRoomMeta] = useState(null);
   const [loadingMeta, setLoadingMeta] = useState(true);
@@ -348,7 +349,7 @@ export function OmegaNodePage() {
             </button>
           </form>
         ) : (
-          <div className="space-y-4">
+          <div className="flex flex-col gap-4">
             {/* Connected Node Card */}
             <div className="rounded-3xl border border-amber-400/40 bg-[#0A0820] p-5 space-y-4">
               <div className="flex items-center justify-between gap-2">
@@ -429,8 +430,14 @@ export function OmegaNodePage() {
               {webauthnMsg && <p className="text-[11px] text-amber-200/90 leading-relaxed">{webauthnMsg}</p>}
             </div>
 
-            {/* Action 2: Air-Gapped Sonic Key Receiver */}
-            <div className="rounded-3xl border border-purple-500/35 bg-[#0A0820] p-5 space-y-3">
+            {/* Action 2: Air-Gapped Sonic Key Receiver (Moved to top automatically when opened via ACT 02 QR!) */}
+            <div
+              className={`rounded-3xl bg-[#0A0820] p-5 space-y-3 ${
+                focusSonic
+                  ? 'order-first border-2 border-amber-400 shadow-[0_0_32px_-8px_rgba(251,191,36,0.65)]'
+                  : 'border border-purple-500/35'
+              }`}
+            >
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-2 text-purple-300 font-bold text-sm">
                   <Radio className="w-5 h-5" />

@@ -616,7 +616,8 @@ export function buildHostRoomView(room) {
           frameHex: `${sonicChallenge.code}${sonicChallenge.crc8}`,
           issuedAt: sonicChallenge.issuedAt,
           expiresAt: sonicChallenge.expiresAt,
-          verifiedCount: sonicChallenge.verifiedCount || 0
+          verifiedCount: sonicChallenge.verifiedCount || 0,
+          lastVerifiedBy: sonicChallenge.lastVerifiedBy || null
         }
       : null,
     chain,
@@ -801,7 +802,7 @@ export async function verifyOmegaSonicReceipt({ roomId, joinCode, nodeId, decode
   }
 
   active.verifiedCount = Number(active.verifiedCount || 0) + 1;
-  let nodeLabel = 'Acoustic Receiver';
+  let nodeLabel = 'Judge Phone';
   if (nodeId) {
     const node = (room.state.nodes || []).find((n) => n.id === nodeId);
     if (node) {
@@ -810,6 +811,12 @@ export async function verifyOmegaSonicReceipt({ roomId, joinCode, nodeId, decode
       nodeLabel = node.displayName;
     }
   }
+  const cleanSnr = Number.isFinite(Number(snrDb)) ? Number(Number(snrDb).toFixed(1)) : null;
+  active.lastVerifiedBy = {
+    nodeLabel,
+    snrDb: cleanSnr,
+    verifiedAt: new Date().toISOString()
+  };
 
   room.state.chain = appendLedgerBlock(room.state.chain, {
     eventType: 'SONIC_HANDSHAKE_VERIFIED',
@@ -817,7 +824,7 @@ export async function verifyOmegaSonicReceipt({ roomId, joinCode, nodeId, decode
     payload: {
       codeHash: sha256Hex(active.code).slice(0, 16).toUpperCase(),
       crc8: active.crc8,
-      snrDb: Number.isFinite(Number(snrDb)) ? Number(Number(snrDb).toFixed(1)) : null
+      snrDb: cleanSnr
     }
   });
   await persistRoom(room);
