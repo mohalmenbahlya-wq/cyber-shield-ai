@@ -28,6 +28,7 @@ import { BrandLogo } from './BrandLogo';
 import { AcademicLogos } from './AcademicLogos';
 import { AuroraCyberBackground } from './AuroraCyberBackground';
 import { SimulatedBadge, SimulationNoticeBanner } from './SimulatedBadge';
+import { FloatingAiChatWidget } from './FloatingAiChatWidget';
 import { useApp } from '../context/AppContext';
 import { apiGet } from '../utils/api';
 
@@ -263,6 +264,7 @@ export function AppShell() {
           </footer>
         </main>
       </div>
+      <FloatingAiChatWidget />
     </div>
   );
 }

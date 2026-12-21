@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ArrowLeft, Sun, Moon, Languages, Layers, Cpu } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Sun, Moon, Languages, Layers, Cpu, Bot } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { AcademicLogos } from '../components/AcademicLogos';
 import { AboutFounderSection } from '../components/AboutFounderSection';
@@ -8,6 +8,7 @@ import { SecurityPillarsSection } from '../components/SecurityPillarsSection';
 import { AuroraCyberBackground } from '../components/AuroraCyberBackground';
 import { GlowingServiceCard } from '../components/GlowingServiceCard';
 import { OmegaFlagshipCard } from '../components/OmegaFlagshipCard';
+import { FloatingAiChatWidget } from '../components/FloatingAiChatWidget';
 import { LiveThreatRadar } from '../components/LiveThreatRadar';
 import { ServiceIcon } from '../components/ServiceIcon';
 import { SimulatedBadge } from '../components/SimulatedBadge';
@@ -59,6 +60,13 @@ export function LandingPage() {
             <div className="hidden xl:block">
               <SimulatedBadge />
             </div>
+            <Link
+              to="/app/ai-analyst"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-purple-400/40 bg-purple-600/20 text-purple-700 dark:text-purple-200 hover:border-cyan-400 transition-colors whitespace-nowrap"
+            >
+              <Bot className="w-3.5 h-3.5 text-cyan-500 dark:text-cyan-300" />
+              <span>{lang === 'ar' ? 'شات AI' : 'AI Chat'}</span>
+            </Link>
             <button
               type="button"
               onClick={toggleLang}
@@ -207,6 +215,7 @@ export function LandingPage() {
         </div>
       </footer>
       </div>
+      <FloatingAiChatWidget />
     </div>
   );
 }
