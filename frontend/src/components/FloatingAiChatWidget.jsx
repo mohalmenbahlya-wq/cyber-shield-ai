@@ -14,11 +14,13 @@ import {
   Copy,
   Check,
   Sparkles,
-  RotateCcw
+  RotateCcw,
+  PhoneCall
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { apiGet, apiPost } from '../utils/api';
 import { AiMessageContent } from './AiMessageContent';
+import { VoiceCallOverlay } from './VoiceCallOverlay';
 import {
   isSpeechRecognitionSupported,
   isSpeechSynthesisSupported,
@@ -32,6 +34,7 @@ export function FloatingAiChatWidget() {
   const isAr = lang === 'ar';
 
   const [open, setOpen] = useState(false);
+  const [callOpen, setCallOpen] = useState(false);
   const [status, setStatus] = useState(null);
   const [dialectStyle, setDialectStyle] = useState('iraqi');
   const [messages, setMessages] = useState([]);
@@ -211,6 +214,19 @@ export function FloatingAiChatWidget() {
               </div>
 
               <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopAiSpeech();
+                    setSpeakingIdx(-1);
+                    setCallOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold hover:bg-emerald-500/30"
+                  title={isAr ? 'بدء مكالمة صوتية حيّة' : 'Start Live Voice Call'}
+                >
+                  <PhoneCall className="w-3 h-3" />
+                  <span>{isAr ? 'مكالمة' : 'Call'}</span>
+                </button>
                 {isAr && (
                   <button
                     type="button"
@@ -425,6 +441,20 @@ export function FloatingAiChatWidget() {
           </aside>
         </div>
       )}
+      <VoiceCallOverlay
+        open={callOpen}
+        onClose={() => setCallOpen(false)}
+        lang={lang}
+        style={dialectStyle}
+        voice="fahad"
+        onTurnCompleted={({ user, reply, meta }) => {
+          setMessages((prev) => [
+            ...prev,
+            { role: 'user', text: user },
+            { role: 'assistant', text: reply, model: meta?.model, live: meta?.live, latencyMs: meta?.latencyMs }
+          ]);
+        }}
+      />
     </>
   );
 }

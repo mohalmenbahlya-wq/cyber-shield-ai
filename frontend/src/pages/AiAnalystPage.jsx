@@ -18,11 +18,13 @@ import {
   ShieldCheck,
   Wifi,
   Bug,
-  GraduationCap
+  GraduationCap,
+  PhoneCall
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { apiGet, apiPost } from '../utils/api';
 import { AiMessageContent } from '../components/AiMessageContent';
+import { VoiceCallOverlay } from '../components/VoiceCallOverlay';
 import {
   isSpeechRecognitionSupported,
   isSpeechSynthesisSupported,
@@ -41,6 +43,7 @@ export function AiAnalystPage() {
   const [dialectStyle, setDialectStyle] = useState('iraqi');
   const [ttsVoice, setTtsVoice] = useState('fahad');
   const [showSettings, setShowSettings] = useState(false);
+  const [callOpen, setCallOpen] = useState(false);
 
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
@@ -249,6 +252,18 @@ export function AiAnalystPage() {
 
         {/* Calm Compact Action Controls */}
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              stopAiSpeech();
+              setSpeakingIdx(-1);
+              setCallOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-[#04030D] text-xs font-black shadow-[0_0_20px_-4px_rgba(16,185,129,0.7)] hover:brightness-110 transition-all"
+          >
+            <PhoneCall className="w-3.5 h-3.5" />
+            <span>{isAr ? 'مكالمة صوتية' : 'Voice Call'}</span>
+          </button>
           {isAr && (
             <div className="inline-flex rounded-xl p-0.5 bg-slate-200/80 dark:bg-white/[0.06] border border-slate-300/60 dark:border-white/10">
               <button
@@ -602,10 +617,25 @@ export function AiAnalystPage() {
 
         <p className="text-center text-[10px] text-slate-400 mt-2">
           {isAr
-            ? 'CYBER SHIELD AI • إرشادات دفاعية وأخلاقية فقط • يدعم الكتابة والصوت'
-            : 'CYBER SHIELD AI • Defensive guidance only • Text & Voice'}
+            ? 'CYBER SHIELD AI • إرشادات دفاعية وأخلاقية فقط • يدعم الكتابة والصوت والمكالمة الحية'
+            : 'CYBER SHIELD AI • Defensive guidance only • Text, Voice & Live Call'}
         </p>
       </div>
+
+      <VoiceCallOverlay
+        open={callOpen}
+        onClose={() => setCallOpen(false)}
+        lang={lang}
+        style={dialectStyle}
+        voice={ttsVoice}
+        onTurnCompleted={({ user, reply, meta }) => {
+          setMessages((prev) => [
+            ...prev,
+            { role: 'user', text: user },
+            { role: 'assistant', text: reply, meta }
+          ]);
+        }}
+      />
     </div>
   );
 }

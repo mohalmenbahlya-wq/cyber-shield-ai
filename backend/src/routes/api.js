@@ -407,6 +407,7 @@ router.post('/ai-analyst/chat', async (req, res) => {
       message: req.body?.message,
       lang: req.body?.lang,
       style: req.body?.style,
+      voiceMode: Boolean(req.body?.voiceMode),
       provider: req.body?.provider,
       powerMode: req.body?.powerMode,
       history: req.body?.history
