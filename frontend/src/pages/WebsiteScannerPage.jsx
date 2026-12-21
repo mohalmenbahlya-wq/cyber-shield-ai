@@ -13,25 +13,37 @@ import {
   Loader2,
   FileDown,
   ShieldAlert,
-  SlidersHorizontal,
   ChevronDown,
   ChevronUp,
-  FileJson
+  FileJson,
+  Zap,
+  Layers,
+  MailCheck,
+  Radar,
+  Code2,
+  Award
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { apiGet } from '../utils/api';
 import { ScanProgressModal } from '../components/ScanProgressModal';
 import { downloadJsonReport } from '../utils/downloadReport';
 
-const CONFIGURED_TARGET = 'https://uomus.edu.iq/';
+const DEFAULT_SIMPLE_STAGES = [
+  { id: 'scope-dns', label: { en: 'SSRF Validation & DNS Resolution', ar: 'التحقق الأمني (SSRF) وحل DNS' } },
+  { id: 'https-verify', label: { en: 'HTTPS Enforcement & Redirect Analysis', ar: 'فحص HTTPS وتحويل HTTP وإعادة التوجيه' } },
+  { id: 'tls-analysis', label: { en: 'TLS/SSL Certificate & Cipher Analysis', ar: 'تحليل شهادة TLS ومستوى التشفير' } },
+  { id: 'headers-cookies', label: { en: 'OWASP Security Headers & Cookies', ar: 'تحليل ترويسات الأمان والكوكيز' } },
+  { id: 'http-config', label: { en: 'Defensive Posture Compilation', ar: 'تصنيف النتائج وحساب تقييم الأمان' } },
+  { id: 'report-prep', label: { en: 'Report & PDF Preparation', ar: 'تجهيز التقرير الموثق' } }
+];
 
-const DEFAULT_STAGES = [
-  { id: 'scope-dns', label: { en: 'Scope Validation & DNS Resolution', ar: 'التحقق من النطاق وحل DNS' } },
-  { id: 'https-verify', label: { en: 'HTTPS Verification & Redirect Analysis', ar: 'التحقق من HTTPS وتحليل إعادة التوجيه' } },
-  { id: 'tls-analysis', label: { en: 'TLS Certificate Analysis', ar: 'تحليل شهادة TLS' } },
-  { id: 'headers-cookies', label: { en: 'Security Headers & Cookie Analysis', ar: 'تحليل ترويسات الأمان والكوكيز' } },
-  { id: 'http-config', label: { en: 'HTTP Configuration & Findings Compilation', ar: 'تحليل إعدادات HTTP وتجميع النتائج' } },
-  { id: 'report-prep', label: { en: 'Report Generation', ar: 'تجهيز التقرير' } }
+const DEFAULT_DEEP_STAGES = [
+  ...DEFAULT_SIMPLE_STAGES.slice(0, 4),
+  { id: 'dns-email', label: { en: 'DNS & Email Anti-Spoofing (SPF/DMARC/CAA)', ar: 'تدقيق DNS ومكافحة انتحال البريد (SPF/DMARC/CAA)' } },
+  { id: 'html-standards', label: { en: 'Passive HTML Hygiene & RFC 9116 Disclosure', ar: 'فحص نظافة HTML السلبية وملف security.txt' } },
+  { id: 'threat-intel', label: { en: 'Live Threat Intelligence Cross-Check', ar: 'فحص سمعة الخادم عبر مصادر التهديدات الحية' } },
+  { id: 'http-config', label: { en: 'Defensive Posture Grade & Compilation', ar: 'حساب التقييم الدفاعي وتجميع الأدلة' } },
+  { id: 'report-prep', label: { en: 'Executive Report & PDF Preparation', ar: 'تجهيز التقرير التنفيذي وPDF' } }
 ];
 
 const SEVERITY_BADGE = {
@@ -42,9 +54,19 @@ const SEVERITY_BADGE = {
   Informational: 'bg-cyan-500/15 text-cyan-500 border-cyan-500/35'
 };
 
+const GRADE_STYLE = {
+  'A+': 'from-emerald-400 to-cyan-400 border-emerald-400/50 text-emerald-300',
+  A: 'from-emerald-400 to-teal-400 border-emerald-400/50 text-emerald-300',
+  B: 'from-sky-400 to-cyan-400 border-sky-400/50 text-sky-300',
+  C: 'from-amber-400 to-yellow-300 border-amber-400/50 text-amber-300',
+  D: 'from-orange-500 to-amber-400 border-orange-400/50 text-orange-300',
+  F: 'from-rose-500 to-red-400 border-rose-400/50 text-rose-300'
+};
+
 export function WebsiteScannerPage() {
   const { lang, t } = useApp();
-  const [url, setUrl] = useState(CONFIGURED_TARGET);
+  const [url, setUrl] = useState('https://uomus.edu.iq/');
+  const [scanMode, setScanMode] = useState('deep'); // 'simple' | 'deep'
   const [authorized, setAuthorized] = useState(false);
   const [scannerStatus, setScannerStatus] = useState(null);
   const [history, setHistory] = useState([]);
@@ -52,14 +74,14 @@ export function WebsiteScannerPage() {
   const [error, setError] = useState('');
 
   // Clean Progressive Disclosure States
-  const [activeReportTab, setActiveReportTab] = useState('findings'); // 'findings' | 'controls' | 'tls' | 'zap'
+  const [activeReportTab, setActiveReportTab] = useState('findings'); // 'findings' | 'deep-audit' | 'controls' | 'tls' | 'zap'
   const [severityFilter, setSeverityFilter] = useState('all');
   const [showHistory, setShowHistory] = useState(false);
 
   // Scan Progress Window State
   const [modalOpen, setModalOpen] = useState(false);
   const [scanState, setScanState] = useState('idle');
-  const [stageStates, setStageStates] = useState(() => DEFAULT_STAGES.map((s) => ({ ...s, state: 'pending' })));
+  const [stageStates, setStageStates] = useState(() => DEFAULT_DEEP_STAGES.map((s) => ({ ...s, state: 'pending' })));
   const [percent, setPercent] = useState(0);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [currentOp, setCurrentOp] = useState('');
@@ -70,13 +92,6 @@ export function WebsiteScannerPage() {
   // PDF Export State
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfError, setPdfError] = useState('');
-
-  // Admin-Gated Advanced Scan State
-  const [advOpen, setAdvOpen] = useState(false);
-  const [advEnabled, setAdvEnabled] = useState(false);
-  const [adminAuthorized, setAdminAuthorized] = useState(false);
-  const [approvedScope, setApprovedScope] = useState('');
-  const [zapPassiveMethod, setZapPassiveMethod] = useState(false);
 
   const loadMetadata = () => {
     apiGet('/scanner/status')
@@ -102,21 +117,26 @@ export function WebsiteScannerPage() {
     }
   };
 
-  const validatePassiveScopeClient = (raw) => {
-    const trimmed = raw.trim();
+  const validatePublicUrlClient = (raw) => {
+    let trimmed = raw.trim();
     if (!trimmed) {
-      return lang === 'ar' ? 'يرجى إدخال الرابط المسموح به.' : 'Please enter the configured target URL.';
+      return lang === 'ar' ? 'يرجى إدخال رابط الموقع المراد فحصه.' : 'Please enter a website URL to inspect.';
+    }
+    if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed)) {
+      trimmed = `https://${trimmed}`;
     }
     try {
       const parsed = new URL(trimmed);
-      if (
-        parsed.protocol !== 'https:' ||
-        parsed.hostname.toLowerCase() !== 'uomus.edu.iq' ||
-        (parsed.pathname !== '/' && parsed.pathname !== '')
-      ) {
+      if (parsed.protocol !== 'https:') {
         return lang === 'ar'
-          ? 'النطاق مقيد بالفحص السلبي الآمن للرابط https://uomus.edu.iq/ فقط (بدون نطاقات فرعية أو زحف).'
-          : 'Scope is restricted to the safe passive baseline of https://uomus.edu.iq/ only (no subdomains or crawling).';
+          ? 'يُسمح فقط بروابط HTTPS العامة (مثال: https://example.com/).'
+          : 'Only public HTTPS websites are allowed (e.g., https://example.com/).';
+      }
+      const h = parsed.hostname.toLowerCase();
+      if (!h.includes('.') || h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal')) {
+        return lang === 'ar'
+          ? 'العناوين الداخلية أو المحلية محظورة لحماية الخادم (SSRF Protection).'
+          : 'Local or internal hostnames are blocked by SSRF protection.';
       }
       return '';
     } catch {
@@ -124,15 +144,12 @@ export function WebsiteScannerPage() {
     }
   };
 
-  const adminUnlocked =
-    adminAuthorized && approvedScope.trim() === CONFIGURED_TARGET && zapPassiveMethod;
-
   const startScan = async (e) => {
     e?.preventDefault();
     setError('');
     setPdfError('');
 
-    const urlErr = validatePassiveScopeClient(url);
+    const urlErr = validatePublicUrlClient(url);
     if (urlErr) {
       setError(urlErr);
       return;
@@ -141,23 +158,18 @@ export function WebsiteScannerPage() {
     if (!authorized) {
       setError(
         lang === 'ar'
-          ? 'يجب تأكيد التفويض قبل تشغيل الفحص السلبي.'
-          : 'Please confirm authorization before starting the Passive Scan.'
+          ? 'يرجى تفعيل خانة تأكيد التفويض قبل بدء الفحص السلبي.'
+          : 'Please confirm authorization before starting the passive security audit.'
       );
       return;
     }
 
-    if (advEnabled && !adminUnlocked) {
-      setError(
-        lang === 'ar'
-          ? 'خيار الفحص المتقدم يتطلب تأكيد المسؤول وتحديد النطاق والطرق المسموح بها.'
-          : 'Advanced Scan requires administrator confirmation, matching approved scope, and permitted method selection.'
-      );
-      return;
-    }
+    const activeStagesTemplate =
+      scanMode === 'deep'
+        ? scannerStatus?.deepStages || DEFAULT_DEEP_STAGES
+        : scannerStatus?.simpleStages || DEFAULT_SIMPLE_STAGES;
 
-    const baseStages = (scannerStatus?.stages || DEFAULT_STAGES).map((s) => ({ ...s, state: 'pending' }));
-    setStageStates(baseStages);
+    setStageStates(activeStagesTemplate.map((s) => ({ ...s, state: 'pending' })));
     setPercent(0);
     setElapsedMs(0);
     setCurrentOp(lang === 'ar' ? 'بدء الاتصال بالخادم...' : 'Initializing scan stream...');
@@ -182,14 +194,7 @@ export function WebsiteScannerPage() {
         body: JSON.stringify({
           url: url.trim(),
           authorized: true,
-          advancedScan: advEnabled
-            ? {
-                enabled: true,
-                adminAuthorized,
-                approvedScope: approvedScope.trim(),
-                permittedMethods: zapPassiveMethod ? ['zap-passive-alerts'] : []
-              }
-            : { enabled: false }
+          scanMode
         })
       });
 
@@ -236,7 +241,7 @@ export function WebsiteScannerPage() {
             setActiveReportTab('findings');
             setSeverityFilter('all');
             setScanState('completed');
-            setCurrentOp(lang === 'ar' ? 'اكتمل الفحص السلبي بنجاح' : 'Passive Scan completed');
+            setCurrentOp(lang === 'ar' ? 'اكتمل التدقيق الأمني الدفاعي بنجاح' : 'Defensive audit completed');
             loadMetadata();
           } else if (eventType === 'scan_error') {
             stopTimer();
@@ -287,7 +292,7 @@ export function WebsiteScannerPage() {
       const downloadUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = downloadUrl;
-      a.download = `CyberShieldAI-Passive-Report-${result.hostname}.pdf`;
+      a.download = `CyberShieldAI-Security-Audit-${result.hostname}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -299,176 +304,141 @@ export function WebsiteScannerPage() {
     }
   };
 
-  const zapConfigured = Boolean(scannerStatus?.zap?.configured);
-  const zapReachable = Boolean(scannerStatus?.zap?.reachable);
-  const zapVersion = scannerStatus?.zap?.version;
-
   const filteredFindings = (result?.findings || []).filter((f) =>
     severityFilter === 'all' ? true : f.severity === severityFilter
   );
   const observationsAndControls = [...(result?.passedControls || []), ...(result?.observations || [])];
+  const grade = result?.postureGrade?.grade || 'B';
+  const gradeStyle = GRADE_STYLE[grade] || GRADE_STYLE.B;
 
   return (
     <div className="space-y-5">
-      {/* Compact Executive Header + Scan Console Card */}
+      {/* Unified Executive Header + Dual-Mode Defensive Scanner Shell */}
       <form
         onSubmit={startScan}
         className="rounded-3xl border border-slate-200/80 dark:border-cyan-400/25 bg-white/85 dark:bg-gradient-to-b dark:from-[#070B1E]/95 dark:to-[#050816]/98 backdrop-blur-2xl shadow-xl overflow-hidden"
       >
-        {/* Header Bar */}
-        <div className="p-5 sm:p-6 border-b border-slate-200/70 dark:border-cyan-400/15 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        {/* Top Bar + Clean 2-Mode Switcher */}
+        <div className="p-5 sm:p-6 border-b border-slate-200/70 dark:border-cyan-400/15 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2.5 flex-wrap">
               <h1 className="font-display text-2xl sm:text-3xl font-extrabold flex items-center gap-2.5">
                 <Globe className="w-6 h-6 text-cyan-400" />
                 <span>{t.nav.websiteScanner}</span>
               </h1>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-300">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-300">
                 <Radio className="w-3 h-3 animate-pulse" />
-                <span>{lang === 'ar' ? 'فحص سلبي مباشر' : 'PASSIVE LIVE'}</span>
-              </span>
-              <span
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                  zapConfigured && zapReachable
-                    ? 'border-cyan-500/35 bg-cyan-500/10 text-cyan-600 dark:text-cyan-300'
-                    : 'border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                {zapConfigured && zapReachable
-                  ? `OWASP ZAP v${zapVersion}`
-                  : lang === 'ar'
-                    ? 'OWASP ZAP: اختياري'
-                    : 'OWASP ZAP: Optional'}
+                <span>{lang === 'ar' ? 'يدعم أي موقع HTTPS عام' : 'ANY PUBLIC HTTPS SITE'}</span>
               </span>
             </div>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
-              {lang === 'ar'
-                ? 'تقييم سلبي آمن وموثّق لجامعة المستقبل (https://uomus.edu.iq/) — يعرض الأدلة الفعلية مع تقرير PDF رسمي.'
-                : 'Authorized Passive Scan for Al-Mustaqbal University (https://uomus.edu.iq/) with real evidence & PDF reporting.'}
+              {scanMode === 'deep'
+                ? lang === 'ar'
+                  ? 'الوضع المتقدم (دفاعي شامل): TLS + ترويسات OWASP + تدقيق DNS (SPF/DMARC/CAA) + نظافة HTML (SRI) + security.txt + فحص سمعة الخادم المباشر.'
+                  : 'Deep Defensive Mode: TLS + OWASP Headers + DNS (SPF/DMARC/CAA) + Passive HTML SRI + RFC 9116 security.txt + Live CTI Reputation.'
+                : lang === 'ar'
+                  ? 'الوضع البسيط (فحص سريع): فحص شهادة SSL/TLS والتحويل لـ HTTPS وترويسات الأمان الأساسية والكوكيز في ثوانٍ.'
+                  : 'Simple Mode: Fast passive baseline for HTTPS enforcement, TLS certificate, core OWASP security headers & cookies.'}
             </p>
           </div>
 
-          <a
-            href={CONFIGURED_TARGET}
-            target="_blank"
-            rel="noreferrer"
-            className="self-start lg:self-auto inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-cyan-400/30 bg-cyan-500/10 text-xs font-mono text-cyan-600 dark:text-cyan-300 hover:bg-cyan-500/20 transition-colors"
-            dir="ltr"
-          >
-            <Lock className="w-3.5 h-3.5" />
-            <span>{CONFIGURED_TARGET}</span>
-          </a>
+          {/* 2-Mode Segmented Switcher */}
+          <div className="inline-grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-[#040715] border border-slate-200 dark:border-white/10 shrink-0">
+            <button
+              type="button"
+              onClick={() => setScanMode('simple')}
+              className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+                scanMode === 'simple'
+                  ? 'bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-cyan-400'
+              }`}
+            >
+              <Zap className="w-3.5 h-3.5" />
+              <span>{lang === 'ar' ? 'الوضع البسيط' : 'Simple Mode'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setScanMode('deep')}
+              className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+                scanMode === 'deep'
+                  ? 'bg-gradient-to-r from-purple-600 via-indigo-600 to-cyan-500 text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-purple-400'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>{lang === 'ar' ? 'الوضع المتقدم الشامل' : 'Deep Audit Mode'}</span>
+            </button>
+          </div>
         </div>
 
-        {/* Clean Target Input + Authorization */}
-        <div className="p-5 sm:p-6 space-y-4">
+        {/* Clean Input + Quick Targets + Authorization */}
+        <div className="p-5 sm:p-6 space-y-3.5">
           <div className="flex flex-col sm:flex-row gap-3">
             <input
               type="text"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              placeholder={CONFIGURED_TARGET}
+              placeholder="https://uomus.edu.iq/"
               className="flex-1 px-4 py-3 rounded-xl bg-slate-100 dark:bg-navy-900/90 border border-slate-200 dark:border-cyan-400/25 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-cyan-400/40"
               dir="ltr"
             />
             <button
               type="submit"
               disabled={scanState === 'running'}
-              className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 text-white font-bold text-sm shadow-glow-blue hover:brightness-110 disabled:opacity-60 transition-all"
+              className={`inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-white font-bold text-sm shadow-glow-blue hover:brightness-110 disabled:opacity-60 transition-all ${
+                scanMode === 'deep'
+                  ? 'bg-gradient-to-r from-purple-600 via-blue-600 to-cyan-500'
+                  : 'bg-gradient-to-r from-blue-600 to-cyan-500'
+              }`}
             >
               {scanState === 'running' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-              <span>{lang === 'ar' ? 'بدء الفحص السلبي' : 'Start Passive Scan'}</span>
-            </button>
-          </div>
-
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <label className="flex items-start gap-2.5 cursor-pointer text-xs sm:text-sm text-slate-700 dark:text-slate-200">
-              <input
-                type="checkbox"
-                checked={authorized}
-                onChange={(e) => setAuthorized(e.target.checked)}
-                className="mt-0.5 w-4 h-4 accent-cyan-500 shrink-0"
-              />
               <span>
-                {lang === 'ar'
-                  ? 'أؤكد التفويض للفحص السلبي الآمن للرابط https://uomus.edu.iq/ فقط (بدون زحف أو فحص نشط).'
-                  : 'I confirm authorized, passive-only inspection of https://uomus.edu.iq/ only (no crawling or active testing).'}
+                {scanMode === 'deep'
+                  ? lang === 'ar'
+                    ? 'بدء التدقيق المتقدم الشامل'
+                    : 'Start Deep Defensive Audit'
+                  : lang === 'ar'
+                    ? 'بدء الفحص السريع'
+                    : 'Start Quick Scan'}
               </span>
-            </label>
-
-            <button
-              type="button"
-              onClick={() => setAdvOpen((v) => !v)}
-              className="self-start md:self-auto shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-white/15 bg-slate-100/70 dark:bg-white/[0.04] hover:border-cyan-400/45 transition-colors"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400" />
-              <span>{lang === 'ar' ? 'خيارات متقدمة (ZAP)' : 'Advanced (ZAP)'}</span>
-              {advOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </button>
           </div>
 
-          {/* Admin-Gated Advanced Scan Panel (Hidden by Default) */}
-          {advOpen && (
-            <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] p-4 space-y-3 text-xs sm:text-sm">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-bold">{lang === 'ar' ? 'تأكيد المسؤول لتفعيل الفحص المتقدم' : 'Administrator Scope Gate'}</span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-200 dark:bg-white/10">
-                  {advEnabled && adminUnlocked ? 'ADMIN UNLOCKED' : 'LOCKED'}
-                </span>
-              </div>
+          {/* Quick Demo Target Pills */}
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-slate-500 dark:text-slate-400">
+              {lang === 'ar' ? 'مواقع جاهزة للتجربة:' : 'Quick test targets:'}
+            </span>
+            {[
+              { url: 'https://uomus.edu.iq/', label: 'uomus.edu.iq' },
+              { url: 'https://cyber-shield-ai-hdd0.onrender.com/', label: 'cyber-shield-ai (موقعك)' },
+              { url: 'https://example.com/', label: 'example.com' }
+            ].map((item) => (
+              <button
+                key={item.url}
+                type="button"
+                onClick={() => setUrl(item.url)}
+                className="px-2.5 py-1 rounded-lg bg-slate-200/70 dark:bg-white/5 hover:border-cyan-400/45 border border-transparent font-mono text-[11px] transition-colors"
+                dir="ltr"
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
 
-              <label className="flex items-center gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={adminAuthorized}
-                  onChange={(e) => setAdminAuthorized(e.target.checked)}
-                  className="w-4 h-4 accent-cyan-500"
-                />
-                <span>{lang === 'ar' ? 'تأكيد صلاحية المسؤول المصرح له' : 'Authorized Administrator Confirmation'}</span>
-              </label>
-
-              <div>
-                <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
-                  {lang === 'ar' ? 'النطاق المعتمد (يجب أن يطابق https://uomus.edu.iq/)' : 'Approved Testing Scope (must match https://uomus.edu.iq/)'}
-                </label>
-                <input
-                  type="text"
-                  value={approvedScope}
-                  onChange={(e) => setApprovedScope(e.target.value)}
-                  placeholder="https://uomus.edu.iq/"
-                  className="w-full px-3 py-2 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-cyan-400/20 font-mono text-xs"
-                  dir="ltr"
-                />
-              </div>
-
-              <label className="flex items-center gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={zapPassiveMethod}
-                  onChange={(e) => setZapPassiveMethod(e.target.checked)}
-                  className="w-4 h-4 accent-cyan-500"
-                />
-                <span>
-                  {lang === 'ar'
-                    ? `استخدام تنبيهات OWASP ZAP السلبية فقط (${zapConfigured ? 'مهيأ' : 'غير مهيأ على الخادم'})`
-                    : `Permitted Method: OWASP ZAP Passive Alerts Only (${zapConfigured ? 'Configured' : 'Not Configured on Server'})`}
-                </span>
-              </label>
-
-              <label className="flex items-center gap-2.5 pt-1">
-                <input
-                  type="checkbox"
-                  disabled={!adminUnlocked}
-                  checked={advEnabled && adminUnlocked}
-                  onChange={(e) => setAdvEnabled(e.target.checked)}
-                  className="w-4 h-4 accent-cyan-500 disabled:opacity-40"
-                />
-                <span className={!adminUnlocked ? 'opacity-50' : 'font-semibold text-cyan-500'}>
-                  {lang === 'ar' ? 'تفعيل الفحص المتقدم' : 'Enable Advanced Scan'}
-                </span>
-              </label>
-            </div>
-          )}
+          <label className="flex items-start gap-2.5 cursor-pointer text-xs sm:text-sm text-slate-700 dark:text-slate-200 pt-0.5">
+            <input
+              type="checkbox"
+              checked={authorized}
+              onChange={(e) => setAuthorized(e.target.checked)}
+              className="mt-0.5 w-4 h-4 accent-cyan-500 shrink-0"
+            />
+            <span>
+              {lang === 'ar'
+                ? 'أؤكد أنني مخوّل بفحص هذا الموقع العام فحصاً دفاعياً سلمياً وغير تطفلي (قراءة شهادات TLS وترويسات الأمان وDNS العام وسمعة التهديدات فقط بدون أي هجوم).'
+                : 'I confirm authorization for a strictly passive, non-intrusive defensive posture audit (read-only HTTPS, TLS, public DNS & CTI checks only).'}
+            </span>
+          </label>
 
           {error && (
             <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs sm:text-sm text-rose-600 dark:text-rose-300 font-medium">
@@ -478,30 +448,43 @@ export function WebsiteScannerPage() {
         </div>
       </form>
 
-      {/* ORGANIZED TABBED REPORT CONSOLE (Replaces 7 Stacked Wall-of-Boxes Sections!) */}
+      {/* ORGANIZED EXECUTIVE TABBED REPORT CONSOLE */}
       {result && (
         <div className="rounded-3xl border border-slate-200/80 dark:border-cyan-400/25 bg-white/85 dark:bg-[#070B1E]/95 backdrop-blur-2xl shadow-2xl overflow-hidden">
-          {/* Executive Summary Banner + PDF/JSON Export */}
-          <div className="p-5 sm:p-6 bg-gradient-to-r from-[#040B1E] via-[#071535] to-[#0B1130] text-white flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-cyan-400/20">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs font-mono text-cyan-300">
-                  {result.scanId} • {result.hostname}
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold">
-                  {result.scanType}
-                </span>
-              </div>
-              <h2 className="text-lg sm:text-xl font-display font-bold">
-                {lang === 'ar'
-                  ? 'التقرير الموثّق للفحص السلبي — جامعة المستقبل'
-                  : 'Verified Passive Assessment Report — Al-Mustaqbal University'}
-              </h2>
-              <div className="text-xs text-slate-300 font-mono flex flex-wrap gap-3" dir="ltr">
-                <span>HTTP {result.httpStatus}</span>
-                <span>• {result.responseTimeMs}ms</span>
-                <span>• IP: {result.resolvedIp}</span>
-                <span>• Redirects: {result.redirects?.length || 0}</span>
+          {/* Executive Summary Banner + Transparent Grade Shield + PDF/JSON */}
+          <div className="p-5 sm:p-6 bg-gradient-to-r from-[#040B1E] via-[#091233] to-[#120A2B] text-white flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-cyan-400/20">
+            <div className="flex items-center gap-4 min-w-0">
+              {/* Transparent Defensive Posture Grade Badge */}
+              {result.postureGrade && (
+                <div
+                  className={`w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl border-2 bg-white/5 flex flex-col items-center justify-center shrink-0 ${gradeStyle}`}
+                  title={result.postureGrade.basis?.[lang]}
+                >
+                  <span className={`font-display text-2xl sm:text-3xl font-black bg-gradient-to-r bg-clip-text text-transparent ${gradeStyle}`}>
+                    {result.postureGrade.grade}
+                  </span>
+                  <span className="font-mono text-[10px] text-slate-300">{result.postureGrade.score}/100</span>
+                </div>
+              )}
+
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-mono text-cyan-300 truncate">{result.hostname}</span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold">
+                    {result.scanType}
+                  </span>
+                  <span className="text-[11px] font-mono text-slate-400">{result.scanId}</span>
+                </div>
+                <h2 className="text-base sm:text-lg font-display font-bold leading-snug">
+                  {result.postureGrade?.label?.[lang] ||
+                    (lang === 'ar' ? 'تقرير التدقيق الأمني الدفاعي الموثّق' : 'Verified Defensive Security Audit Report')}
+                </h2>
+                <div className="text-[11px] text-slate-300 font-mono flex flex-wrap gap-3" dir="ltr">
+                  <span>HTTP {result.httpStatus}</span>
+                  <span>• {result.responseTimeMs}ms</span>
+                  <span>• IP: {result.resolvedIp}</span>
+                  {result.tls?.protocol && <span>• {result.tls.protocol}</span>}
+                </div>
               </div>
             </div>
 
@@ -517,7 +500,7 @@ export function WebsiteScannerPage() {
               </button>
               <button
                 type="button"
-                onClick={() => downloadJsonReport(`passive-scan-${result.hostname}`, result)}
+                onClick={() => downloadJsonReport(`security-audit-${result.hostname}`, result)}
                 className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-white/20 bg-white/10 hover:bg-white/15 text-white text-xs font-semibold"
               >
                 <FileJson className="w-4 h-4 text-cyan-300" />
@@ -532,7 +515,7 @@ export function WebsiteScannerPage() {
             </div>
           )}
 
-          {/* Unified Single 6-Cell Severity Strip (Replaces 6 Heavy Boxes) */}
+          {/* Unified Single 6-Cell Clickable Severity Bar */}
           <div className="grid grid-cols-3 lg:grid-cols-6 divide-y lg:divide-y-0 divide-x rtl:divide-x-reverse divide-slate-200/70 dark:divide-white/10 border-b border-slate-200/70 dark:border-white/10 bg-slate-50/70 dark:bg-[#050817]/90">
             {[
               { key: 'critical', sev: 'Critical', label: 'Critical', color: 'text-rose-500' },
@@ -563,13 +546,16 @@ export function WebsiteScannerPage() {
             ))}
           </div>
 
-          {/* Segmented 4-Tab Report Navigation */}
+          {/* Segmented Report Tabs */}
           <div className="p-2 bg-slate-100/80 dark:bg-[#040714] border-b border-slate-200/70 dark:border-white/10 flex flex-wrap gap-1.5">
             {[
               { id: 'findings', icon: ShieldAlert, label: lang === 'ar' ? `النتائج المؤكدة (${result.findings?.length || 0})` : `Findings (${result.findings?.length || 0})` },
-              { id: 'controls', icon: CheckCircle2, label: lang === 'ar' ? `الضوابط والملاحظات (${observationsAndControls.length})` : `Controls & Info (${observationsAndControls.length})` },
+              ...(result.scanMode === 'deep'
+                ? [{ id: 'deep-audit', icon: MailCheck, label: lang === 'ar' ? 'DNS والبريد والسمعة وHTML' : 'DNS, Email, TI & HTML' }]
+                : []),
+              { id: 'controls', icon: CheckCircle2, label: lang === 'ar' ? `الضوابط والملاحظات (${observationsAndControls.length})` : `Controls (${observationsAndControls.length})` },
               { id: 'tls', icon: Lock, label: lang === 'ar' ? 'شهادة TLS وHTTP' : 'TLS & HTTP' },
-              { id: 'zap', icon: Info, label: lang === 'ar' ? 'ZAP وحدود الفحص' : 'ZAP & Scope' }
+              { id: 'zap', icon: Award, label: lang === 'ar' ? 'معادلة التقييم والنطاق' : 'Scoring & Scope' }
             ].map((tab) => {
               const Icon = tab.icon;
               const active = activeReportTab === tab.id;
@@ -591,7 +577,7 @@ export function WebsiteScannerPage() {
             })}
           </div>
 
-          {/* Clean Active Tab Body */}
+          {/* Tab Panels */}
           <div className="p-5 sm:p-6">
             {/* TAB 1: Confirmed Findings */}
             {activeReportTab === 'findings' && (
@@ -601,11 +587,7 @@ export function WebsiteScannerPage() {
                     <span>
                       {lang === 'ar' ? `التصفية المفعّلة: ${severityFilter}` : `Filtered by: ${severityFilter}`}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setSeverityFilter('all')}
-                      className="font-bold text-cyan-500 underline"
-                    >
+                    <button type="button" onClick={() => setSeverityFilter('all')} className="font-bold text-cyan-500 underline">
                       {lang === 'ar' ? 'عرض الكل' : 'Show All'}
                     </button>
                   </div>
@@ -615,9 +597,7 @@ export function WebsiteScannerPage() {
                   <div className="py-8 text-center text-sm text-emerald-500 flex items-center justify-center gap-2">
                     <CheckCircle2 className="w-5 h-5" />
                     <span>
-                      {lang === 'ar'
-                        ? 'لا توجد نتائج ضمن هذا المستوى.'
-                        : 'No confirmed findings under this severity filter.'}
+                      {lang === 'ar' ? 'ممتاز — لا توجد ثغرات إعدادات مؤكدة ضمن هذا التصنيف.' : 'Great — no confirmed configuration gaps under this filter.'}
                     </span>
                   </div>
                 ) : (
@@ -656,7 +636,110 @@ export function WebsiteScannerPage() {
               </div>
             )}
 
-            {/* TAB 2: Verified Controls & Observations */}
+            {/* TAB 2 (DEEP MODE): DNS/Email Anti-Spoofing + HTML Hygiene + RFC 9116 + Live Threat Intel */}
+            {activeReportTab === 'deep-audit' && result.scanMode === 'deep' && (
+              <div className="grid md:grid-cols-2 gap-4">
+                {/* DNS & Email Auth Card */}
+                {result.dnsEmailAudit && (
+                  <div className="rounded-2xl border border-slate-200/80 dark:border-purple-400/25 bg-slate-50/70 dark:bg-white/[0.03] p-4 space-y-3">
+                    <h3 className="font-display font-bold text-sm flex items-center gap-2">
+                      <MailCheck className="w-4 h-4 text-purple-400" />
+                      <span>{lang === 'ar' ? `تدقيق DNS ومكافحة انتحال البريد (${result.dnsEmailAudit.rootDomain})` : `DNS & Email Auth (${result.dnsEmailAudit.rootDomain})`}</span>
+                    </h3>
+                    <div className="space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white/70 dark:bg-navy-900/70">
+                        <span className="font-semibold">SPF</span>
+                        <span className={`font-mono font-bold ${result.dnsEmailAudit.spf.present ? 'text-emerald-400' : 'text-amber-400'}`}>
+                          {result.dnsEmailAudit.spf.present ? result.dnsEmailAudit.spf.strength : 'Missing'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white/70 dark:bg-navy-900/70">
+                        <span className="font-semibold">DMARC</span>
+                        <span className={`font-mono font-bold ${result.dnsEmailAudit.dmarc.present ? 'text-emerald-400' : 'text-amber-400'}`}>
+                          {result.dnsEmailAudit.dmarc.present ? `p=${result.dnsEmailAudit.dmarc.policy}` : 'Missing'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white/70 dark:bg-navy-900/70">
+                        <span className="font-semibold">CAA (SSL Issuers)</span>
+                        <span className={`font-mono font-bold ${result.dnsEmailAudit.caa.present ? 'text-emerald-400' : 'text-slate-400'}`}>
+                          {result.dnsEmailAudit.caa.present ? `${result.dnsEmailAudit.caa.count} Active` : 'None'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white/70 dark:bg-navy-900/70">
+                        <span className="font-semibold">MX / NS Infrastructure</span>
+                        <span className="font-mono text-cyan-400">
+                          {result.dnsEmailAudit.mxCount} MX • {result.dnsEmailAudit.nsCount} NS
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Live Threat Intel Reputation Card */}
+                {result.threatIntel && (
+                  <div className="rounded-2xl border border-slate-200/80 dark:border-cyan-400/25 bg-slate-50/70 dark:bg-white/[0.03] p-4 space-y-3">
+                    <h3 className="font-display font-bold text-sm flex items-center gap-2">
+                      <Radar className="w-4 h-4 text-cyan-400" />
+                      <span>{lang === 'ar' ? `سمعة الخادم في مصادر التهديدات الحية (${result.resolvedIp})` : `Live Threat Intel Standing (${result.resolvedIp})`}</span>
+                    </h3>
+                    <div className="space-y-2 text-xs">
+                      {(result.threatIntel.ipSources || []).map((src) => (
+                        <div key={src.name} className="p-2.5 rounded-xl bg-white/70 dark:bg-navy-900/70 flex items-center justify-between gap-2">
+                          <span className="font-semibold truncate">{src.name}</span>
+                          <span className="font-mono text-[11px] text-cyan-400 shrink-0">{src.status}</span>
+                        </div>
+                      ))}
+                      {(result.threatIntel.openPhishFeeds || []).map((feed) => (
+                        <div key={feed.name} className="p-2.5 rounded-xl bg-white/70 dark:bg-navy-900/70 flex items-center justify-between gap-2">
+                          <span className="font-semibold truncate">{feed.name}</span>
+                          <span className={`font-mono text-[11px] shrink-0 ${feed.matched ? 'text-rose-400 font-bold' : 'text-emerald-400'}`}>
+                            {feed.matched ? 'MATCHED' : 'Clean'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Passive HTML Hygiene & RFC 9116 Card */}
+                <div className="md:col-span-2 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] p-4 space-y-3">
+                  <h3 className="font-display font-bold text-sm flex items-center gap-2">
+                    <Code2 className="w-4 h-4 text-amber-400" />
+                    <span>{lang === 'ar' ? 'نظافة HTML السلبية (الصفحة الرئيسية فقط) ومعايير الإفصاح القياسية' : 'Passive HTML Hygiene & Standard Disclosure Files'}</span>
+                  </h3>
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+                    <div className="p-3 rounded-xl bg-white/70 dark:bg-navy-900/70">
+                      <div className="text-slate-400">Mixed Content (HTTP)</div>
+                      <div className={`font-mono font-bold text-base mt-0.5 ${(result.htmlHygiene?.mixedContentCount || 0) > 0 ? 'text-amber-400' : 'text-emerald-400'}`}>
+                        {result.htmlHygiene?.inspected ? result.htmlHygiene.mixedContentCount : 'N/A'}
+                      </div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-white/70 dark:bg-navy-900/70">
+                      <div className="text-slate-400">Scripts Missing SRI</div>
+                      <div className="font-mono font-bold text-base mt-0.5 text-sky-400">
+                        {result.htmlHygiene?.inspected ? result.htmlHygiene.missingSriCount : 'N/A'}
+                      </div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-white/70 dark:bg-navy-900/70">
+                      <div className="text-slate-400">RFC 9116 security.txt</div>
+                      <div className={`font-mono font-bold text-base mt-0.5 ${result.disclosureFiles?.securityTxt?.found ? 'text-emerald-400' : 'text-slate-400'}`}>
+                        {result.disclosureFiles?.securityTxt?.found ? 'Published' : 'Not Found'}
+                      </div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-white/70 dark:bg-navy-900/70">
+                      <div className="text-slate-400">robots.txt</div>
+                      <div className="font-mono font-bold text-base mt-0.5 text-cyan-400">
+                        {result.disclosureFiles?.robotsTxt?.found
+                          ? `Present (${result.disclosureFiles.robotsTxt.disallowRulesCount} rules)`
+                          : 'Not Found'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 3: Verified Controls & Observations */}
             {activeReportTab === 'controls' && (
               <div className="grid md:grid-cols-2 gap-3">
                 {observationsAndControls.map((obs) => (
@@ -682,7 +765,7 @@ export function WebsiteScannerPage() {
               </div>
             )}
 
-            {/* TAB 3: TLS Certificate & HTTP Metadata */}
+            {/* TAB 4: TLS Certificate & HTTP Metadata */}
             {activeReportTab === 'tls' && (
               <div className="grid md:grid-cols-2 gap-4">
                 <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] p-5 space-y-2.5">
@@ -716,36 +799,24 @@ export function WebsiteScannerPage() {
                     <div>Content-Type: {result.contentType}</div>
                     <div>Response Time: {result.responseTimeMs} ms</div>
                     <div>Resolved IP: {result.resolvedIp}</div>
-                    <div>OWASP ZAP: {result.zap?.executed ? 'Executed' : 'Not Used'}</div>
+                    <div>HTTP→HTTPS Redirect: {result.httpUpgrade?.upgradesToHttps ? 'Yes (Enforced)' : result.httpUpgrade?.checked ? 'Not Enforced' : 'Not Checked'}</div>
                   </div>
                 </div>
               </div>
             )}
 
-            {/* TAB 4: OWASP ZAP Status & Limitations */}
+            {/* TAB 5: Transparent Scoring Basis & Scope */}
             {activeReportTab === 'zap' && (
               <div className="space-y-3 text-xs sm:text-sm">
-                <p className="text-slate-600 dark:text-slate-300">
-                  {result.zap?.message?.[lang] ||
-                    (result.zap?.executed
-                      ? lang === 'ar'
-                        ? `تم تنفيذ الفحص السلبي عبر OWASP ZAP (${result.zap.alertCount ?? 0} تنبيه).`
-                        : `OWASP ZAP passive inspection executed (${result.zap.alertCount ?? 0} alerts returned).`
-                      : '')}
-                </p>
-                {result.zap?.executed && Array.isArray(result.zap.alerts) && result.zap.alerts.length > 0 && (
-                  <div className="space-y-2">
-                    {result.zap.alerts.map((al, idx) => (
-                      <div key={idx} className="rounded-xl border border-cyan-400/20 bg-slate-100/70 dark:bg-navy-900/60 p-3 text-xs space-y-1">
-                        <div className="flex items-center justify-between gap-2 font-semibold">
-                          <span>{al.name}</span>
-                          <span className="uppercase text-amber-500 font-mono">{al.risk}</span>
-                        </div>
-                        <div className="font-mono text-[11px] text-slate-500 dark:text-cyan-300/80" dir="ltr">{al.url}</div>
-                      </div>
-                    ))}
+                {result.postureGrade && (
+                  <div className="rounded-2xl border border-cyan-400/25 bg-cyan-500/5 p-4 space-y-1">
+                    <div className="font-bold text-cyan-500 dark:text-cyan-300">
+                      {lang === 'ar' ? 'منهجية التقييم الشفافة (بدون أرقام عشوائية)' : 'Transparent Audit Grade Methodology'}
+                    </div>
+                    <p className="text-slate-600 dark:text-slate-300">{result.postureGrade.basis[lang]}</p>
                   </div>
                 )}
+                <p className="text-slate-600 dark:text-slate-300">{result.zap?.message?.[lang]}</p>
                 <ul className="list-disc ps-5 text-xs text-slate-500 dark:text-slate-400 space-y-1.5">
                   {(result.limitations || []).map((lim, i) => (
                     <li key={i}>{lim}</li>
@@ -757,7 +828,7 @@ export function WebsiteScannerPage() {
         </div>
       )}
 
-      {/* Collapsible Session Passive Scan History (Zero Clutter by Default) */}
+      {/* Collapsible Session Scan History */}
       {history.length > 0 && (
         <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/75 dark:bg-[#080C20]/85 overflow-hidden">
           <button
@@ -767,7 +838,7 @@ export function WebsiteScannerPage() {
           >
             <span className="flex items-center gap-2">
               <History className="w-4 h-4 text-cyan-400" />
-              <span>{lang === 'ar' ? `سجل الفحوصات السابقة في الجلسة (${history.length})` : `Session Passive Scan History (${history.length})`}</span>
+              <span>{lang === 'ar' ? `سجل الفحوصات السابقة في الجلسة (${history.length})` : `Session Scan History (${history.length})`}</span>
             </span>
             {showHistory ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </button>
@@ -778,7 +849,7 @@ export function WebsiteScannerPage() {
                 <thead>
                   <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-white/10">
                     <th className="py-2 text-start font-medium">ID</th>
-                    <th className="py-2 text-start font-medium">Type</th>
+                    <th className="py-2 text-start font-medium">Mode</th>
                     <th className="py-2 text-start font-medium">Target</th>
                     <th className="py-2 text-start font-medium">HTTP</th>
                     <th className="py-2 text-start font-medium">Findings</th>

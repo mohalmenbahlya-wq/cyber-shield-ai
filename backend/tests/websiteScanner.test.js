@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { performWebsiteScan } from '../src/services/websiteScanner.js';
+import {
+  performWebsiteScan,
+  assertValidPublicHttpsTarget,
+  checkWebsiteScannerRateLimit,
+  resetWebsiteScannerRateLimitForTests
+} from '../src/services/websiteScanner.js';
 import { generatePassiveScanPdf } from '../src/services/pdfReport.js';
 
 test('rejects scan without explicit authorization confirmation', async () => {
@@ -21,59 +26,77 @@ test('rejects non-HTTPS or empty URL', async () => {
   );
 });
 
-test('blocks subdomains and external hosts to enforce uomus.edu.iq-only scope', async () => {
-  await assert.rejects(
-    () => performWebsiteScan({ url: 'https://portal.uomus.edu.iq/', authorized: true }),
-    (err) => err.statusCode === 403 && /restricted/i.test(err.message)
-  );
-  await assert.rejects(
-    () => performWebsiteScan({ url: 'https://example.com/', authorized: true }),
-    (err) => err.statusCode === 403 && /restricted/i.test(err.message)
-  );
+test('accepts any valid public HTTPS target and normalizes root URL safely', () => {
+  const res1 = assertValidPublicHttpsTarget('https://cyber-shield-ai-hdd0.onrender.com/some/path?x=1');
+  assert.equal(res1.hostname, 'cyber-shield-ai-hdd0.onrender.com');
+  assert.equal(res1.targetUrl, 'https://cyber-shield-ai-hdd0.onrender.com/');
+
+  const res2 = assertValidPublicHttpsTarget('uomus.edu.iq');
+  assert.equal(res2.hostname, 'uomus.edu.iq');
+  assert.equal(res2.targetUrl, 'https://uomus.edu.iq/');
 });
 
-test('blocks subpaths to prevent crawling or fuzzing', async () => {
-  await assert.rejects(
-    () => performWebsiteScan({ url: 'https://uomus.edu.iq/admin', authorized: true }),
-    (err) => err.statusCode === 403 && /crawling/i.test(err.message)
-  );
+test('blocks localhost, private IPs, cloud metadata, and custom ports for strict SSRF protection', async () => {
+  for (const blocked of [
+    'https://localhost/',
+    'https://127.0.0.1/',
+    'https://192.168.1.1/',
+    'https://10.0.0.5/',
+    'https://169.254.169.254/',
+    'https://admin.internal/',
+    'https://example.com:8443/'
+  ]) {
+    await assert.rejects(
+      () => performWebsiteScan({ url: blocked, authorized: true }),
+      (err) => err.statusCode === 400 || err.statusCode === 403
+    );
+  }
 });
 
-test('blocks Advanced Scan when administrator authorization or scope confirmation is missing', async () => {
-  await assert.rejects(
-    () =>
-      performWebsiteScan({
-        url: 'https://uomus.edu.iq/',
-        authorized: true,
-        advancedScan: { enabled: true, adminAuthorized: false, approvedScope: 'https://uomus.edu.iq/' }
-      }),
-    (err) => err.statusCode === 403 && /Administrator/i.test(err.message)
-  );
+test('enforces per-IP website scanner rate limiting cleanly', () => {
+  resetWebsiteScannerRateLimitForTests();
+  const now = Date.now();
+  for (let i = 0; i < 25; i++) {
+    assert.equal(checkWebsiteScannerRateLimit('203.0.113.99', now).ok, true);
+  }
+  const blocked = checkWebsiteScannerRateLimit('203.0.113.99', now);
+  assert.equal(blocked.ok, false);
+  assert.ok(blocked.retryAfterSeconds >= 1);
+  resetWebsiteScannerRateLimitForTests();
 });
 
 test('handles pre-aborted AbortSignal for scan cancellation', async () => {
   const controller = new AbortController();
   controller.abort();
   await assert.rejects(
-    () => performWebsiteScan({ url: 'https://uomus.edu.iq/', authorized: true, signal: controller.signal }),
+    () => performWebsiteScan({ url: 'https://uomus.edu.iq/', authorized: true, scanMode: 'deep', signal: controller.signal }),
     (err) => err.isCancelled === true
   );
 });
 
-test('generates a valid PDF report buffer with university logos and findings', async () => {
+test('generates a valid PDF report buffer with grade, DNS audit, university logos, and findings', async () => {
   const pdfBuf = await generatePassiveScanPdf({
-    scanId: 'PASSIVE-TEST01',
-    scanType: 'Passive Scan',
-    finalUrl: 'https://uomus.edu.iq/',
-    hostname: 'uomus.edu.iq',
+    scanId: 'DEEP-TEST01',
+    scanType: 'Deep Defensive Passive Audit',
+    finalUrl: 'https://cyber-shield-ai-hdd0.onrender.com/',
+    hostname: 'cyber-shield-ai-hdd0.onrender.com',
     httpStatus: 200,
-    responseTimeMs: 250,
-    resolvedIp: '172.67.201.173',
-    timestamp: '2026-12-17T12:00:00.000Z',
-    summary: { critical: 0, high: 0, medium: 1, low: 1, informational: 1, passedControls: 2 },
+    responseTimeMs: 210,
+    resolvedIp: '216.24.57.1',
+    timestamp: '2026-12-21T18:00:00.000Z',
+    postureGrade: { grade: 'A', score: 90, label: { en: 'Strong Defensive Posture' } },
+    dnsEmailAudit: {
+      rootDomain: 'onrender.com',
+      spf: { present: true, strength: 'softfail', record: 'v=spf1 include:_spf.google.com ~all' },
+      dmarc: { present: true, policy: 'reject', record: 'v=DMARC1; p=reject;' },
+      caa: { present: true, count: 1, issuers: ['letsencrypt.org'] },
+      mxCount: 1,
+      nsCount: 4
+    },
+    summary: { critical: 0, high: 0, medium: 1, low: 1, informational: 1, passedControls: 5 },
     tls: {
       available: true,
-      subject: 'uomus.edu.iq',
+      subject: 'cyber-shield-ai-hdd0.onrender.com',
       issuer: 'Google Trust Services',
       protocol: 'TLSv1.3',
       cipher: 'TLS_AES_256_GCM_SHA384',
@@ -84,13 +107,13 @@ test('generates a valid PDF report buffer with university logos and findings', a
     },
     findings: [
       {
-        id: 'missing-hsts',
-        severity: 'Medium',
+        id: 'missing-permissions-policy',
+        severity: 'Low',
         confidence: 'Confirmed',
-        affectedUrl: 'https://uomus.edu.iq/',
-        title: { en: 'Missing HSTS Header' },
-        evidence: 'Strict-Transport-Security header not present',
-        remediation: { en: 'Enable Strict-Transport-Security header.' }
+        affectedUrl: 'https://cyber-shield-ai-hdd0.onrender.com/',
+        title: { en: 'Missing Permissions-Policy Header' },
+        evidence: 'Permissions-Policy header not present',
+        remediation: { en: 'Configure Permissions-Policy header.' }
       }
     ],
     observations: [

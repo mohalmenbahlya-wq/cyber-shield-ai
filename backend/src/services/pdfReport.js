@@ -152,14 +152,19 @@ export function generatePassiveScanPdf(scan) {
       doc.font('Helvetica').fontSize(9).fillColor('#0F172A').text(String(value ?? 'N/A'), x, y + 11, { width: 225 });
     };
 
-    metaRow('University Website & Scope', `${scan.finalUrl} (Root HTTPS Only)`, leftX, rowY);
-    metaRow('Institution', 'Al-Mustaqbal University, Babylon, Hilla, Iraq', rightX, rowY);
+    metaRow('Target Website & Scope', `${scan.finalUrl} (Passive Defensive Audit)`, leftX, rowY);
+    metaRow(
+      'Defensive Posture Grade',
+      scan.postureGrade ? `${scan.postureGrade.grade} (${scan.postureGrade.score}/100) — ${scan.postureGrade.label?.en || ''}` : 'Passive Baseline',
+      rightX,
+      rowY
+    );
     rowY += 32;
     metaRow('Scan Date & Time (UTC)', scan.timestamp, leftX, rowY);
-    metaRow('Scan Type & ID', `${scan.scanType || 'Passive Scan'} (${scan.scanId})`, rightX, rowY);
+    metaRow('Scan Mode & ID', `${scan.scanType || 'Passive Scan'} (${scan.scanId})`, rightX, rowY);
     rowY += 32;
     metaRow('HTTP Response Metadata', `HTTP ${scan.httpStatus} • ${scan.responseTimeMs} ms • IP: ${scan.resolvedIp}`, leftX, rowY);
-    metaRow('OWASP ZAP Integration', scan.zap?.executed ? 'Executed (Configured)' : 'Not Used (Passive Baseline Only)', rightX, rowY);
+    metaRow('Platform Credit', 'CYBER SHIELD AI — Al-Mustaqbal University', rightX, rowY);
 
     doc.y = metaTop + 128;
 
@@ -226,6 +231,21 @@ export function generatePassiveScanPdf(scan) {
       });
     } else {
       doc.font('Helvetica').fontSize(9).fillColor('#B91C1C').text(`TLS details unavailable: ${scan.tls?.error || 'Unknown error'}`);
+    }
+
+    if (scan.dnsEmailAudit) {
+      drawSectionHeading(doc, '3B. DNS & Email Anti-Spoofing Audit (Deep Passive)');
+      const dnsLines = [
+        `Root Domain: ${scan.dnsEmailAudit.rootDomain}`,
+        `SPF Record: ${scan.dnsEmailAudit.spf?.present ? `${scan.dnsEmailAudit.spf.strength} (${scan.dnsEmailAudit.spf.record})` : 'Missing'}`,
+        `DMARC Policy: ${scan.dnsEmailAudit.dmarc?.present ? `p=${scan.dnsEmailAudit.dmarc.policy} (${scan.dnsEmailAudit.dmarc.record})` : 'Missing'}`,
+        `CAA Certificate Authority Records: ${scan.dnsEmailAudit.caa?.present ? scan.dnsEmailAudit.caa.issuers.join(', ') || `${scan.dnsEmailAudit.caa.count} record(s)` : 'None published'}`,
+        `MX / NS Count: ${scan.dnsEmailAudit.mxCount ?? 0} MX • ${scan.dnsEmailAudit.nsCount ?? 0} NS`
+      ];
+      dnsLines.forEach((line) => {
+        ensureSpace(doc, 18);
+        doc.font('Helvetica').fontSize(8.8).fillColor('#1E293B').text(`• ${line}`);
+      });
     }
 
     // 6. Informational Observations & Verified Controls

@@ -16,7 +16,13 @@ import {
   evaluateLabAnswer,
   resetLabProgress
 } from '../services/ethicalLab.js';
-import { performWebsiteScan, SCAN_STAGES } from '../services/websiteScanner.js';
+import {
+  performWebsiteScan,
+  SCAN_STAGES,
+  SIMPLE_SCAN_STAGES,
+  DEEP_SCAN_STAGES,
+  checkWebsiteScannerRateLimit
+} from '../services/websiteScanner.js';
 import { generatePassiveScanPdf, generateIpReputationPdf, generateTargetLinkPdf, generateUsbInspectionPdf, generatePasswordSecurityPdf, generateIraqCtiPdf } from '../services/pdfReport.js';
 import { evaluatePasswordSecurity, queryHibpRange, checkHibpRateLimit } from '../services/passwordLab.js';
 import { analyzeUsbDeviceSnapshot } from '../services/usbInspector.js';
@@ -175,10 +181,12 @@ router.get('/scanner/status', async (_req, res) => {
   const zap = await checkZapHealth();
   res.json({
     liveScannerReady: true,
-    scanType: 'Passive Scan',
-    allowedTarget: 'https://uomus.edu.iq/',
-    scopeRestriction: 'https://uomus.edu.iq/ only (no subdomains, no crawling, no active scans)',
+    scanType: 'Dual-Mode Passive Defensive Audit',
+    allowedTarget: 'Any authorized public HTTPS website (SSRF-protected)',
+    scopeRestriction: 'Public HTTPS websites only — strictly passive read-only inspection (no active attacks, fuzzing, or crawling)',
     stages: SCAN_STAGES,
+    simpleStages: SIMPLE_SCAN_STAGES,
+    deepStages: DEEP_SCAN_STAGES,
     zap: {
       ...zap,
       used: false
@@ -221,12 +229,20 @@ function recordScanHistory(result) {
 
 // Website Security Scanner (Synchronous JSON endpoint)
 router.post('/scanner/website', async (req, res) => {
-  const { url, authorized, advancedScan } = req.body || {};
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const limit = checkWebsiteScannerRateLimit(clientIp);
+  if (!limit.ok) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    return res.status(429).json({ error: `Rate limit exceeded. Try again in ${limit.retryAfterSeconds}s.` });
+  }
+
+  const { url, authorized, scanMode, advancedScan } = req.body || {};
 
   try {
     const result = await performWebsiteScan({
       url,
       authorized: authorized === true,
+      scanMode: scanMode === 'deep' ? 'deep' : 'simple',
       advancedScan
     });
     recordScanHistory(result);
@@ -241,7 +257,14 @@ router.post('/scanner/website', async (req, res) => {
 
 // Real-Time Server-Sent Events (SSE) Website Scan Stream
 router.post('/scanner/website/stream', async (req, res) => {
-  const { url, authorized, advancedScan } = req.body || {};
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const limit = checkWebsiteScannerRateLimit(clientIp);
+  if (!limit.ok) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    return res.status(429).json({ error: `Rate limit exceeded. Try again in ${limit.retryAfterSeconds}s.` });
+  }
+
+  const { url, authorized, scanMode, advancedScan } = req.body || {};
 
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -257,7 +280,6 @@ router.post('/scanner/website/stream', async (req, res) => {
     res.write(`data: ${JSON.stringify(payload)}\n\n`);
   };
 
-  // Listen for client disconnect on response (not req.close, which fires when POST body finishes!)
   res.on('close', () => {
     if (!res.writableFinished) {
       closed = true;
@@ -269,6 +291,7 @@ router.post('/scanner/website/stream', async (req, res) => {
     const result = await performWebsiteScan({
       url,
       authorized: authorized === true,
+      scanMode: scanMode === 'deep' ? 'deep' : 'simple',
       advancedScan,
       signal: abortController.signal,
       onProgress: (progress) => sendEvent('progress', progress)
