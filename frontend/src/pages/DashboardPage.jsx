@@ -31,7 +31,7 @@ const MODULE_GROUPS = {
 function getModuleCategory(svc) {
   const id = String(svc?.id || svc?.route || '').toLowerCase();
   if (/website|password|phishing|hash|log/.test(id)) return 'analysis';
-  if (/iraq|ip|target|usb/.test(id)) return 'intel';
+  if (/iraq|ip|target|usb|osint/.test(id)) return 'intel';
   return 'response';
 }
 

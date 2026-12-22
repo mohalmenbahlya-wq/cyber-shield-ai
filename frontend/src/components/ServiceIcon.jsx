@@ -118,6 +118,15 @@ export function ServiceIcon({ name, className = 'w-7 h-7' }) {
         />
         <circle cx="16.2" cy="16.2" r="2" fill="#EF4444" />
       </svg>
+    ),
+    'osint-radar': (
+      <svg viewBox="0 0 32 32" fill="none" className={className}>
+        <circle cx="16" cy="16" r="11" stroke="#22D3EE" strokeWidth="1.7" />
+        <circle cx="16" cy="16" r="6.5" stroke="#A855F7" strokeWidth="1.4" strokeDasharray="3 2" />
+        <circle cx="16" cy="16" r="2.2" fill="#FBBF24" />
+        <path d="M16 5V9M16 23V27M5 16H9M23 16H27" stroke="#67E8F9" strokeWidth="1.5" strokeLinecap="round" />
+        <path d="M16 16L22.5 9.5" stroke="#FDE68A" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
     )
   };
 

@@ -135,6 +135,18 @@ export const serviceModules = [
       en: 'Real Iraq cyber threat intelligence map powered by AlienVault OTX, AbuseIPDB v2, CISA KEV & PostgreSQL.',
       ar: 'خريطة تفاعلية حقيقية لاستخبارات التهديدات السيبرانية في العراق عبر OTX وAbuseIPDB وCISA KEV.'
     }
+  },
+  {
+    id: 'osint-engine',
+    route: '/app/osint-engine',
+    icon: 'osint-radar',
+    accent: 'cyan',
+    status: 'live',
+    title: { en: 'Advanced OSINT Engine', ar: 'محرك استخبارات OSINT المتقدم' },
+    shortDesc: {
+      en: 'Multi-source Username, Image (EXIF/dHash, no face recognition), Email (DNS/SPF/DMARC/breach names), AI briefing & PDF dossier.',
+      ar: 'استخبارات اسم المستخدم والصور (بدون تعرف على الوجوه) والبريد الإلكتروني وبحث متعدد المصادر مع تحليل AI وتقارير PDF.'
+    }
   }
 ];
 
