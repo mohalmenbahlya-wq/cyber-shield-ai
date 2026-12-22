@@ -4,7 +4,8 @@ import crypto from 'node:crypto';
 import {
   authenticateAdminAccessCode,
   resetLoginAttemptsForTests,
-  verifyAdminToken
+  verifyAdminToken,
+  revokeAdminToken
 } from '../src/services/auth.js';
 import {
   createTargetLinkSession,
@@ -58,6 +59,11 @@ test('Admin passcode authentication verifies dynamic env code, blocks brute-forc
     assert.ok(ok.token);
     const verified = verifyAdminToken(ok.token);
     assert.equal(verified.role, 'admin');
+    assert.ok(verified.jti);
+
+    // Server-side logout revokes token immediately!
+    assert.equal(revokeAdminToken(ok.token), true);
+    assert.equal(verifyAdminToken(ok.token), null);
   } finally {
     resetLoginAttemptsForTests();
     if (prevCode === undefined) delete process.env.ADMIN_ACCESS_CODE;

@@ -9,7 +9,6 @@ import {
   ScrollText,
   Globe2,
   ShieldCheck,
-  Terminal,
   Share2,
   Usb,
   Radar,
@@ -22,7 +21,8 @@ import {
   X,
   Search,
   Home,
-  Bell
+  Bell,
+  LogOut
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { AcademicLogos } from './AcademicLogos';
@@ -37,9 +37,50 @@ export function AppShell() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [apiHealthy, setApiHealthy] = useState(true);
   const [quickFilter, setQuickFilter] = useState('');
+  const [hasAdminSession, setHasAdminSession] = useState(() => {
+    try {
+      return Boolean(sessionStorage.getItem('cs_admin_token'));
+    } catch {
+      return false;
+    }
+  });
   const navigate = useNavigate();
   const location = useLocation();
   const hideFloatingChat = location.pathname === '/app/ai-analyst';
+
+  useEffect(() => {
+    const syncAdminState = () => {
+      try {
+        setHasAdminSession(Boolean(sessionStorage.getItem('cs_admin_token')));
+      } catch {
+        setHasAdminSession(false);
+      }
+    };
+    window.addEventListener('cs-admin-auth-change', syncAdminState);
+    window.addEventListener('storage', syncAdminState);
+    return () => {
+      window.removeEventListener('cs-admin-auth-change', syncAdminState);
+      window.removeEventListener('storage', syncAdminState);
+    };
+  }, []);
+
+  const handleGlobalAdminLogout = () => {
+    try {
+      const tok = sessionStorage.getItem('cs_admin_token') || '';
+      if (tok) {
+        fetch('/api/auth/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${tok}` }
+        }).catch(() => {});
+      }
+      sessionStorage.removeItem('cs_admin_token');
+    } catch {
+      // ignore storage errors
+    }
+    window.dispatchEvent(new Event('cs-admin-auth-change'));
+    setHasAdminSession(false);
+    navigate('/');
+  };
 
   useEffect(() => {
     apiGet('/health')
@@ -225,12 +266,34 @@ export function AppShell() {
             <button
               type="button"
               onClick={() => navigate('/app/phishing-analyzer')}
-              className="relative p-2 rounded-xl border border-slate-200 dark:border-cyan-400/25 bg-white/70 dark:bg-navy-850/80 text-slate-700 dark:text-slate-200 hover:border-blue-500 transition-colors"
+              className="hidden sm:inline-flex relative p-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] text-slate-700 dark:text-slate-200 hover:border-cyan-400/50 transition-colors"
               aria-label="Threat Alerts"
             >
               <Bell className="w-4 h-4" />
               <span className="absolute top-1.5 end-1.5 w-2 h-2 rounded-full bg-cyan-400" />
             </button>
+
+            {hasAdminSession ? (
+              <button
+                type="button"
+                onClick={handleGlobalAdminLogout}
+                title={lang === 'ar' ? 'تسجيل خروج المدير والعودة للرئيسية' : 'Sign out admin & exit'}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-300 transition-colors whitespace-nowrap"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>{lang === 'ar' ? 'تسجيل خروج' : 'Logout'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                title={lang === 'ar' ? 'خروج إلى الصفحة الرئيسية' : 'Exit to Landing Page'}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-300/80 dark:border-white/15 bg-white/80 dark:bg-white/[0.06] hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-950 text-slate-800 dark:text-white transition-colors whitespace-nowrap"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>{lang === 'ar' ? 'خروج' : 'Exit'}</span>
+              </button>
+            )}
           </div>
         </header>
 

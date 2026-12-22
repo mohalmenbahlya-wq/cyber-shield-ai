@@ -6,12 +6,23 @@ const DEFAULT_MAX_ATTEMPTS = 5;
 const DEFAULT_LOCKOUT_MS = 5 * 60 * 1000; // 5 minutes
 const DEFAULT_ATTEMPT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const loginAttemptsByIp = new Map();
+const revokedTokenJtis = new Map(); // jti -> expMs
+
+function pruneRevokedTokens(now = Date.now()) {
+  if (revokedTokenJtis.size < 200) return;
+  for (const [jti, exp] of revokedTokenJtis.entries()) {
+    if (now >= exp) revokedTokenJtis.delete(jti);
+  }
+}
 
 function getAuthSecret() {
   if (process.env.AUTH_SECRET && process.env.AUTH_SECRET.trim()) {
     return process.env.AUTH_SECRET.trim();
   }
   if (!cachedSecret) {
+    if (process.env.NODE_ENV === 'production') {
+      console.warn('[Security] AUTH_SECRET is not set in production; using ephemeral secret (sessions will invalidate on restart).');
+    }
     cachedSecret = crypto.randomBytes(32).toString('hex');
   }
   return cachedSecret;
@@ -79,10 +90,11 @@ export function getLoginAttemptDelayMs(failures) {
 function issueAdminSessionToken() {
   const username = (process.env.ADMIN_USERNAME || 'admin').trim() || 'admin';
   const payload = {
+    jti: crypto.randomBytes(16).toString('hex'),
     sub: username,
     role: 'admin',
     iat: Date.now(),
-    exp: Date.now() + 12 * 60 * 60 * 1000 // 12 hours
+    exp: Date.now() + 8 * 60 * 60 * 1000 // 8 hours
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const sig = crypto.createHmac('sha256', getAuthSecret()).update(encoded).digest('base64url');
@@ -91,6 +103,23 @@ function issueAdminSessionToken() {
     user: { username, role: 'admin' },
     expiresAt: new Date(payload.exp).toISOString()
   };
+}
+
+export function revokeAdminToken(token) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return false;
+  const [encoded, sig] = token.split('.');
+  if (!encoded || !sig) return false;
+  const expectedSig = crypto.createHmac('sha256', getAuthSecret()).update(encoded).digest('base64url');
+  if (!timingSafeEqualStr(sig, expectedSig)) return false;
+  try {
+    const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+    if (!payload?.jti) return false;
+    pruneRevokedTokens();
+    revokedTokenJtis.set(payload.jti, Number(payload.exp) || Date.now() + 8 * 60 * 60 * 1000);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function authenticateAdminAccessCode({ accessCode, clientIp } = {}) {
@@ -190,7 +219,10 @@ export function verifyAdminToken(token) {
     if (!payload || payload.role !== 'admin' || Date.now() > Number(payload.exp || 0)) {
       return null;
     }
-    return { username: payload.sub, role: payload.role };
+    if (payload.jti && revokedTokenJtis.has(payload.jti)) {
+      return null;
+    }
+    return { username: payload.sub, role: payload.role, jti: payload.jti || null };
   } catch {
     return null;
   }

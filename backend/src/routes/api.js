@@ -46,7 +46,7 @@ import { analyzeUsbDeviceSnapshot } from '../services/usbInspector.js';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { authenticateAdminAccessCode, requireAdminAuth } from '../services/auth.js';
+import { authenticateAdminAccessCode, requireAdminAuth, revokeAdminToken } from '../services/auth.js';
 import { checkDatabaseHealth } from '../services/db.js';
 import {
   listTargetLinkSessions,
@@ -881,6 +881,13 @@ router.post('/auth/login', async (req, res) => {
 
 router.get('/auth/me', requireAdminAuth, (req, res) => {
   return res.json({ authenticated: true, user: req.adminUser });
+});
+
+router.post('/auth/logout', (req, res) => {
+  const authHeader = req.headers.authorization || '';
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const revoked = revokeAdminToken(bearerToken);
+  return res.json({ ok: true, revoked });
 });
 
 // TARGET LINK INTELLIGENCE — Protected Admin Endpoints

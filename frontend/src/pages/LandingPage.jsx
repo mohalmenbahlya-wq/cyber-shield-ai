@@ -58,9 +58,6 @@ export function LandingPage() {
             <AcademicLogos size="sm" className="hidden md:inline-flex" />
           </div>
           <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
-            <div className="hidden xl:block">
-              <SimulatedBadge />
-            </div>
             <Link
               to="/app/ai-analyst"
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-purple-400/40 bg-purple-600/20 text-purple-700 dark:text-purple-200 hover:border-cyan-400 transition-colors whitespace-nowrap"
@@ -170,23 +167,25 @@ export function LandingPage() {
             </div>
           </div>
 
-          <div className="hybrid-navy-surface rounded-2xl p-6 space-y-4">
+          <div className="rounded-2xl bg-white dark:bg-[#0B0E17] border border-slate-200/80 dark:border-white/[0.09] p-6 space-y-4">
             <div className="flex items-center gap-3">
-              <Cpu className="w-5 h-5 text-cyan-400" />
-              <span className="font-mono text-sm text-cyan-200">Full-Stack Node.js + React Demo</span>
+              <Cpu className="w-5 h-5 text-cyan-500 dark:text-cyan-400" />
+              <span className="font-mono text-sm font-semibold text-slate-900 dark:text-white">
+                {lang === 'ar' ? 'بروتوكولات حماية المنصة المفعّلة' : 'Active Platform Defense Protocols'}
+              </span>
             </div>
-            <ul className="space-y-2.5 text-xs sm:text-sm text-slate-300">
-              <li className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-cyan-400" />
-                <span>Express REST API (`/api/dashboard`, `/api/scanner/website`, `/api/ai-analyst/chat`, ...)</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-blue-400" />
-                <span>Real mathematical password entropy + simulated breach notice</span>
-              </li>
+            <ul className="space-y-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
               <li className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                <span>Zero fabricated live exploits — every demo output clearly labeled</span>
+                <span>{lang === 'ar' ? 'ترويسات CSP صارمة + HSTS + X-Frame-Options: DENY + Permissions-Policy' : 'Strict CSP, HSTS, X-Frame-Options: DENY & Permissions-Policy'}</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-cyan-400" />
+                <span>{lang === 'ar' ? 'تقييد CORS + حدود Rate Limit عامة ولمسارات PDF وAI + إلغاء جلسات المدير (Token Revocation)' : 'Locked CORS, Global/PDF/AI Rate Limiting & Server-Side Token Revocation'}</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-sky-400" />
+                <span>{lang === 'ar' ? 'حماية SSRF كاملة + مصادقة WebSocket بدون توكن بالرابط + تنقية السجلات من الأسرار' : 'SSRF Guards, URL-Token-Free WebSocket Auth & Redacted Logging'}</span>
               </li>
             </ul>
           </div>

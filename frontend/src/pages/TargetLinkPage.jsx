@@ -95,7 +95,15 @@ export function TargetLinkPage() {
   );
 
   const handleLogout = useCallback(() => {
+    const currentToken = sessionStorage.getItem(TOKEN_STORAGE_KEY) || '';
+    if (currentToken) {
+      fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${currentToken}` }
+      }).catch(() => {});
+    }
     sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    window.dispatchEvent(new Event('cs-admin-auth-change'));
     setToken('');
     setAdminUser(null);
     setSessions([]);
@@ -138,20 +146,26 @@ export function TargetLinkPage() {
       .finally(() => setAuthChecking(false));
   }, [token, authHeaders, fetchSessions, handleLogout]);
 
-  // Live WebSocket connection for instant updates when visitors consent or links are revoked
+  // Live WebSocket connection using first-message auth handshake (no token in URL/logs!)
   useEffect(() => {
     if (!adminUser || !token) return;
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${proto}//${window.location.host}/ws/target-links?token=${encodeURIComponent(token)}`;
+    const wsUrl = `${proto}//${window.location.host}/ws/target-links`;
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
 
-    ws.onopen = () => setWsConnected(true);
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ type: 'auth', token }));
+    };
     ws.onclose = () => setWsConnected(false);
     ws.onerror = () => setWsConnected(false);
     ws.onmessage = (evt) => {
       try {
         const msg = JSON.parse(evt.data);
+        if (msg.type === 'ws_connected') {
+          setWsConnected(true);
+          return;
+        }
         if (['session_created', 'consent_submitted', 'session_declined', 'session_revoked', 'session_deleted'].includes(msg.type)) {
           fetchSessions();
           if (msg.type === 'consent_submitted' && selectedSession?.id === msg.payload?.sessionId) {
@@ -234,6 +248,7 @@ export function TargetLinkPage() {
         throw new Error(lang === 'ar' && data.errorAr ? data.errorAr : data.error || 'Authentication failed.');
       }
       sessionStorage.setItem(TOKEN_STORAGE_KEY, data.token);
+      window.dispatchEvent(new Event('cs-admin-auth-change'));
       setToken(data.token);
       setAdminUser(data.user);
       setAccessCode('');

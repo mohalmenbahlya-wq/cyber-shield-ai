@@ -36,15 +36,15 @@ export const translations = {
       heroSubtitle:
         'Unify web posture audits, AI-assisted SOC triage, network visibility, digital forensics, and threat intelligence inside one futuristic SaaS command platform.',
       primaryCta: 'Launch Security Dashboard',
-      secondaryCta: 'Explore 8 Security Modules',
-      architectureNote: 'React + Node.js Full-Stack SaaS • EN / AR Bilingual • Hybrid Dark & Light',
+      secondaryCta: 'Explore Security Modules',
+      architectureNote: 'React + Node.js Full-Stack • EN / AR Bilingual • Hardened CSP & HSTS',
       trustMetrics: [
-        { value: '8', label: 'Integrated Security Modules' },
-        { value: '24/7', label: 'Simulated Threat Telemetry' },
+        { value: '13+', label: 'Live Security Modules' },
+        { value: '24/7', label: 'Real Threat Intelligence' },
         { value: 'EN / AR', label: 'Full RTL & LTR Support' },
-        { value: '100%', label: 'Transparent Demo Data Labeling' }
+        { value: 'HARDENED', label: 'CSP • HSTS • CORS • Rate Limit' }
       ],
-      featuresHeading: 'Eight Core Defense Modules. One Unified Glassmorphic Console.',
+      featuresHeading: 'Unified Cyber Defense Modules. Calm, Precision Console.',
       featuresSubheading:
         'Designed with hybrid dark-navy & crisp light visual balance for modern security operations teams.',
       hybridHeading: 'Built for Modern Security Teams',
@@ -54,18 +54,18 @@ export const translations = {
     },
     dashboard: {
       title: 'Security Command Dashboard',
-      subtitle: 'Unified overview of simulated security posture, recent assessments, and live threat telemetry.',
-      modulesTitle: '8 Core Security Services',
+      subtitle: 'Unified overview of live security posture, recent assessments, and real-time threat telemetry.',
+      modulesTitle: 'Core Security Services',
       modulesSubtitle: 'Click any module card to launch its interactive workspace.',
       openModule: 'Launch Module',
-      recentScansTitle: 'Recent Simulated Scans',
+      recentScansTitle: 'Recent Assessments',
       threatPanelTitle: 'Threat Monitoring Panel',
       aiPanelTitle: 'AI Security Copilot',
       aiPanelPlaceholder: 'Ask about OWASP, incident triage, router hardening...',
       aiSend: 'Ask AI',
       tableTarget: 'Target Asset',
       tableModule: 'Module',
-      tableScore: 'Demo Score',
+      tableScore: 'Status',
       tableTime: 'Timestamp'
     },
     common: {
@@ -119,15 +119,15 @@ export const translations = {
       heroSubtitle:
         'اجمع فحص المواقع، ومحلل الذكاء الاصطناعي لمركز العمليات، ومراقبة الشبكات، والتحقيق الرقمي، واستخبارات التهديدات في منصة SaaS مستقبلية موحدة.',
       primaryCta: 'تشغيل لوحة التحكم الأمنية',
-      secondaryCta: 'استكشف الوحدات الثمانية',
-      architectureNote: 'بنية React + Node.js متكاملة • عربي / إنكليزي • توازن داكن وفاتح',
+      secondaryCta: 'استكشف الوحدات الأمنية',
+      architectureNote: 'بنية React + Node.js محصّنة • عربي / إنكليزي • CSP وHSTS',
       trustMetrics: [
-        { value: '8', label: 'وحدات أمنية متكاملة' },
-        { value: '24/7', label: 'مراقبة تهديدات محاكاة' },
+        { value: '13+', label: 'وحدة أمنية حقيقية' },
+        { value: '24/7', label: 'استخبارات تهديدات مباشرة' },
         { value: 'AR / EN', label: 'دعم كامل للعربية RTL' },
-        { value: '100%', label: 'توضيح شفاف لبيانات المحاكاة' }
+        { value: 'HARDENED', label: 'CSP • HSTS • CORS • Rate Limit' }
       ],
-      featuresHeading: 'ثماني وحدات دفاعية متقدمة في واجهة زجاجية موحدة.',
+      featuresHeading: 'وحدات دفاعية متقدمة في واجهة موحدة وهادئة.',
       featuresSubheading:
         'مصممة بتوازن بصري هجين يجمع عمق الأزرق الداكن مع وضوح الأسطح الفاتحة لفرق الأمن السيبراني.',
       hybridHeading: 'مصممة لفرق الأمن الحديثة',
@@ -137,18 +137,18 @@ export const translations = {
     },
     dashboard: {
       title: 'لوحة قيادة الأمان الرئيسية',
-      subtitle: 'نظرة شاملة على مؤشرات الجاهزية المحاكاة، آخر الفحوصات، ورصد التهديدات.',
-      modulesTitle: 'الخدمات الأمنية الثمانية',
+      subtitle: 'نظرة شاملة على مؤشرات الجاهزية المباشرة، آخر الفحوصات، ورصد التهديدات.',
+      modulesTitle: 'الخدمات الأمنية المتكاملة',
       modulesSubtitle: 'اضغط على أي بطاقة خدمة لفتح مساحتها التفاعلية.',
       openModule: 'فتح الوحدة',
-      recentScansTitle: 'أحدث الفحوصات التجريبية',
+      recentScansTitle: 'أحدث الفحوصات',
       threatPanelTitle: 'لوحة مراقبة التهديدات',
       aiPanelTitle: 'مساعد الذكاء الاصطناعي الأمني',
       aiPanelPlaceholder: 'اسأل عن OWASP، الاستجابة للحوادث، تحصين الراوتر...',
       aiSend: 'اسأل المساعد',
       tableTarget: 'الأصل المستهدف',
       tableModule: 'الوحدة',
-      tableScore: 'النتيجة التجريبية',
+      tableScore: 'الحالة',
       tableTime: 'الوقت'
     },
     common: {
