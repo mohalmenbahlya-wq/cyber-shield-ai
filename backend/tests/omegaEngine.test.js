@@ -45,6 +45,26 @@ test('Keystroke DNA matches genuine typist and catches impostor even with exact 
   });
   assert.equal(wrongText.verdict, 'wrong_phrase');
   assert.equal(wrongText.phraseMatched, false);
+
+  // Touch / mobile fallback (flight intervals only)
+  const touchProfile = buildKeystrokeProfile(
+    [
+      { dwellMs: [], flightMs: [140, 165, 130, 175, 150, 145] },
+      { dwellMs: [], flightMs: [142, 160, 135, 170, 152, 148] }
+    ],
+    'iraq 2026',
+    'MobileUser',
+    { timingMode: 'touch' }
+  );
+  assert.equal(touchProfile.timingMode, 'touch');
+  const touchMatch = evaluateKeystrokeDuel(touchProfile, {
+    challengerLabel: 'MobileUser',
+    typedText: 'iraq 2026',
+    dwellMs: [],
+    flightMs: [141, 162, 132, 172, 151, 146]
+  });
+  assert.equal(touchMatch.verdict, 'match');
+  assert.equal(touchMatch.timingMode, 'touch');
 });
 
 test('Air-gap Sonic session lifecycle issues, checks CRC-8, rejects mismatch, and verifies match', () => {

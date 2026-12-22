@@ -1062,7 +1062,9 @@ router.get('/usb-inspector/agent-launcher', (_req, res) => {
 // Cyber Shield Lab — Independent Advanced Tool Engines (Keystroke DNA & Air-Gap Sonic Key)
 router.post('/omega/keystroke/enroll', (req, res) => {
   try {
-    const profile = buildKeystrokeProfile(req.body?.samples, req.body?.phrase, req.body?.subjectLabel);
+    const profile = buildKeystrokeProfile(req.body?.samples, req.body?.phrase, req.body?.subjectLabel, {
+      timingMode: req.body?.timingMode
+    });
     return res.json({ profile });
   } catch (err) {
     return res.status(err.statusCode || 400).json({ error: err.message || 'Keystroke enrollment failed.' });
