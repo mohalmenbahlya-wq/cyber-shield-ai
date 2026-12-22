@@ -361,52 +361,183 @@ function buildUsernamePlatforms(u) {
   ];
 }
 
+export function getOsintProvidersStatus() {
+  const serpApi = Boolean(String(process.env.SERPAPI_API_KEY || '').trim());
+  const braveApi = Boolean(String(process.env.BRAVE_SEARCH_API_KEY || '').trim());
+  const hibpApi = Boolean(String(process.env.HIBP_API_KEY || '').trim());
+  return {
+    socialIndexProvider: serpApi ? 'serpapi' : braveApi ? 'brave' : 'none',
+    serpApiConfigured: serpApi,
+    braveSearchConfigured: braveApi,
+    hibpConfigured: hibpApi,
+    xposedOrNotFree: true,
+    imageLensConfigured: serpApi
+  };
+}
+
+// Single-credit indexed search helper for bot-protected social networks (Instagram, X, TikTok, LinkedIn, Telegram, YouTube)
+async function querySocialSearchIndex(username, fetchImpl = fetch) {
+  const serpKey = String(process.env.SERPAPI_API_KEY || '').trim();
+  const braveKey = String(process.env.BRAVE_SEARCH_API_KEY || '').trim();
+  if (!serpKey && !braveKey) return { provider: 'none', hits: [] };
+
+  const dork = `"${username}" (site:instagram.com OR site:tiktok.com OR site:x.com OR site:twitter.com OR site:linkedin.com/in OR site:t.me OR site:youtube.com)`;
+  try {
+    if (serpKey) {
+      const r = await safeFetchJson(
+        `https://serpapi.com/search.json?engine=google&q=${encodeURIComponent(dork)}&num=10&api_key=${encodeURIComponent(serpKey)}`,
+        { fetchImpl, timeoutMs: 10000 }
+      );
+      if (!r.ok || !Array.isArray(r.json?.organic_results)) {
+        return { provider: 'serpapi', status: `http_${r.status}`, hits: [] };
+      }
+      return {
+        provider: 'serpapi',
+        status: 'ok',
+        hits: r.json.organic_results.map((x) => ({
+          title: x.title || '',
+          url: x.link || '',
+          snippet: x.snippet || ''
+        }))
+      };
+    }
+
+    const r = await safeFetchJson(
+      `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(dork)}&count=10`,
+      { fetchImpl, timeoutMs: 10000, headers: { 'X-Subscription-Token': braveKey } }
+    );
+    if (!r.ok || !Array.isArray(r.json?.web?.results)) {
+      return { provider: 'brave', status: `http_${r.status}`, hits: [] };
+    }
+    return {
+      provider: 'brave',
+      status: 'ok',
+      hits: r.json.web.results.map((x) => ({
+        title: x.title || '',
+        url: x.url || '',
+        snippet: x.description || ''
+      }))
+    };
+  } catch (err) {
+    return { provider: serpKey ? 'serpapi' : 'brave', status: 'error', error: err.message, hits: [] };
+  }
+}
+
+function matchSocialHitToPlatform(platformName, username, hits = []) {
+  const uLow = username.toLowerCase();
+  const patterns = {
+    'X / Twitter': /https?:\/\/(www\.)?(x|twitter)\.com\/([^/?#]+)/i,
+    Instagram: /https?:\/\/(www\.)?instagram\.com\/([^/?#]+)/i,
+    TikTok: /https?:\/\/(www\.)?tiktok\.com\/@?([^/?#]+)/i,
+    LinkedIn: /https?:\/\/([a-z]{2,3}\.)?linkedin\.com\/in\/([^/?#]+)/i,
+    Telegram: /https?:\/\/(www\.)?t\.me\/([^/?#]+)/i,
+    YouTube: /https?:\/\/(www\.)?youtube\.com\/(@?[^/?#]+)/i
+  };
+  const re = patterns[platformName];
+  if (!re) return null;
+  for (const h of hits) {
+    const m = re.exec(h.url || '');
+    if (!m) continue;
+    const slug = decodeURIComponent(m[m.length - 1] || '').replace(/^@/, '').toLowerCase();
+    if (slug === uLow) {
+      return { exact: true, hit: h };
+    }
+  }
+  return null;
+}
+
+function buildDorkUrl(platformName, username) {
+  const domains = {
+    'X / Twitter': 'x.com',
+    Instagram: 'instagram.com',
+    TikTok: 'tiktok.com',
+    LinkedIn: 'linkedin.com/in',
+    Telegram: 't.me',
+    YouTube: 'youtube.com'
+  };
+  const site = domains[platformName];
+  if (!site) return null;
+  return `https://www.google.com/search?q=${encodeURIComponent(`site:${site} "${username}"`)}`;
+}
+
 export async function runUsernameOsint({ username, includeUnverified = true, fetchImpl = fetch }) {
   const cleanUser = sanitizeUsername(username);
   const collectedAt = new Date().toISOString();
   const platforms = buildUsernamePlatforms(cleanUser);
 
-  const rawResults = await mapWithConcurrency(platforms, 6, async (p) => {
-    if (p.mode === 'manual') {
+  // Run public API checks AND (if API key configured) 1-credit indexed social search in parallel!
+  const [rawResults, indexRes] = await Promise.all([
+    mapWithConcurrency(platforms, 6, async (p) => {
+      const dorkUrl = buildDorkUrl(p.platform, cleanUser);
+      if (p.mode === 'manual') {
+        return {
+          platform: p.platform,
+          category: p.category,
+          profileUrl: p.profileUrl,
+          searchDorkUrl: dorkUrl,
+          verificationMode: 'manual_only',
+          status: 'unverified',
+          matchScore: 0,
+          note: 'Platform restricts automated verification — add SERPAPI_API_KEY / BRAVE_SEARCH_API_KEY or use Google Dork below.',
+          collectedAt
+        };
+      }
+      try {
+        const outcome = await p.check(fetchImpl);
+        return {
+          platform: p.platform,
+          category: p.category,
+          profileUrl: outcome.profileUrl || p.profileUrl,
+          searchDorkUrl: dorkUrl,
+          verificationMode: p.mode,
+          status: outcome.status,
+          matchScore: outcome.matchScore || 0,
+          meta: outcome.meta || null,
+          note: outcome.note || null,
+          collectedAt
+        };
+      } catch (err) {
+        return {
+          platform: p.platform,
+          category: p.category,
+          profileUrl: p.profileUrl,
+          searchDorkUrl: dorkUrl,
+          verificationMode: p.mode,
+          status: 'error',
+          matchScore: 0,
+          note: err.name === 'TimeoutError' ? 'Request timed out' : (err.message || 'Lookup failed'),
+          collectedAt
+        };
+      }
+    }),
+    querySocialSearchIndex(cleanUser, fetchImpl)
+  ]);
+
+  // Upgrade manual-only social platforms using genuine search-index hits if configured!
+  const merged = rawResults.map((entry) => {
+    if (entry.verificationMode !== 'manual_only' || !indexRes.hits?.length) return entry;
+    const matched = matchSocialHitToPlatform(entry.platform, cleanUser, indexRes.hits);
+    if (matched) {
       return {
-        platform: p.platform,
-        category: p.category,
-        profileUrl: p.profileUrl,
-        verificationMode: 'manual_only',
-        status: 'unverified',
-        matchScore: 0,
-        note: 'Platform restricts automated verification — open link manually to confirm.',
-        collectedAt
+        ...entry,
+        status: 'probable',
+        matchScore: 88,
+        verificationMode: `index_${indexRes.provider}`,
+        profileUrl: matched.hit.url || entry.profileUrl,
+        meta: {
+          displayName: matched.hit.title || cleanUser,
+          bio: matched.hit.snippet || null
+        },
+        note: `Found via ${indexRes.provider.toUpperCase()} public search index (verify account ownership manually).`
       };
     }
-    try {
-      const outcome = await p.check(fetchImpl);
-      return {
-        platform: p.platform,
-        category: p.category,
-        profileUrl: outcome.profileUrl || p.profileUrl,
-        verificationMode: p.mode,
-        status: outcome.status,
-        matchScore: outcome.matchScore || 0,
-        meta: outcome.meta || null,
-        note: outcome.note || null,
-        collectedAt
-      };
-    } catch (err) {
-      return {
-        platform: p.platform,
-        category: p.category,
-        profileUrl: p.profileUrl,
-        verificationMode: p.mode,
-        status: 'error',
-        matchScore: 0,
-        note: err.name === 'TimeoutError' ? 'Request timed out' : (err.message || 'Lookup failed'),
-        collectedAt
-      };
-    }
+    return {
+      ...entry,
+      note: `Checked via ${indexRes.provider.toUpperCase()} index — no exact public profile indexed (private/new accounts may not appear).`
+    };
   });
 
-  const sorted = rawResults
+  const sorted = merged
     .sort((a, b) => {
       const rank = { confirmed: 4, probable: 3, unverified: 2, error: 1, not_found: 0 };
       if (rank[b.status] !== rank[a.status]) return rank[b.status] - rank[a.status];
@@ -421,13 +552,15 @@ export async function runUsernameOsint({ username, includeUnverified = true, fet
     engine: 'Username Intelligence',
     query: cleanUser,
     collectedAt,
+    socialIndexProvider: indexRes.provider,
+    socialIndexStatus: indexRes.status || (indexRes.provider === 'none' ? 'api_key_required' : 'ok'),
     summary: {
-      totalChecked: rawResults.length,
-      confirmed: rawResults.filter((r) => r.status === 'confirmed').length,
-      probable: rawResults.filter((r) => r.status === 'probable').length,
-      unverified: rawResults.filter((r) => r.status === 'unverified').length,
-      notFound: rawResults.filter((r) => r.status === 'not_found').length,
-      errors: rawResults.filter((r) => r.status === 'error').length
+      totalChecked: merged.length,
+      confirmed: merged.filter((r) => r.status === 'confirmed').length,
+      probable: merged.filter((r) => r.status === 'probable').length,
+      unverified: merged.filter((r) => r.status === 'unverified').length,
+      notFound: merged.filter((r) => r.status === 'not_found').length,
+      errors: merged.filter((r) => r.status === 'error').length
     },
     results
   };
@@ -905,6 +1038,58 @@ export async function runAdvancedOsintSearch({ query, fetchImpl = fetch }) {
             source: 'crt.sh Certificate Transparency',
             verificationStatus: 'confirmed',
             matchScore: 93,
+            collectedAt
+          }))
+        };
+      }
+    });
+  }
+
+  const serpKey = String(process.env.SERPAPI_API_KEY || '').trim();
+  if (serpKey) {
+    sourceDefs.push({
+      name: 'Google Search (SerpAPI)',
+      run: async () => {
+        const r = await safeFetchJson(
+          `https://serpapi.com/search.json?engine=google&q=${enc}&num=8&api_key=${encodeURIComponent(serpKey)}`,
+          { fetchImpl, timeoutMs: 10000 }
+        );
+        if (!r.ok || !Array.isArray(r.json?.organic_results)) return { status: `http_${r.status}`, items: [] };
+        return {
+          status: 'ok',
+          items: r.json.organic_results.map((hit) => ({
+            title: hit.title || hit.link,
+            url: hit.link,
+            snippet: hit.snippet || '',
+            source: 'Google Search (SerpAPI)',
+            verificationStatus: 'confirmed',
+            matchScore: scoreRelevance(cleanQ, hit.title || '', hit.snippet || ''),
+            collectedAt
+          }))
+        };
+      }
+    });
+  }
+
+  const braveKey = String(process.env.BRAVE_SEARCH_API_KEY || '').trim();
+  if (braveKey) {
+    sourceDefs.push({
+      name: 'Brave Web Search',
+      run: async () => {
+        const r = await safeFetchJson(
+          `https://api.search.brave.com/res/v1/web/search?q=${enc}&count=8`,
+          { fetchImpl, timeoutMs: 10000, headers: { 'X-Subscription-Token': braveKey } }
+        );
+        if (!r.ok || !Array.isArray(r.json?.web?.results)) return { status: `http_${r.status}`, items: [] };
+        return {
+          status: 'ok',
+          items: r.json.web.results.map((hit) => ({
+            title: hit.title || hit.url,
+            url: hit.url,
+            snippet: hit.description || '',
+            source: 'Brave Web Search',
+            verificationStatus: 'confirmed',
+            matchScore: scoreRelevance(cleanQ, hit.title || '', hit.description || ''),
             collectedAt
           }))
         };

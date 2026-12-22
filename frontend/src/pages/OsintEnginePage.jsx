@@ -71,8 +71,16 @@ export function OsintEnginePage() {
 
   // 1) Username Intelligence
   const [usernameInput, setUsernameInput] = useState('');
-  const [includeUnverified, setIncludeUnverified] = useState(false);
+  const [includeUnverified, setIncludeUnverified] = useState(true);
   const [usernameRes, setUsernameRes] = useState(null);
+  const [providerStatus, setProviderStatus] = useState(null);
+
+  useEffect(() => {
+    fetch('/api/osint/status')
+      .then((r) => r.json())
+      .then((j) => setProviderStatus(j))
+      .catch(() => {});
+  }, []);
 
   // 2) Image Intelligence
   const [imageUrlInput, setImageUrlInput] = useState('');
@@ -587,19 +595,32 @@ export function OsintEnginePage() {
             </button>
           </form>
 
-          <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={includeUnverified}
-              onChange={(e) => setIncludeUnverified(e.target.checked)}
-              className="accent-cyan-400"
-            />
-            <span>
-              {isAr
-                ? 'إظهار المنصات المحمية ضد الفحص الآلي (تحتاج تحققاً يدوياً)'
-                : 'Show bot-protected platforms requiring manual verification'}
-            </span>
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeUnverified}
+                onChange={(e) => setIncludeUnverified(e.target.checked)}
+                className="accent-cyan-400"
+              />
+              <span>
+                {isAr
+                  ? 'إظهار المنصات المحمية (Instagram / TikTok / X / LinkedIn) مع روابط التحقق والبحث'
+                  : 'Show bot-protected platforms (Instagram / TikTok / X / LinkedIn) with manual/dork links'}
+              </span>
+            </label>
+            {providerStatus && (
+              <span className={`px-2.5 py-1 rounded-full border font-mono text-[10px] font-bold ${
+                providerStatus.socialIndexProvider !== 'none'
+                  ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300'
+                  : 'bg-amber-500/15 border-amber-400/40 text-amber-200'
+              }`}>
+                {providerStatus.socialIndexProvider !== 'none'
+                  ? `Social Index: ${providerStatus.socialIndexProvider.toUpperCase()} LIVE`
+                  : isAr ? 'فهرس انستا/تيك توك: يحتاج SERPAPI_API_KEY أو BRAVE_SEARCH_API_KEY' : 'Social Index: needs SERPAPI_API_KEY / BRAVE_SEARCH_API_KEY'}
+              </span>
+            )}
+          </div>
 
           {usernameRes && (
             <div className="space-y-4">
@@ -664,15 +685,28 @@ export function OsintEnginePage() {
                       {r.note && <p className="text-[11px] text-slate-400 leading-relaxed">{r.note}</p>}
                     </div>
 
-                    <a
-                      href={r.profileUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-xs font-semibold text-cyan-300 hover:text-amber-200 inline-flex items-center gap-1.5 pt-2 border-t border-white/10"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      <span>{r.status === 'unverified' ? (isAr ? 'تحقق يدوياً' : 'Verify Manually') : (isAr ? 'فتح الحساب' : 'Open Profile')}</span>
-                    </a>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
+                      <a
+                        href={r.profileUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs font-semibold text-cyan-300 hover:text-amber-200 inline-flex items-center gap-1.5"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>{r.status === 'unverified' ? (isAr ? 'فتح الحساب' : 'Open Link') : (isAr ? 'فتح الحساب' : 'Open Profile')}</span>
+                      </a>
+                      {r.searchDorkUrl && (
+                        <a
+                          href={r.searchDorkUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[11px] font-semibold text-amber-300 hover:text-amber-100 inline-flex items-center gap-1"
+                        >
+                          <Search className="w-3 h-3" />
+                          <span>{isAr ? 'بحث Google' : 'Google Dork'}</span>
+                        </a>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>

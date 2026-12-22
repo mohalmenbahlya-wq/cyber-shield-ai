@@ -31,6 +31,34 @@ test('Username OSINT rejects invalid handles and distinguishes confirmed, not_fo
 
   const filtered = await runUsernameOsint({ username: 'testuser', includeUnverified: false, fetchImpl: mockFetch });
   assert.ok(filtered.results.every((r) => r.status === 'confirmed' || r.status === 'probable'));
+
+  // Test SERPAPI_API_KEY indexed social hit upgrading Instagram to probable (88%)
+  const prevSerp = process.env.SERPAPI_API_KEY;
+  process.env.SERPAPI_API_KEY = 'test_serp_key';
+  try {
+    const serpFetch = async (url) => {
+      if (String(url).includes('serpapi.com')) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            organic_results: [
+              { title: 'Test User (@testuser) • Instagram', link: 'https://www.instagram.com/testuser/', snippet: 'Official profile' }
+            ]
+          })
+        };
+      }
+      return { ok: false, status: 404, text: async () => '' };
+    };
+    const serpRes = await runUsernameOsint({ username: 'testuser', includeUnverified: true, fetchImpl: serpFetch });
+    const ig = serpRes.results.find((r) => r.platform === 'Instagram');
+    assert.equal(ig.status, 'probable');
+    assert.equal(ig.matchScore, 88);
+    assert.equal(ig.verificationMode, 'index_serpapi');
+  } finally {
+    if (prevSerp !== undefined) process.env.SERPAPI_API_KEY = prevSerp;
+    else delete process.env.SERPAPI_API_KEY;
+  }
 });
 
 test('Email OSINT parses MX, SPF, DMARC, DKIM, disposable flags & XposedOrNot breach names without passwords', async () => {

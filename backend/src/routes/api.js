@@ -26,6 +26,7 @@ import {
 import { generatePassiveScanPdf, generateIpReputationPdf, generateTargetLinkPdf, generateUsbInspectionPdf, generatePasswordSecurityPdf, generateIraqCtiPdf, generateOsintDossierPdf } from '../services/pdfReport.js';
 import {
   checkOsintRateLimit,
+  getOsintProvidersStatus,
   runUsernameOsint,
   runEmailOsint,
   runImageReverseOsint,
@@ -1168,6 +1169,10 @@ router.post(
 );
 
 // Advanced OSINT Intelligence Engine — Independent Multi-Source Endpoints
+router.get('/osint/status', (_req, res) => {
+  return res.json(getOsintProvidersStatus());
+});
+
 router.post('/osint/username', async (req, res) => {
   const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
   const limit = checkOsintRateLimit(clientIp);
