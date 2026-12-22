@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Fingerprint, Radio, Radar, ShieldCheck, Zap, Crown } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Fingerprint, ScanSearch, EyeOff, Radio, Zap, Crown } from 'lucide-react';
 
 export function OmegaFlagshipCard({ lang = 'ar', compact = false }) {
   const isAr = lang === 'ar';
@@ -13,18 +13,18 @@ export function OmegaFlagshipCard({ lang = 'ar', compact = false }) {
       tone: 'border-amber-400/35 bg-amber-500/10 text-amber-200'
     },
     {
-      icon: Radio,
-      label: isAr ? 'مفتاح صوتي بالهواء' : 'Air-Gap Sonic Key',
-      tone: 'border-purple-400/35 bg-purple-500/10 text-purple-200'
-    },
-    {
-      icon: Radar,
-      label: isAr ? 'رادار اللجنة + WebAuthn' : 'Live Radar + WebAuthn',
+      icon: ScanSearch,
+      label: isAr ? 'المحقّق الذكي 360°' : 'AI 360° Inspector',
       tone: 'border-cyan-400/35 bg-cyan-500/10 text-cyan-200'
     },
     {
-      icon: ShieldCheck,
-      label: isAr ? 'سلسلة SHA-256 + عزل فوري' : 'SHA-256 Chain + Lockdown',
+      icon: EyeOff,
+      label: isAr ? 'خزنة الصور AES-256 + X-Ray' : 'AES-256 Stego + X-Ray',
+      tone: 'border-purple-400/35 bg-purple-500/10 text-purple-200'
+    },
+    {
+      icon: Radio,
+      label: isAr ? 'مفتاح صوتي 16-FSK' : 'Air-Gap Sonic Key',
       tone: 'border-emerald-400/35 bg-emerald-500/10 text-emerald-200'
     }
   ];
@@ -55,7 +55,6 @@ export function OmegaFlagshipCard({ lang = 'ar', compact = false }) {
           compact ? 'p-5 sm:p-6' : 'p-6 sm:p-8 lg:p-10'
         }`}
       >
-        {/* Ambient Luxury Glow Orbs */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-amber-500/15 blur-3xl transition-opacity duration-500 group-hover:opacity-90"
@@ -64,8 +63,6 @@ export function OmegaFlagshipCard({ lang = 'ar', compact = false }) {
           aria-hidden="true"
           className="pointer-events-none absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-purple-600/20 blur-3xl transition-opacity duration-500 group-hover:opacity-90"
         />
-
-        {/* Subtle Circuit Grid Texture */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 opacity-[0.07]"
@@ -77,9 +74,8 @@ export function OmegaFlagshipCard({ lang = 'ar', compact = false }) {
         />
 
         <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          {/* Crest + Copy */}
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5 min-w-0 flex-1">
-            {/* Bespoke Sovereign Omega Crest */}
+            {/* Sovereign Omega Crest */}
             <div className="relative shrink-0 w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-gradient-to-br from-amber-500/20 via-purple-600/20 to-cyan-500/15 border border-amber-400/45 flex items-center justify-center shadow-[0_0_32px_-6px_rgba(251,191,36,0.55)] group-hover:scale-105 transition-transform duration-300">
               <svg viewBox="0 0 64 64" fill="none" className="w-14 h-14 sm:w-16 sm:h-16">
                 <defs>
@@ -115,11 +111,11 @@ export function OmegaFlagshipCard({ lang = 'ar', compact = false }) {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/45 text-amber-300 text-[10px] sm:text-[11px] font-extrabold tracking-widest uppercase">
                   <Crown className="w-3.5 h-3.5" />
-                  <span>{isAr ? 'النظام السيادي الحصري • FLAGSHIP' : 'FLAGSHIP SOVEREIGN PROTOCOL'}</span>
+                  <span>{isAr ? 'النظام السيادي الحصري • FLAGSHIP v2' : 'FLAGSHIP SOVEREIGN SUITE v2'}</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold tracking-wider">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>{isAr ? 'حقيقي ومباشر' : 'LIVE REAL CRYPTO'}</span>
+                  <span>{isAr ? '4 عروض حيّة' : '4 LIVE PROOFS'}</span>
                 </span>
               </div>
 
@@ -129,17 +125,16 @@ export function OmegaFlagshipCard({ lang = 'ar', compact = false }) {
                 </span>
                 <span className="mx-2 text-amber-400/60 font-light">—</span>
                 <span className="text-white text-xl sm:text-2xl">
-                  {isAr ? 'بروتوكول السيادة الرقمية والبرهان الحي' : 'Live Sovereign Defense Protocol'}
+                  {isAr ? 'غرفة العمليات السيادية الحية' : 'Live Sovereign Operations Room'}
                 </span>
               </h3>
 
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
                 {isAr
-                  ? 'غرفة عرض مسرحية حيّة تجمع 4 براهين حقيقية لا تُقهر: كشف المنتحل من إيقاع أصابعه (Keystroke DNA)، نقل مفتاح تشفير بالصوت عبر الهواء (FSK)، رادار هواتف اللجنة مع توقيع البصمة الفيزيائية (WebAuthn)، وسلسلة أدلة SHA-256 غير قابلة للتزوير مع عزل فوري وشهادة PDF موقّعة بـ HMAC.'
-                  : 'An unforgettable live stage war-room unifying 4 genuine cryptographic proofs: Keystroke DNA impostor duels, Air-Gapped Sonic FSK key transfer, live Judge Phone Radar with hardware WebAuthn proofs, and a tamper-evident SHA-256 hash-chain with instant Lockdown & HMAC-signed PDF verification.'}
+                  ? '4 تجارب حقيقية مرتّبة للمسرح والمسابقة: كشف المنتحل من إيقاع أصابعه (Keystroke DNA)، المحقّق السيبراني الشامل 360° بمخطط علاقات وملخص AI وتقرير PDF، خزنة إخفاء الأسرار داخل الصور (AES-256 + X-Ray)، ونقل مفتاح تشفير بالصوت عبر الهواء (16-FSK + CRC-8).'
+                  : '4 clean, stage-ready live proofs: Keystroke DNA impostor duels, AI 360° Inspector with interactive graph & PDF briefing, browser-side AES-256 Stego Vault with X-Ray Pixel Diff, and Air-Gapped Sonic 16-FSK key transfer.'}
               </p>
 
-              {/* Clean 4-Chapter Pill Strip */}
               <div className="flex flex-wrap gap-2 pt-1">
                 {chapters.map((ch) => {
                   const Icon = ch.icon;
@@ -157,15 +152,14 @@ export function OmegaFlagshipCard({ lang = 'ar', compact = false }) {
             </div>
           </div>
 
-          {/* CTA */}
           <div className="shrink-0 flex flex-col items-stretch sm:items-end gap-2">
             <div className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 via-yellow-400 to-purple-500 text-[#070618] font-display font-black text-sm shadow-[0_0_28px_-4px_rgba(245,158,11,0.75)] group-hover:brightness-110 transition-all whitespace-nowrap">
               <Zap className="w-4 h-4 fill-current" />
-              <span>{isAr ? 'تفعيل بروتوكول أوميغا' : 'ACTIVATE OMEGA'}</span>
+              <span>{isAr ? 'دخول غرفة العمليات' : 'ENTER OMEGA'}</span>
               <ArrowIcon className="w-4 h-4 transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1" />
             </div>
             <span className="text-[11px] text-purple-200/80 text-center sm:text-end font-mono">
-              HMAC-SHA256 • FSK • WebAuthn
+              DNA • 360° AI • AES-256 • 16-FSK
             </span>
           </div>
         </div>

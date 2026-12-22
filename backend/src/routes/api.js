@@ -23,23 +23,14 @@ import {
   DEEP_SCAN_STAGES,
   checkWebsiteScannerRateLimit
 } from '../services/websiteScanner.js';
-import { generatePassiveScanPdf, generateIpReputationPdf, generateTargetLinkPdf, generateUsbInspectionPdf, generatePasswordSecurityPdf, generateIraqCtiPdf, generateOmegaDossierPdf } from '../services/pdfReport.js';
+import { generatePassiveScanPdf, generateIpReputationPdf, generateTargetLinkPdf, generateUsbInspectionPdf, generatePasswordSecurityPdf, generateIraqCtiPdf, generateOmegaInspectorPdf } from '../services/pdfReport.js';
 import {
-  createOmegaRoom,
-  getOmegaHostRoom,
-  getOmegaPublicRoomMeta,
-  enrollOmegaKeystroke,
-  runOmegaKeystrokeDuel,
-  issueOmegaSonicChallenge,
-  verifyOmegaSonicReceipt,
-  joinOmegaJudgeNode,
-  createOmegaWebAuthnChallenge,
-  verifyOmegaWebAuthn,
-  simulateOmegaLedgerTamper,
-  restoreOmegaLedger,
-  triggerOmegaLockdown,
-  issueOmegaSignedDossier,
-  verifyOmegaReportByCode
+  buildKeystrokeProfile,
+  evaluateKeystrokeDuel,
+  runInspector360,
+  issueSonicSession,
+  getSonicSession,
+  verifySonicCode
 } from '../services/omegaEngine.js';
 import { evaluatePasswordSecurity, queryHibpRange, checkHibpRateLimit } from '../services/passwordLab.js';
 import { analyzeUsbDeviceSnapshot } from '../services/usbInspector.js';
@@ -1062,208 +1053,95 @@ router.get('/usb-inspector/agent-launcher', (_req, res) => {
   return res.send(bat);
 });
 
-// PROJECT OMEGA — Autonomous Live Sovereign Defense Protocol (Real Crypto, Keystroke DNA, Sonic FSK, WebAuthn, Hash-Chain)
-function getOmegaHostToken(req) {
-  const hdr = String(req.headers['x-omega-host-token'] || '');
-  if (hdr) return hdr.trim();
-  const auth = String(req.headers.authorization || '');
-  if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
-  return '';
-}
-
-function getRequestPublicBaseUrl(req) {
-  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
-  const host = String(req.headers['x-forwarded-host'] || req.get('host') || '').split(',')[0].trim();
-  return host ? `${proto}://${host}` : '';
-}
-
-router.post('/omega/rooms', async (req, res) => {
+// PROJECT OMEGA v2 — Keystroke DNA, AI 360° Inspector & Air-Gapped Sonic Key
+router.post('/omega/keystroke/enroll', (req, res) => {
   try {
-    const result = await createOmegaRoom({ title: req.body?.title });
-    recordLiveActivity({
-      moduleEn: 'PROJECT OMEGA',
-      moduleAr: 'بروتوكول أوميغا الحي',
-      route: '/app/project-omega',
-      target: result.room.id,
-      status: 'Room Activated',
-      severity: 'low'
-    });
-    return res.status(201).json(result);
-  } catch (err) {
-    return res.status(err.statusCode || 500).json({ error: err.message || 'Failed to create Omega room.' });
-  }
-});
-
-router.get('/omega/rooms/:roomId', async (req, res) => {
-  try {
-    const room = await getOmegaHostRoom(req.params.roomId, getOmegaHostToken(req));
-    return res.json({ room });
-  } catch (err) {
-    return res.status(err.statusCode || 404).json({ error: err.message || 'Room unavailable.' });
-  }
-});
-
-router.get('/omega/public/:roomId', async (req, res) => {
-  try {
-    const meta = await getOmegaPublicRoomMeta(req.params.roomId, String(req.query.code || ''));
-    return res.json({ room: meta });
-  } catch (err) {
-    return res.status(err.statusCode || 404).json({ error: err.message || 'Room unavailable.' });
-  }
-});
-
-router.post('/omega/rooms/:roomId/keystroke/enroll', async (req, res) => {
-  try {
-    const data = await enrollOmegaKeystroke(req.params.roomId, getOmegaHostToken(req), req.body || {});
-    return res.json(data);
+    const profile = buildKeystrokeProfile(req.body?.samples, req.body?.phrase, req.body?.subjectLabel);
+    return res.json({ profile });
   } catch (err) {
     return res.status(err.statusCode || 400).json({ error: err.message || 'Keystroke enrollment failed.' });
   }
 });
 
-router.post('/omega/rooms/:roomId/keystroke/duel', async (req, res) => {
+router.post('/omega/keystroke/duel', (req, res) => {
   try {
-    const data = await runOmegaKeystrokeDuel(req.params.roomId, getOmegaHostToken(req), req.body || {});
-    return res.json(data);
+    const duel = evaluateKeystrokeDuel(req.body?.profile, {
+      challengerLabel: req.body?.challengerLabel,
+      typedText: req.body?.typedText,
+      dwellMs: req.body?.dwellMs,
+      flightMs: req.body?.flightMs
+    });
+    return res.json({ duel });
   } catch (err) {
     return res.status(err.statusCode || 400).json({ error: err.message || 'Keystroke duel failed.' });
   }
 });
 
-router.post('/omega/rooms/:roomId/sonic/issue', async (req, res) => {
-  try {
-    const data = await issueOmegaSonicChallenge(req.params.roomId, getOmegaHostToken(req));
-    return res.json(data);
-  } catch (err) {
-    return res.status(err.statusCode || 400).json({ error: err.message || 'Failed to issue sonic challenge.' });
+router.post('/omega/inspector/scan', async (req, res) => {
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const rl = checkWebsiteScannerRateLimit(clientIp);
+  if (!rl.ok) {
+    res.setHeader('Retry-After', String(rl.retryAfterSeconds));
+    return res.status(429).json({ error: `Rate limit reached. Retry in ${rl.retryAfterSeconds}s.` });
   }
-});
-
-router.post('/omega/public/:roomId/sonic/verify', async (req, res) => {
   try {
-    const data = await verifyOmegaSonicReceipt({
-      roomId: req.params.roomId,
-      joinCode: req.body?.joinCode,
-      nodeId: req.body?.nodeId,
-      decodedCode: req.body?.decodedCode,
-      snrDb: req.body?.snrDb
+    const report = await runInspector360({
+      target: req.body?.target,
+      lang: req.body?.lang === 'en' ? 'en' : 'ar',
+      style: req.body?.style === 'formal' ? 'formal' : 'iraqi'
     });
-    return res.json(data);
-  } catch (err) {
-    return res.status(err.statusCode || 400).json({ error: err.message || 'Sonic verification failed.' });
-  }
-});
-
-router.post('/omega/public/:roomId/join', async (req, res) => {
-  try {
-    const reqIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
-    const userAgent = req.headers['user-agent'] || '';
-    const data = await joinOmegaJudgeNode({
-      roomId: req.params.roomId,
-      joinCode: req.body?.joinCode,
-      consentConfirmed: req.body?.consentConfirmed === true,
-      displayName: req.body?.displayName,
-      mirror: req.body?.mirror,
-      reqIp,
-      userAgent
+    recordLiveActivity({
+      moduleEn: 'OMEGA 360° Inspector',
+      moduleAr: 'محقق أوميغا 360°',
+      route: '/app/project-omega',
+      target: report.target,
+      status: report.grade ? `Grade ${report.grade}` : report.verdict,
+      severity: report.score !== null && report.score < 50 ? 'high' : 'low'
     });
-    return res.status(201).json(data);
+    return res.json({ report });
   } catch (err) {
-    return res.status(err.statusCode || 400).json({ error: err.message || 'Failed to join Omega radar.' });
+    return res.status(err.statusCode || 400).json({ error: err.message || '360° inspection failed.' });
   }
 });
 
-router.post('/omega/public/:roomId/webauthn/challenge', async (req, res) => {
-  try {
-    const rawHost = String(req.headers['x-forwarded-host'] || req.get('host') || 'localhost').split(',')[0].trim();
-    const rpId = rawHost.replace(/:\d+$/, '').toLowerCase();
-    const data = await createOmegaWebAuthnChallenge({
-      roomId: req.params.roomId,
-      joinCode: req.body?.joinCode,
-      nodeId: req.body?.nodeId,
-      rpId
-    });
-    return res.json(data);
-  } catch (err) {
-    return res.status(err.statusCode || 400).json({ error: err.message || 'Failed to create WebAuthn challenge.' });
+router.post('/omega/inspector/pdf', async (req, res) => {
+  const report = req.body?.report;
+  if (!report || !report.target) {
+    return res.status(400).json({ error: 'Valid 360° inspection report is required.' });
   }
-});
-
-router.post('/omega/public/:roomId/webauthn/verify', async (req, res) => {
   try {
-    const requestOrigin = String(req.headers.origin || getRequestPublicBaseUrl(req) || '');
-    const data = await verifyOmegaWebAuthn({
-      roomId: req.params.roomId,
-      joinCode: req.body?.joinCode,
-      nodeId: req.body?.nodeId,
-      credential: req.body?.credential,
-      requestOrigin
-    });
-    return res.json(data);
-  } catch (err) {
-    return res.status(err.statusCode || 400).json({ error: err.message || 'WebAuthn verification failed.' });
-  }
-});
-
-router.post('/omega/rooms/:roomId/ledger/tamper', async (req, res) => {
-  try {
-    const data = await simulateOmegaLedgerTamper(req.params.roomId, getOmegaHostToken(req), req.body || {});
-    return res.json(data);
-  } catch (err) {
-    return res.status(err.statusCode || 400).json({ error: err.message || 'Tamper simulation failed.' });
-  }
-});
-
-router.post('/omega/rooms/:roomId/ledger/restore', async (req, res) => {
-  try {
-    const data = await restoreOmegaLedger(req.params.roomId, getOmegaHostToken(req));
-    return res.json(data);
-  } catch (err) {
-    return res.status(err.statusCode || 400).json({ error: err.message || 'Ledger restore failed.' });
-  }
-});
-
-router.post('/omega/rooms/:roomId/lockdown', async (req, res) => {
-  try {
-    const data = await triggerOmegaLockdown(req.params.roomId, getOmegaHostToken(req));
-    return res.json(data);
-  } catch (err) {
-    return res.status(err.statusCode || 400).json({ error: err.message || 'Lockdown failed.' });
-  }
-});
-
-router.post('/omega/rooms/:roomId/dossier', async (req, res) => {
-  try {
-    const baseUrl = String(req.body?.baseUrl || '').trim() || getRequestPublicBaseUrl(req);
-    const data = await issueOmegaSignedDossier(req.params.roomId, getOmegaHostToken(req), { baseUrl });
-    return res.json(data);
-  } catch (err) {
-    return res.status(err.statusCode || 400).json({ error: err.message || 'Failed to issue signed dossier.' });
-  }
-});
-
-router.post('/omega/rooms/:roomId/dossier/pdf', async (req, res) => {
-  try {
-    const baseUrl = String(req.body?.baseUrl || '').trim() || getRequestPublicBaseUrl(req);
-    const issued = await issueOmegaSignedDossier(req.params.roomId, getOmegaHostToken(req), { baseUrl });
-    const pdfBuffer = await generateOmegaDossierPdf(issued);
+    const pdfBuffer = await generateOmegaInspectorPdf(report);
+    const safeName = String(report.reportId || 'report').replace(/[^a-zA-Z0-9_-]/g, '_');
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="CyberShieldAI-OMEGA-${issued.verifyCode}.pdf"`);
-    res.setHeader('X-Omega-Verify-Code', issued.verifyCode);
-    res.setHeader('X-Omega-Verify-Url', issued.verifyUrl);
+    res.setHeader('Content-Disposition', `attachment; filename="CyberShieldAI-OMEGA360-${safeName}.pdf"`);
     res.setHeader('Content-Length', pdfBuffer.length);
     return res.send(pdfBuffer);
   } catch (err) {
-    return res.status(err.statusCode || 500).json({ error: err.message || 'Failed to generate Omega dossier PDF.' });
+    return res.status(500).json({ error: err.message || 'Failed to generate PDF report.' });
   }
 });
 
-router.get('/omega/verify/:verifyCode', async (req, res) => {
+router.post('/omega/sonic/issue', (_req, res) => {
+  return res.status(201).json({ session: issueSonicSession() });
+});
+
+router.get('/omega/sonic/:sid', (req, res) => {
+  const session = getSonicSession(req.params.sid);
+  if (!session) return res.status(404).json({ error: 'Sonic session not found or expired.' });
+  return res.json({ session });
+});
+
+router.post('/omega/sonic/verify', (req, res) => {
   try {
-    const data = await verifyOmegaReportByCode(req.params.verifyCode);
-    return res.json(data);
+    const result = verifySonicCode({
+      sid: req.body?.sid,
+      decodedCode: req.body?.decodedCode,
+      snrDb: req.body?.snrDb,
+      receiverLabel: req.body?.receiverLabel
+    });
+    return res.json(result);
   } catch (err) {
-    return res.status(err.statusCode || 404).json({ error: err.message || 'Verification failed.' });
+    return res.status(err.statusCode || 400).json({ error: err.message || 'Sonic verification failed.' });
   }
 });
 

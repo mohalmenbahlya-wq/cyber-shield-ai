@@ -1122,30 +1122,16 @@ export function generateIraqCtiPdf(overview, activeFilters = {}) {
   });
 }
 
-export async function generateOmegaDossierPdf({ verifyCode, verifyUrl, hmacSignature, reportPayload }) {
-  let qrPngBuffer = null;
-  if (verifyUrl) {
-    try {
-      qrPngBuffer = await QRCode.toBuffer(String(verifyUrl), {
-        type: 'png',
-        width: 190,
-        margin: 1,
-        color: { dark: '#0B0920', light: '#FFFFFF' }
-      });
-    } catch {
-      qrPngBuffer = null;
-    }
-  }
-
+export async function generateOmegaInspectorPdf(report) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'A4',
       margin: 42,
       bufferPages: true,
       info: {
-        Title: `CYBER SHIELD AI - PROJECT OMEGA Dossier (${verifyCode})`,
+        Title: `CYBER SHIELD AI - PROJECT OMEGA 360 Report (${report?.target || ''})`,
         Author: 'CYBER SHIELD AI — Al-Mustaqbal University',
-        Subject: 'HMAC-SHA256 Signed Cryptographic Verification Dossier'
+        Subject: 'Live 360 Security Inspection & AI Briefing'
       }
     });
 
@@ -1162,37 +1148,33 @@ export async function generateOmegaDossierPdf({ verifyCode, verifyUrl, hmacSigna
 
     const pageWidth = doc.page.width;
     const contentWidth = pageWidth - 84;
-    const metrics = reportPayload?.metrics || {};
-    const events = Array.isArray(reportPayload?.eventsSummary) ? reportPayload.eventsSummary : [];
 
-    // Obsidian / Royal Purple / Gold Header
-    doc.rect(0, 0, pageWidth, 120).fill('#070618');
-    doc.rect(0, 120, pageWidth, 4).fill('#F59E0B');
-    doc.rect(0, 124, pageWidth, 2).fill('#A855F7');
+    doc.rect(0, 0, pageWidth, 118).fill('#070618');
+    doc.rect(0, 118, pageWidth, 4).fill('#F59E0B');
+    doc.rect(0, 122, pageWidth, 2).fill('#22D3EE');
 
-    // Optional University Logos
     try {
       const uniLogo = path.join(LOGOS_DIR, 'university-logo.png');
       const colLogo = path.join(LOGOS_DIR, 'college-logo.png');
-      if (fs.existsSync(uniLogo)) doc.image(uniLogo, 42, 24, { fit: [56, 56] });
-      if (fs.existsSync(colLogo)) doc.image(colLogo, pageWidth - 98, 24, { fit: [56, 56] });
+      if (fs.existsSync(uniLogo)) doc.image(uniLogo, 42, 24, { fit: [54, 54] });
+      if (fs.existsSync(colLogo)) doc.image(colLogo, pageWidth - 96, 24, { fit: [54, 54] });
     } catch {
-      // Non-fatal logo omission
+      // Optional logos
     }
 
-    doc.font('Helvetica-Bold').fontSize(20).fillColor('#FDE68A').text('PROJECT OMEGA', 110, 26, {
+    doc.font('Helvetica-Bold').fontSize(20).fillColor('#FDE68A').text('PROJECT OMEGA 360°', 110, 26, {
       width: pageWidth - 220,
       align: 'center'
     });
-    doc.font('Helvetica-Bold').fontSize(10).fillColor('#C4B5FD').text('CYBER SHIELD AI • SIGNED FORENSIC DOSSIER', 110, 52, {
+    doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#67E8F9').text('LIVE DEFENSIVE INSPECTION & AI EXECUTIVE BRIEF', 110, 52, {
       width: pageWidth - 220,
       align: 'center'
     });
     if (hasArabicFonts) {
-      drawArabicWrapped(doc, 'ملف الأدلة الجنائية الرقمي الموقّع تشفيرياً — بروتوكول السيادة الرقمية', {
-        x: 90,
+      drawArabicWrapped(doc, 'تقرير المحقق السيبراني الشامل 360° — غرفة العمليات السيادية الحية', {
+        x: 80,
         y: 74,
-        width: pageWidth - 180,
+        width: pageWidth - 160,
         fontSize: 11,
         bold: true,
         color: '#FFFFFF',
@@ -1201,58 +1183,20 @@ export async function generateOmegaDossierPdf({ verifyCode, verifyUrl, hmacSigna
       });
     }
 
-    doc.y = 144;
+    doc.y = 142;
 
-    // QR Verification Seal Box
-    const sealY = 142;
-    doc.roundedRect(42, sealY, contentWidth, 108, 10).fill('#F8FAFC');
-    doc.roundedRect(42, sealY, contentWidth, 108, 10).lineWidth(1.2).strokeColor('#7C3AED').stroke();
-    if (qrPngBuffer) {
-      doc.image(qrPngBuffer, 54, sealY + 10, { fit: [88, 88] });
-    }
-    if (hasArabicFonts) {
-      drawArabicWrapped(doc, 'ختم التحقق التشفيري الرسمي (HMAC-SHA256)', {
-        x: 152,
-        y: sealY + 12,
-        width: contentWidth - 122,
-        fontSize: 11,
-        bold: true,
-        color: '#4C1D95',
-        align: 'right',
-        lineGap: 2
-      });
-    }
-    doc.font('Helvetica-Bold').fontSize(13).fillColor('#0F172A').text(String(verifyCode || ''), 152, sealY + 36, {
-      width: contentWidth - 122,
-      align: 'right'
-    });
-    doc.font('Helvetica').fontSize(7.8).fillColor('#334155').text(`Root SHA-256: ${String(reportPayload?.rootHash || '').slice(0, 48)}...`, 152, sealY + 58, {
-      width: contentWidth - 122,
-      align: 'right'
-    });
-    doc.font('Helvetica').fontSize(7.5).fillColor('#6D28D9').text(`HMAC-SHA256: ${String(hmacSignature || '').slice(0, 48)}...`, 152, sealY + 72, {
-      width: contentWidth - 122,
-      align: 'right'
-    });
-    doc.font('Helvetica').fontSize(7.2).fillColor('#0369A1').text(`Verify URL: ${String(verifyUrl || '')}`, 152, sealY + 86, {
-      width: contentWidth - 122,
-      align: 'right'
-    });
-
-    doc.y = sealY + 128;
-
+    const kpiTop = doc.y;
     const kpiItems = [
-      { label: 'العقد المتصلة', value: String(metrics.totalNodes || 0), color: '#0891B2' },
-      { label: 'توثيق WebAuthn', value: String(metrics.hardwareVerifiedNodes || 0), color: '#D97706' },
-      { label: 'مصادقة صوتية', value: String(metrics.sonicVerifiedNodes || 0), color: '#7C3AED' },
-      { label: 'انتحالات مكتشفة', value: String(metrics.impostorsCaught || 0), color: '#DC2626' }
+      { label: 'التقييم', value: String(report?.grade || 'N/A'), color: '#F59E0B' },
+      { label: 'الدرجة', value: `${report?.score ?? 'N/A'}/100`, color: '#22D3EE' },
+      { label: 'ضوابط ناجحة', value: String(report?.passedCount ?? 0), color: '#10B981' },
+      { label: 'ملاحظات', value: String(report?.findingsCount ?? 0), color: '#F43F5E' }
     ];
     const cardW = (contentWidth - 24) / 4;
-    const kpiTop = doc.y;
     kpiItems.forEach((item, idx) => {
       const cx = 42 + idx * (cardW + 8);
       doc.roundedRect(cx, kpiTop, cardW, 56, 8).fill('#0F172A');
-      doc.font('Helvetica-Bold').fontSize(18).fillColor(item.color).text(item.value, cx, kpiTop + 10, {
+      doc.font('Helvetica-Bold').fontSize(17).fillColor(item.color).text(item.value, cx, kpiTop + 10, {
         width: cardW,
         align: 'center'
       });
@@ -1274,49 +1218,65 @@ export async function generateOmegaDossierPdf({ verifyCode, verifyUrl, hmacSigna
     if (hasArabicFonts) {
       drawArabicWrapped(
         doc,
-        `حالة الغرفة: ${String(reportPayload?.status || 'active').toUpperCase()}  |  سلامة سلسلة الكتل SHA-256: ${reportPayload?.chainValid ? 'سليمة 100% وغير متلاعب بها' : `مخترقة عند الكتلة رقم ${reportPayload?.corruptedIndex}`}  |  إجمالي الكتل: ${reportPayload?.totalBlocks || 0}`,
-        { x: 42, width: contentWidth, fontSize: 9.5, bold: true, color: reportPayload?.chainValid ? '#065F46' : '#B91C1C', align: 'right', lineGap: 3 }
+        `الهدف المفحوص: ${report?.target || 'N/A'}  |  النوع: ${String(report?.targetType || '').toUpperCase()}  |  النتيجة: ${report?.verdict || 'N/A'}`,
+        { x: 42, width: contentWidth, fontSize: 10, bold: true, color: '#0F172A', align: 'right', lineGap: 3 }
       );
-      doc.y += 6;
-      drawArabicWrapped(doc, `تاريخ الإصدار: ${String(reportPayload?.issuedAt || '').replace('T', ' ').slice(0, 19)} UTC`, {
-        x: 42,
-        width: contentWidth,
-        fontSize: 8.8,
-        color: '#475569',
-        align: 'right'
-      });
-      doc.y += 10;
+      drawArabicWrapped(
+        doc,
+        `رقم التقرير: ${report?.reportId || ''}  |  تاريخ الفحص: ${String(report?.scannedAt || '').replace('T', ' ').slice(0, 19)} UTC  |  محرّك الملخص: ${report?.aiModel || 'AI'}`,
+        { x: 42, width: contentWidth, fontSize: 8.5, color: '#475569', align: 'right', lineGap: 3 }
+      );
+      doc.y += 8;
 
-      drawArabicWrapped(doc, 'سجل سلسلة الأدلة التشفيرية (SHA-256 Hash-Chain Ledger)', {
+      drawArabicWrapped(doc, 'ملخص الذكاء الاصطناعي التنفيذي', {
         x: 42,
         width: contentWidth,
         fontSize: 11.5,
         bold: true,
-        color: '#1E1B4B',
+        color: '#4C1D95',
         align: 'right',
-        lineGap: 3
+        lineGap: 2
       });
-      doc.moveTo(42, doc.y).lineTo(pageWidth - 42, doc.y).lineWidth(1).strokeColor('#F59E0B').stroke();
+      doc.moveTo(42, doc.y).lineTo(pageWidth - 42, doc.y).lineWidth(1).strokeColor('#A855F7').stroke();
       doc.y += 8;
-
-      events.forEach((ev) => {
-        ensureSpace(doc, 32);
-        const rowY = doc.y;
-        doc.roundedRect(42, rowY, contentWidth, 26, 5).fill(ev.index % 2 === 0 ? '#F8FAFC' : '#F1F5F9');
-        doc.font('Helvetica-Bold').fontSize(8.2).fillColor('#4C1D95').text(`#${ev.index}  ${ev.eventType}`, 50, rowY + 8, {
-          width: 220,
-          align: 'left'
-        });
-        doc.font('Helvetica').fontSize(7.8).fillColor('#334155').text(`Actor: ${ev.actor}`, 275, rowY + 8, {
-          width: 115,
-          align: 'left'
-        });
-        doc.font('Helvetica').fontSize(7.5).fillColor('#0369A1').text(`${ev.hashPrefix}...`, 392, rowY + 8, {
-          width: contentWidth - 358,
-          align: 'right'
-        });
-        doc.y = rowY + 31;
+      drawArabicWrapped(doc, String(report?.aiBrief || '').replace(/[*_#`]/g, ''), {
+        x: 42,
+        width: contentWidth,
+        fontSize: 9.8,
+        color: '#1E293B',
+        align: 'right',
+        lineGap: 4
       });
+      doc.y += 10;
+
+      const gNodes = Array.isArray(report?.graph?.nodes) ? report.graph.nodes : [];
+      if (gNodes.length > 0) {
+        drawArabicWrapped(doc, 'عقد التحليل والاستخبارات المرتبطة بالهدف', {
+          x: 42,
+          width: contentWidth,
+          fontSize: 11.5,
+          bold: true,
+          color: '#0F172A',
+          align: 'right',
+          lineGap: 2
+        });
+        doc.moveTo(42, doc.y).lineTo(pageWidth - 42, doc.y).lineWidth(1).strokeColor('#06B6D4').stroke();
+        doc.y += 8;
+        gNodes.forEach((n) => {
+          ensureSpace(doc, 36);
+          const rowY = doc.y;
+          doc.roundedRect(42, rowY, contentWidth, 28, 6).fill('#F8FAFC');
+          doc.font('Helvetica-Bold').fontSize(8.8).fillColor('#0F172A').text(`${n.label} — ${n.sub}`, 52, rowY + 6, {
+            width: contentWidth - 20,
+            align: 'left'
+          });
+          doc.font('Helvetica').fontSize(7.5).fillColor('#475569').text(String(n.details || '').slice(0, 110), 52, rowY + 17, {
+            width: contentWidth - 20,
+            align: 'left'
+          });
+          doc.y = rowY + 33;
+        });
+      }
     }
 
     const range = doc.bufferedPageRange();
@@ -1325,7 +1285,7 @@ export async function generateOmegaDossierPdf({ verifyCode, verifyUrl, hmacSigna
       if (hasArabicFonts) {
         drawArabicWrapped(
           doc,
-          `CYBER SHIELD AI — PROJECT OMEGA • جامعة المستقبل • رمز التحقق ${verifyCode} • صفحة ${i + 1} من ${range.count}`,
+          `CYBER SHIELD AI — PROJECT OMEGA • جامعة المستقبل • صفحة ${i + 1} من ${range.count}`,
           { x: 42, y: doc.page.height - 34, width: contentWidth, fontSize: 8, color: '#64748B', align: 'center', lineGap: 0 }
         );
       }

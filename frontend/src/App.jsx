@@ -17,8 +17,7 @@ import { TargetConsentPage } from './pages/TargetConsentPage';
 import { UsbInspectorPage } from './pages/UsbInspectorPage';
 import { IraqThreatMapPage } from './pages/IraqThreatMapPage';
 import { ProjectOmegaPage } from './pages/ProjectOmegaPage';
-import { OmegaNodePage } from './pages/OmegaNodePage';
-import { VerifyOmegaPage } from './pages/VerifyOmegaPage';
+import { SonicReceiverPage } from './pages/SonicReceiverPage';
 import { AiAnalystPage } from './pages/AiAnalystPage';
 
 function ScrollToTop() {
@@ -70,8 +69,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/t/:token" element={<TargetConsentPage />} />
-          <Route path="/omega/:roomId" element={<OmegaNodePage />} />
-          <Route path="/verify/:code" element={<VerifyOmegaPage />} />
+          <Route path="/sonic-rx" element={<SonicReceiverPage />} />
           <Route path="/app" element={<AppShell />}>
             <Route index element={<DashboardPage />} />
             <Route path="project-omega" element={<ProjectOmegaPage />} />

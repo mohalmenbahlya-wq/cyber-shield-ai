@@ -34,7 +34,6 @@ if (fs.existsSync(envPath)) {
 const { default: apiRouter } = await import('./routes/api.js');
 const { verifyAdminToken } = await import('./services/auth.js');
 const { setTargetLinksBroadcaster } = await import('./services/targetLinks.js');
-const { setOmegaBroadcaster, verifyOmegaSocketAuth } = await import('./services/omegaEngine.js');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
@@ -67,15 +66,11 @@ const server = http.createServer(app);
 server.keepAliveTimeout = 120000;
 server.headersTimeout = 125000;
 
-// Dual WebSocket servers routed cleanly via noServer + single upgrade handler
+// Authenticated WebSocket server for TARGET LINK INTELLIGENCE
 const wss = new WebSocketServer({ noServer: true });
-const omegaWss = new WebSocketServer({ noServer: true });
 
 wss.on('error', (err) => {
   console.error('[WebSocketServer] Non-fatal error:', err.message);
-});
-omegaWss.on('error', (err) => {
-  console.error('[OmegaWS] Non-fatal error:', err.message);
 });
 
 server.on('upgrade', (req, socket, head) => {
@@ -84,12 +79,6 @@ server.on('upgrade', (req, socket, head) => {
     if (reqUrl.pathname === '/ws/target-links') {
       wss.handleUpgrade(req, socket, head, (ws) => {
         wss.emit('connection', ws, req);
-      });
-      return;
-    }
-    if (reqUrl.pathname === '/ws/omega') {
-      omegaWss.handleUpgrade(req, socket, head, (ws) => {
-        omegaWss.emit('connection', ws, req);
       });
       return;
     }
@@ -118,28 +107,6 @@ wss.on('connection', (ws, req) => {
   }
 });
 
-omegaWss.on('connection', async (ws, req) => {
-  ws.on('error', (err) => {
-    console.error('[OmegaWS Client] Socket error:', err.message);
-  });
-  try {
-    const reqUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-    const roomId = reqUrl.searchParams.get('roomId') || '';
-    const role = reqUrl.searchParams.get('role') || '';
-    const token = reqUrl.searchParams.get('token') || '';
-    const auth = await verifyOmegaSocketAuth({ roomId, role, token });
-    if (!auth.ok) {
-      ws.close(4401, auth.reason || 'Unauthorized');
-      return;
-    }
-    ws.omegaRoomId = auth.roomId;
-    ws.omegaRole = auth.role;
-    ws.send(JSON.stringify({ type: 'omega_ws_connected', roomId: auth.roomId, role: auth.role }));
-  } catch {
-    ws.close(4401, 'Unauthorized');
-  }
-});
-
 setTargetLinksBroadcaster((event) => {
   const payload = JSON.stringify(event);
   wss.clients.forEach((client) => {
@@ -149,20 +116,6 @@ setTargetLinksBroadcaster((event) => {
       } catch {
         // Ignore broken client socket
       }
-    }
-  });
-});
-
-setOmegaBroadcaster(({ roomId, target, event }) => {
-  const payload = JSON.stringify(event);
-  omegaWss.clients.forEach((client) => {
-    if (client.readyState !== 1 || client.omegaRoomId !== roomId) return;
-    if (target === 'host' && client.omegaRole !== 'host') return;
-    if (target === 'nodes' && client.omegaRole !== 'node') return;
-    try {
-      client.send(payload);
-    } catch {
-      // Ignore broken client socket
     }
   });
 });

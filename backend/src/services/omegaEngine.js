@@ -1,142 +1,15 @@
 import crypto from 'node:crypto';
 import net from 'node:net';
-import { resolvePublicGeoInfo, checkIpReputation } from './securityTools.js';
-import {
-  dbUpsertOmegaRoom,
-  dbGetOmegaRoomById,
-  dbSaveOmegaReport,
-  dbGetOmegaReportByCode
-} from './db.js';
+import { performWebsiteScan } from './websiteScanner.js';
+import { checkIpReputation, analyzeFileHash } from './securityTools.js';
+import { runCyberShieldAiChat } from './aiEngine.js';
 
-const GENESIS_PREV_HASH = '0'.repeat(64);
-const DEFAULT_ROOM_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
+// PROJECT OMEGA v2 — Clean Sovereign Stage Engine
+// Includes: (1) Keystroke DNA, (2) AI 360° Live Inspector, (3) Air-Gapped Sonic 16-FSK Pairing.
+// Removed per user request: Judge Radar, SHA-256 Hash-Chain Ledger, Lockdown, WebAuthn rooms.
 
-let cachedSigningSecret = null;
-let omegaBroadcaster = null;
-const memoryRoomCache = new Map();
-const memoryReportCache = new Map();
-
-function getSigningSecret() {
-  if (process.env.AUTH_SECRET && process.env.AUTH_SECRET.trim()) {
-    return process.env.AUTH_SECRET.trim();
-  }
-  if (!cachedSigningSecret) {
-    cachedSigningSecret = crypto.randomBytes(32).toString('hex');
-  }
-  return cachedSigningSecret;
-}
-
-export function setOmegaBroadcaster(fn) {
-  omegaBroadcaster = fn;
-}
-
-function broadcast(roomId, target, type, payload) {
-  if (typeof omegaBroadcaster === 'function') {
-    omegaBroadcaster({
-      roomId,
-      target, // 'host' | 'nodes' | 'all'
-      event: { type, roomId, payload, timestamp: new Date().toISOString() }
-    });
-  }
-}
-
-export function canonicalStringify(value) {
-  if (value === null || typeof value !== 'object') {
-    return JSON.stringify(value);
-  }
-  if (Array.isArray(value)) {
-    return `[${value.map((item) => canonicalStringify(item)).join(',')}]`;
-  }
-  const keys = Object.keys(value).sort();
-  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalStringify(value[k])}`).join(',')}}`;
-}
-
-export function sha256Hex(value) {
-  return crypto.createHash('sha256').update(String(value), 'utf8').digest('hex');
-}
-
-function timingSafeEqualStr(a, b) {
-  const ba = Buffer.from(String(a || ''), 'utf8');
-  const bb = Buffer.from(String(b || ''), 'utf8');
-  if (ba.length !== bb.length) return false;
-  return crypto.timingSafeEqual(ba, bb);
-}
-
-export function computeCrc8(hexStr) {
-  const clean = String(hexStr || '').toUpperCase().replace(/[^0-9A-F]/g, '');
-  let crc = 0x00;
-  for (let i = 0; i < clean.length; i += 2) {
-    const byte = parseInt(clean.slice(i, i + 2).padEnd(2, '0'), 16);
-    crc ^= byte;
-    for (let bit = 0; bit < 8; bit += 1) {
-      crc = (crc & 0x80) !== 0 ? ((crc << 1) ^ 0x07) & 0xff : (crc << 1) & 0xff;
-    }
-  }
-  return crc.toString(16).toUpperCase().padStart(2, '0');
-}
-
-export function computeBlockHash({ index, timestamp, eventType, actor, payload, prevHash }) {
-  const body = canonicalStringify({ index, timestamp, eventType, actor, payload, prevHash });
-  return sha256Hex(body);
-}
-
-export function appendLedgerBlock(chain, { eventType, actor = 'system', payload = {}, timestamp = null }) {
-  const list = Array.isArray(chain) ? [...chain] : [];
-  const prevHash = list.length > 0 ? list[list.length - 1].hash : GENESIS_PREV_HASH;
-  const block = {
-    index: list.length,
-    timestamp: timestamp || new Date().toISOString(),
-    eventType: String(eventType || 'EVENT'),
-    actor: String(actor || 'system'),
-    payload,
-    prevHash
-  };
-  block.hash = computeBlockHash(block);
-  list.push(block);
-  return list;
-}
-
-export function verifyLedgerChain(chain) {
-  const list = Array.isArray(chain) ? chain : [];
-  let corruptedIndex = null;
-  let broken = false;
-
-  const evaluated = list.map((block, idx) => {
-    const expectedPrev = idx === 0 ? GENESIS_PREV_HASH : list[idx - 1].hash;
-    const prevHashValid = block.prevHash === expectedPrev;
-    const expectedHash = computeBlockHash({
-      index: block.index,
-      timestamp: block.timestamp,
-      eventType: block.eventType,
-      actor: block.actor,
-      payload: block.payload,
-      prevHash: block.prevHash
-    });
-    const hashValid = block.hash === expectedHash;
-    const blockValid = prevHashValid && hashValid && !broken;
-    if (!blockValid && corruptedIndex === null) {
-      corruptedIndex = idx;
-      broken = true;
-    }
-    return {
-      index: block.index,
-      eventType: block.eventType,
-      prevHashValid,
-      hashValid,
-      valid: blockValid,
-      actualHash: block.hash,
-      expectedHash
-    };
-  });
-
-  return {
-    valid: list.length > 0 && corruptedIndex === null,
-    totalBlocks: list.length,
-    corruptedIndex,
-    rootHash: list.length > 0 ? list[list.length - 1].hash : GENESIS_PREV_HASH,
-    blocks: evaluated
-  };
-}
+const SONIC_TTL_MS = 10 * 60 * 1000;
+const sonicSessions = new Map();
 
 function sanitizePhrase(raw = '') {
   return String(raw || '')
@@ -180,7 +53,15 @@ function cosineSimilarity(a, b) {
   return Math.max(0, Math.min(1, dot / (Math.sqrt(magA) * Math.sqrt(magB))));
 }
 
-export function buildKeystrokeProfile(samples, phrase) {
+function timingSafeEqualStr(a, b) {
+  const ba = Buffer.from(String(a || ''), 'utf8');
+  const bb = Buffer.from(String(b || ''), 'utf8');
+  if (ba.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ba, bb);
+}
+
+// 1) KEYSTROKE DNA — Real Millisecond Dwell & Flight Behavioral Biometrics
+export function buildKeystrokeProfile(samples, phrase, subjectLabel = 'Subject A') {
   const cleanPhrase = sanitizePhrase(phrase);
   if (!cleanPhrase || cleanPhrase.length < 5) {
     throw Object.assign(new Error('Phrase must be at least 5 characters.'), { statusCode: 400 });
@@ -222,6 +103,7 @@ export function buildKeystrokeProfile(samples, phrase) {
   }
 
   return {
+    subjectLabel: String(subjectLabel || 'Subject A').trim().slice(0, 40) || 'Subject A',
     phrase: cleanPhrase,
     samplesCount: valid.length,
     dwellMean,
@@ -264,7 +146,6 @@ export function evaluateKeystrokeDuel(profile, attempt) {
   const dwellZ = dwellZSum / Math.max(dLen, 1);
   const flightZ = flightZSum / Math.max(fLen, 1);
 
-  // Compare overall tempo ratio as well so naturally faster/slower impostors stand out sharply
   const attemptDwellAvg = mean(dwellMs.slice(0, dLen));
   const attemptFlightAvg = mean(flightMs.slice(0, fLen));
   const dwellTempoDiff = Math.abs(attemptDwellAvg - profile.avgDwellMs) / Math.max(profile.avgDwellMs, 35);
@@ -288,6 +169,9 @@ export function evaluateKeystrokeDuel(profile, attempt) {
   else if (similarityScore >= 52) verdict = 'borderline';
 
   return {
+    id: `DUEL-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
+    challengerLabel: String(attempt?.challengerLabel || 'Challenger').trim().slice(0, 40) || 'Challenger',
+    baselineLabel: profile.subjectLabel || 'Subject A',
     verdict,
     phraseMatched,
     similarityScore,
@@ -299,889 +183,395 @@ export function evaluateKeystrokeDuel(profile, attempt) {
     attemptAvgDwellMs: Number(attemptDwellAvg.toFixed(1)),
     attemptAvgFlightMs: Number(attemptFlightAvg.toFixed(1)),
     baselineAvgDwellMs: profile.avgDwellMs,
-    baselineAvgFlightMs: profile.avgFlightMs
-  };
-}
-
-// Minimal safe CBOR parser to read attestationObject.authData bytes for real WebAuthn verification
-function readCborItem(buf, offset) {
-  if (offset >= buf.length) throw new Error('Truncated CBOR buffer');
-  const initial = buf[offset];
-  const major = initial >> 5;
-  const additional = initial & 0x1f;
-  let pos = offset + 1;
-  let length = additional;
-
-  if (additional === 24) {
-    length = buf[pos];
-    pos += 1;
-  } else if (additional === 25) {
-    length = buf.readUInt16BE(pos);
-    pos += 2;
-  } else if (additional === 26) {
-    length = buf.readUInt32BE(pos);
-    pos += 4;
-  } else if (additional === 27) {
-    const big = buf.readBigUInt64BE(pos);
-    length = Number(big);
-    pos += 8;
-  } else if (additional >= 28) {
-    throw new Error('Unsupported CBOR length encoding');
-  }
-
-  if (major === 0) return { value: length, next: pos };
-  if (major === 1) return { value: -1 - length, next: pos };
-  if (major === 2) {
-    if (pos + length > buf.length) throw new Error('Truncated CBOR byte string');
-    return { value: buf.subarray(pos, pos + length), next: pos + length };
-  }
-  if (major === 3) {
-    if (pos + length > buf.length) throw new Error('Truncated CBOR text string');
-    return { value: buf.subarray(pos, pos + length).toString('utf8'), next: pos + length };
-  }
-  if (major === 4) {
-    const arr = [];
-    let cursor = pos;
-    for (let i = 0; i < length; i += 1) {
-      const item = readCborItem(buf, cursor);
-      arr.push(item.value);
-      cursor = item.next;
-    }
-    return { value: arr, next: cursor };
-  }
-  if (major === 5) {
-    const obj = {};
-    let cursor = pos;
-    for (let i = 0; i < length; i += 1) {
-      const k = readCborItem(buf, cursor);
-      const v = readCborItem(buf, k.next);
-      obj[String(k.value)] = v.value;
-      cursor = v.next;
-    }
-    return { value: obj, next: cursor };
-  }
-  if (major === 7) {
-    return { value: additional === 21 ? true : additional === 20 ? false : null, next: pos };
-  }
-  return { value: null, next: pos };
-}
-
-export function verifyWebAuthnRegistrationPayload({
-  clientDataJSONB64,
-  attestationObjectB64,
-  expectedChallengeB64Url,
-  expectedRpId,
-  allowedOrigins = []
-}) {
-  if (!clientDataJSONB64 || !attestationObjectB64 || !expectedChallengeB64Url || !expectedRpId) {
-    throw Object.assign(new Error('Incomplete WebAuthn assertion payload.'), { statusCode: 400 });
-  }
-
-  const clientDataBuf = Buffer.from(clientDataJSONB64, 'base64url');
-  const clientData = JSON.parse(clientDataBuf.toString('utf8'));
-
-  if (clientData.type !== 'webauthn.create') {
-    throw Object.assign(new Error('Invalid WebAuthn ceremony type.'), { statusCode: 400 });
-  }
-  if (!timingSafeEqualStr(clientData.challenge, expectedChallengeB64Url)) {
-    throw Object.assign(new Error('WebAuthn challenge mismatch.'), { statusCode: 400 });
-  }
-
-  let originHostname = '';
-  try {
-    originHostname = new URL(clientData.origin).hostname.toLowerCase();
-  } catch {
-    throw Object.assign(new Error('Invalid WebAuthn origin.'), { statusCode: 400 });
-  }
-
-  const rpIdLower = String(expectedRpId).toLowerCase();
-  const originMatchesRp = originHostname === rpIdLower || originHostname.endsWith(`.${rpIdLower}`);
-  const originExplicitlyAllowed = allowedOrigins.some((o) => o === clientData.origin);
-  if (!originMatchesRp && !originExplicitlyAllowed) {
-    throw Object.assign(new Error('WebAuthn origin does not match RP ID.'), { statusCode: 400 });
-  }
-
-  const attBuf = Buffer.from(attestationObjectB64, 'base64url');
-  const decoded = readCborItem(attBuf, 0).value;
-  if (!decoded || !Buffer.isBuffer(decoded.authData) || decoded.authData.length < 37) {
-    throw Object.assign(new Error('Invalid WebAuthn authenticator data.'), { statusCode: 400 });
-  }
-
-  const authData = decoded.authData;
-  const rpIdHash = authData.subarray(0, 32);
-  const expectedRpHash = crypto.createHash('sha256').update(rpIdLower, 'utf8').digest();
-  if (!crypto.timingSafeEqual(rpIdHash, expectedRpHash)) {
-    throw Object.assign(new Error('WebAuthn rpIdHash verification failed.'), { statusCode: 400 });
-  }
-
-  const flags = authData[32];
-  const userPresent = (flags & 0x01) !== 0;
-  const userVerified = (flags & 0x04) !== 0;
-  const hasAttestedCredential = (flags & 0x40) !== 0;
-  if (!userPresent) {
-    throw Object.assign(new Error('User presence flag was not set by authenticator.'), { statusCode: 400 });
-  }
-
-  const signCount = authData.readUInt32BE(33);
-  let credentialFingerprint = null;
-  if (hasAttestedCredential && authData.length >= 55) {
-    const credIdLen = authData.readUInt16BE(53);
-    if (55 + credIdLen <= authData.length) {
-      const credId = authData.subarray(55, 55 + credIdLen);
-      credentialFingerprint = crypto.createHash('sha256').update(credId).digest('hex').slice(0, 24).toUpperCase();
-    }
-  }
-
-  return {
-    verified: true,
-    userPresent,
-    userVerified,
-    rpIdVerified: true,
-    rpId: rpIdLower,
-    origin: clientData.origin,
-    signCount,
-    fmt: String(decoded.fmt || 'none'),
-    credentialFingerprint: credentialFingerprint || sha256Hex(authData).slice(0, 24).toUpperCase(),
-    challengeHash: sha256Hex(expectedChallengeB64Url).slice(0, 20).toUpperCase(),
-    verifiedAt: new Date().toISOString()
-  };
-}
-
-function normalizeClientIp(rawIp) {
-  let ip = String(rawIp || '').split(',')[0].trim();
-  if (ip.startsWith('::ffff:')) ip = ip.slice(7);
-  if (ip === '::1') ip = '127.0.0.1';
-  return ip || 'Unknown';
-}
-
-function isPrivateOrLocalIp(ip) {
-  if (!net.isIP(ip)) return true;
-  if (net.isIPv4(ip)) {
-    const [a, b] = ip.split('.').map(Number);
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
-  }
-  const lower = ip.toLowerCase();
-  return lower === '::1' || lower.startsWith('fe80:') || lower.startsWith('fc') || lower.startsWith('fd');
-}
-
-function computePrivacyExposureScore(mirror = {}) {
-  let score = 15;
-  if (mirror.webglRenderer && mirror.webglRenderer !== 'Unavailable') score += 20;
-  if (mirror.audioHash && mirror.audioHash !== 'Unavailable') score += 16;
-  if (mirror.screenWidth && mirror.screenHeight) score += 8;
-  if (mirror.cpuCores) score += 8;
-  if (mirror.memoryBucket) score += 7;
-  if (mirror.timezone) score += 6;
-  if (mirror.webrtcLeakDetected) score += 18;
-  if (mirror.doNotTrack !== '1') score += 4;
-  return Math.max(10, Math.min(98, score));
-}
-
-function parseUserAgentShort(uaRaw = '') {
-  const ua = String(uaRaw || '');
-  let deviceType = 'Desktop';
-  if (/ipad|tablet|playbook|silk|(android(?!.*mobi))/i.test(ua)) deviceType = 'Tablet';
-  else if (/mobile|iphone|ipod|android.*mobile/i.test(ua)) deviceType = 'Mobile';
-
-  let os = 'Unknown';
-  if (/iPhone OS\s+([\d_]+)|CPU OS\s+([\d_]+)/i.test(ua)) os = `iOS ${(RegExp.$1 || RegExp.$2).replace(/_/g, '.')}`;
-  else if (/Android\s+([\d.]+)/i.test(ua)) os = `Android ${RegExp.$1}`;
-  else if (/Windows NT 10\.0/i.test(ua)) os = 'Windows 10/11';
-  else if (/Mac OS X/i.test(ua)) os = 'macOS';
-  else if (/Linux/i.test(ua)) os = 'Linux';
-
-  let browser = 'Browser';
-  if (/Edg\//i.test(ua)) browser = 'Edge';
-  else if (/Chrome\//i.test(ua)) browser = 'Chrome';
-  else if (/Firefox\//i.test(ua)) browser = 'Firefox';
-  else if (/Safari\//i.test(ua)) browser = 'Safari';
-
-  return { deviceType, os, browser };
-}
-
-async function loadRoom(roomId) {
-  const id = String(roomId || '').trim();
-  if (!id) return null;
-  let room = await dbGetOmegaRoomById(id);
-  if (!room) room = memoryRoomCache.get(id) || null;
-  if (room) memoryRoomCache.set(id, room);
-  return room;
-}
-
-async function persistRoom(room) {
-  memoryRoomCache.set(room.id, room);
-  await dbUpsertOmegaRoom(room);
-  return room;
-}
-
-function verifyHostAccess(room, hostToken) {
-  if (!room) throw Object.assign(new Error('Omega room not found.'), { statusCode: 404 });
-  if (!hostToken) throw Object.assign(new Error('Host authorization token is required.'), { statusCode: 401 });
-  const candidateHash = sha256Hex(hostToken);
-  if (!timingSafeEqualStr(candidateHash, room.hostTokenHash)) {
-    throw Object.assign(new Error('Invalid host token for this Omega room.'), { statusCode: 403 });
-  }
-}
-
-export async function verifyOmegaSocketAuth({ roomId, role, token }) {
-  const room = await loadRoom(roomId);
-  if (!room) return { ok: false, reason: 'Room not found' };
-  if (role === 'host') {
-    const candidateHash = sha256Hex(token || '');
-    if (!timingSafeEqualStr(candidateHash, room.hostTokenHash)) {
-      return { ok: false, reason: 'Invalid host token' };
-    }
-    return { ok: true, role: 'host', roomId: room.id };
-  }
-  if (role === 'node') {
-    if (!token || !timingSafeEqualStr(token, room.joinCode)) {
-      return { ok: false, reason: 'Invalid join code' };
-    }
-    return { ok: true, role: 'node', roomId: room.id };
-  }
-  return { ok: false, reason: 'Invalid role' };
-}
-
-function sanitizeNodeForPublic(node) {
-  return {
-    id: node.id,
-    displayName: node.displayName,
-    deviceType: node.deviceType,
-    os: node.os,
-    browser: node.browser,
-    joinedAt: node.joinedAt,
-    ipMasked: node.ipMasked,
-    country: node.country,
-    isp: node.isp,
-    asn: node.asn,
-    threatStanding: node.threatStanding,
-    exposureScore: node.exposureScore,
-    webrtcLeakDetected: Boolean(node.webrtcLeakDetected),
-    localIpsFound: node.localIpsFound || [],
-    webglRenderer: node.webglRenderer,
-    audioHash: node.audioHash,
-    timezone: node.timezone,
-    cpuCores: node.cpuCores,
-    memoryBucket: node.memoryBucket,
-    screenLabel: node.screenLabel,
-    httpsEnabled: Boolean(node.httpsEnabled),
-    sonicVerified: Boolean(node.sonicVerified),
-    sonicVerifiedAt: node.sonicVerifiedAt || null,
-    webauthn: node.webauthn
-      ? {
-          verified: node.webauthn.verified,
-          userVerified: node.webauthn.userVerified,
-          credentialFingerprint: node.webauthn.credentialFingerprint,
-          verifiedAt: node.webauthn.verifiedAt
-        }
-      : null,
-    status: node.status || 'online'
-  };
-}
-
-export function buildHostRoomView(room) {
-  const state = room.state || {};
-  const chain = Array.isArray(state.chain) ? state.chain : [];
-  const integrity = verifyLedgerChain(chain);
-  const nodes = Array.isArray(state.nodes) ? state.nodes : [];
-  const duels = Array.isArray(state.duels) ? state.duels : [];
-  const sonicChallenge = state.sonicChallenge || null;
-  const expired = new Date(room.expiresAt).getTime() <= Date.now();
-
-  return {
-    id: room.id,
-    joinCode: room.joinCode,
-    title: room.title,
-    status: expired && room.status === 'active' ? 'expired' : room.status,
-    createdAt: room.createdAt,
-    expiresAt: room.expiresAt,
-    lockdownAt: room.lockdownAt || null,
-    nodes: nodes.map(sanitizeNodeForPublic),
-    duels,
-    keystrokeProfile: state.keystrokeProfile
-      ? {
-          phrase: state.keystrokeProfile.phrase,
-          samplesCount: state.keystrokeProfile.samplesCount,
-          avgDwellMs: state.keystrokeProfile.avgDwellMs,
-          avgFlightMs: state.keystrokeProfile.avgFlightMs,
-          dwellMean: state.keystrokeProfile.dwellMean,
-          flightMean: state.keystrokeProfile.flightMean,
-          enrolledAt: state.keystrokeProfile.enrolledAt
-        }
-      : null,
-    sonicChallenge: sonicChallenge
-      ? {
-          code: sonicChallenge.code,
-          crc8: sonicChallenge.crc8,
-          frameHex: `${sonicChallenge.code}${sonicChallenge.crc8}`,
-          issuedAt: sonicChallenge.issuedAt,
-          expiresAt: sonicChallenge.expiresAt,
-          verifiedCount: sonicChallenge.verifiedCount || 0,
-          lastVerifiedBy: sonicChallenge.lastVerifiedBy || null
-        }
-      : null,
-    chain,
-    chainIntegrity: integrity,
-    hasTamperBackup: Boolean(state.tamperBackupChain),
-    metrics: {
-      totalNodes: nodes.length,
-      hardwareVerifiedNodes: nodes.filter((n) => n.webauthn?.verified).length,
-      sonicVerifiedNodes: nodes.filter((n) => n.sonicVerified).length,
-      webrtcLeakNodes: nodes.filter((n) => n.webrtcLeakDetected).length,
-      duelsCount: duels.length,
-      impostorsCaught: duels.filter((d) => d.verdict === 'impostor').length,
-      avgExposureScore: nodes.length
-        ? Math.round(nodes.reduce((sum, n) => sum + Number(n.exposureScore || 0), 0) / nodes.length)
-        : 0
-    }
-  };
-}
-
-export async function createOmegaRoom({ title = '' } = {}) {
-  const roomId = `OMG-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-  const joinCode = crypto.randomBytes(3).toString('hex').toUpperCase();
-  const hostToken = crypto.randomBytes(24).toString('base64url');
-  const now = new Date();
-  const expiresAt = new Date(now.getTime() + DEFAULT_ROOM_TTL_MS).toISOString();
-  const cleanTitle = String(title || '').trim().slice(0, 80) || 'CYBER SHIELD AI — PROJECT OMEGA LIVE';
-
-  const initialChain = appendLedgerBlock([], {
-    eventType: 'OMEGA_ROOM_INITIALIZED',
-    actor: 'host',
-    payload: { roomId, title: cleanTitle, protocol: 'OMEGA-v1', cipher: 'SHA-256 + HMAC-SHA256' },
-    timestamp: now.toISOString()
-  });
-
-  const room = {
-    id: roomId,
-    joinCode,
-    title: cleanTitle,
-    hostTokenHash: sha256Hex(hostToken),
-    status: 'active',
-    createdAt: now.toISOString(),
-    expiresAt,
-    lockdownAt: null,
-    state: {
-      nodes: [],
-      duels: [],
-      keystrokeProfile: null,
-      sonicChallenge: null,
-      chain: initialChain,
-      tamperBackupChain: null,
-      pendingWebAuthn: {}
-    }
-  };
-
-  await persistRoom(room);
-  return {
-    hostToken,
-    room: buildHostRoomView(room)
-  };
-}
-
-export async function getOmegaHostRoom(roomId, hostToken) {
-  const room = await loadRoom(roomId);
-  verifyHostAccess(room, hostToken);
-  return buildHostRoomView(room);
-}
-
-export async function getOmegaPublicRoomMeta(roomId, joinCode) {
-  const room = await loadRoom(roomId);
-  if (!room) throw Object.assign(new Error('Omega room not found.'), { statusCode: 404 });
-  if (joinCode && !timingSafeEqualStr(String(joinCode).toUpperCase(), room.joinCode)) {
-    throw Object.assign(new Error('Invalid or outdated room join code.'), { statusCode: 403 });
-  }
-  const expired = new Date(room.expiresAt).getTime() <= Date.now();
-  return {
-    id: room.id,
-    title: room.title,
-    status: expired && room.status === 'active' ? 'expired' : room.status,
-    lockdownAt: room.lockdownAt || null,
-    nodesCount: (room.state?.nodes || []).length,
-    sonicActive: Boolean(room.state?.sonicChallenge && new Date(room.state.sonicChallenge.expiresAt).getTime() > Date.now()),
-    chainRootHash: (room.state?.chain || []).slice(-1)[0]?.hash || GENESIS_PREV_HASH
-  };
-}
-
-export async function enrollOmegaKeystroke(roomId, hostToken, { phrase, subjectLabel, samples }) {
-  const room = await loadRoom(roomId);
-  verifyHostAccess(room, hostToken);
-  const profile = buildKeystrokeProfile(samples, phrase);
-  profile.subjectLabel = String(subjectLabel || 'Subject A').trim().slice(0, 40) || 'Subject A';
-
-  room.state.keystrokeProfile = profile;
-  room.state.chain = appendLedgerBlock(room.state.chain, {
-    eventType: 'KEYSTROKE_DNA_ENROLLED',
-    actor: profile.subjectLabel,
-    payload: {
-      phraseLength: profile.phrase.length,
-      samplesCount: profile.samplesCount,
-      avgDwellMs: profile.avgDwellMs,
-      avgFlightMs: profile.avgFlightMs
-    }
-  });
-  await persistRoom(room);
-  const view = buildHostRoomView(room);
-  broadcast(room.id, 'host', 'omega_state', view);
-  return { profile, room: view };
-}
-
-export async function runOmegaKeystrokeDuel(roomId, hostToken, { challengerLabel, typedText, dwellMs, flightMs }) {
-  const room = await loadRoom(roomId);
-  verifyHostAccess(room, hostToken);
-  const profile = room.state.keystrokeProfile;
-  const result = evaluateKeystrokeDuel(profile, { typedText, dwellMs, flightMs });
-
-  const duelEntry = {
-    id: `DUEL-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
-    challengerLabel: String(challengerLabel || 'Challenger').trim().slice(0, 40) || 'Challenger',
-    baselineLabel: profile.subjectLabel || 'Subject A',
-    ...result,
+    baselineAvgFlightMs: profile.avgFlightMs,
     timestamp: new Date().toISOString()
   };
-
-  room.state.duels = [duelEntry, ...(room.state.duels || [])].slice(0, 20);
-  room.state.chain = appendLedgerBlock(room.state.chain, {
-    eventType: result.verdict === 'match' ? 'KEYSTROKE_DNA_MATCH' : 'KEYSTROKE_IMPOSTOR_ALERT',
-    actor: duelEntry.challengerLabel,
-    payload: {
-      duelId: duelEntry.id,
-      verdict: result.verdict,
-      similarityScore: result.similarityScore,
-      phraseMatched: result.phraseMatched,
-      weightedZ: result.weightedZ
-    }
-  });
-  await persistRoom(room);
-  const view = buildHostRoomView(room);
-  broadcast(room.id, 'host', 'omega_state', view);
-  return { duel: duelEntry, room: view };
 }
 
-export async function issueOmegaSonicChallenge(roomId, hostToken) {
-  const room = await loadRoom(roomId);
-  verifyHostAccess(room, hostToken);
-  const code = crypto.randomBytes(3).toString('hex').toUpperCase(); // 6 hex chars = 24 bits
+// 2) AI 360° LIVE INSPECTOR — Parallel Real Engines + Relationship Graph + Live AI Brief
+export function detectInspectorTargetType(rawTarget = '') {
+  const clean = String(rawTarget || '').trim();
+  if (!clean) {
+    throw Object.assign(new Error('Target URL, IP address, or SHA-256 hash is required.'), { statusCode: 400 });
+  }
+  if (net.isIP(clean)) return { type: 'ip', normalized: clean };
+  if (/^[a-fA-F0-9]{64}$/.test(clean) || /^[a-fA-F0-9]{40}$/.test(clean) || /^[a-fA-F0-9]{32}$/.test(clean)) {
+    return { type: 'hash', normalized: clean.toLowerCase() };
+  }
+  const withScheme = /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
+  let parsed;
+  try {
+    parsed = new URL(withScheme);
+  } catch {
+    throw Object.assign(new Error('Enter a valid public website URL, IP address, or SHA-256 hash.'), { statusCode: 400 });
+  }
+  if (!parsed.hostname || !parsed.hostname.includes('.')) {
+    throw Object.assign(new Error('Enter a valid public domain (e.g. uomus.edu.iq), IP (e.g. 8.8.8.8), or SHA-256 hash.'), {
+      statusCode: 400
+    });
+  }
+  return { type: 'website', normalized: `https://${parsed.hostname}${parsed.pathname === '/' ? '' : parsed.pathname}` };
+}
+
+function buildGraphFromWebsite(scan, ipRep) {
+  const nodes = [
+    {
+      id: 'target',
+      label: scan.hostname || 'Website',
+      sub: `${scan.grade || 'N/A'} (${scan.securityScore ?? 'N/A'}/100)`,
+      kind: 'core',
+      tone: scan.securityScore >= 75 ? 'good' : scan.securityScore >= 50 ? 'warn' : 'bad',
+      details: `HTTP ${scan.statusCode || 'N/A'} • ${scan.responseTimeMs || 'N/A'}ms • ${scan.scanType || 'Deep Passive Scan'}`
+    },
+    {
+      id: 'tls',
+      label: 'TLS / HTTPS',
+      sub: scan.tls?.protocol || (scan.isHttps ? 'HTTPS Active' : 'Missing HTTPS'),
+      kind: 'security',
+      tone: scan.tls?.valid || scan.isHttps ? 'good' : 'bad',
+      details: scan.tls?.issuer
+        ? `Issuer: ${scan.tls.issuer} • Expires in ${scan.tls.daysRemaining ?? 'N/A'} days`
+        : 'Certificate telemetry inspected passively.'
+    },
+    {
+      id: 'headers',
+      label: 'OWASP Headers',
+      sub: `${(scan.passedControls || []).length} Passed`,
+      kind: 'security',
+      tone: (scan.findings || []).filter((f) => /high|critical/i.test(f.severity || '')).length > 0 ? 'warn' : 'good',
+      details: `${(scan.findings || []).length} finding(s) detected across CSP, HSTS, X-Frame-Options, and cookies.`
+    }
+  ];
+
+  const dns = scan.dnsAudit || {};
+  nodes.push({
+    id: 'dns',
+    label: 'DNS Email Hygiene',
+    sub: dns.spf || dns.dmarc ? 'SPF / DMARC Checked' : 'DNS Audited',
+    kind: 'infra',
+    tone: dns.dmarc && dns.spf ? 'good' : 'warn',
+    details: `SPF: ${dns.spf ? 'Present' : 'Missing'} • DMARC: ${dns.dmarc ? 'Present' : 'Missing'} • CAA: ${Array.isArray(dns.caa) ? dns.caa.length : 0}`
+  });
+
+  if (scan.resolvedIp) {
+    nodes.push({
+      id: 'ip',
+      label: scan.resolvedIp,
+      sub: ipRep?.geolocation?.asn || ipRep?.geolocation?.country || 'Server IP',
+      kind: 'infra',
+      tone: 'info',
+      details: `ISP: ${ipRep?.geolocation?.isp || 'N/A'} • Country: ${ipRep?.geolocation?.country || 'N/A'}`
+    });
+  }
+
+  const tiSources = ipRep?.sources || scan.threatIntel?.sources || [];
+  const listed = tiSources.some((s) => s.status === 'listed-c2' || Number(s.pulses || 0) >= 5);
+  nodes.push({
+    id: 'ti',
+    label: 'Threat Intel',
+    sub: listed ? 'Alert Found' : 'Clean Standing',
+    kind: 'intel',
+    tone: listed ? 'bad' : 'good',
+    details: `Cross-checked ${tiSources.length || 0} live feeds (DShield, Feodo Tracker, AlienVault OTX, OpenPhish).`
+  });
+
+  const edges = nodes.filter((n) => n.id !== 'target').map((n) => ({ from: 'target', to: n.id }));
+  if (scan.resolvedIp) edges.push({ from: 'ip', to: 'ti' });
+  return { nodes, edges };
+}
+
+function buildGraphFromIp(ipRep) {
+  const geo = ipRep.geolocation || {};
+  const sources = ipRep.sources || [];
+  const isPrivate = Boolean(ipRep.isPrivate);
+  const verdict = String(ipRep.verdict || ipRep.overallStatus || 'Checked');
+  const risky = /malicious|high|listed|alert/i.test(verdict);
+
+  const nodes = [
+    {
+      id: 'target',
+      label: ipRep.ip,
+      sub: isPrivate ? 'Private / LAN' : verdict,
+      kind: 'core',
+      tone: isPrivate ? 'info' : risky ? 'bad' : 'good',
+      details: `IPv${ipRep.version || 4} • Reverse DNS: ${ipRep.reverseDns || 'None'}`
+    },
+    {
+      id: 'geo',
+      label: geo.country || 'Network Geo',
+      sub: geo.asn || geo.isp || 'Autonomous System',
+      kind: 'infra',
+      tone: 'info',
+      details: `ISP: ${geo.isp || 'N/A'} • Org: ${geo.org || geo.isp || 'N/A'} • City: ${geo.city || 'N/A'}`
+    }
+  ];
+
+  sources.slice(0, 4).forEach((s, idx) => {
+    const bad = s.status === 'listed-c2' || Number(s.reports || 0) >= 50 || Number(s.pulses || 0) >= 5;
+    const warn = !bad && (Number(s.reports || 0) > 0 || Number(s.pulses || 0) > 0);
+    nodes.push({
+      id: `src-${idx}`,
+      label: String(s.name || 'Feed').slice(0, 18),
+      sub: s.status || 'checked',
+      kind: 'intel',
+      tone: bad ? 'bad' : warn ? 'warn' : 'good',
+      details: s.summary || `Reports: ${s.reports ?? 0} • Status: ${s.status || 'ok'}`
+    });
+  });
+
+  const edges = nodes.filter((n) => n.id !== 'target').map((n) => ({ from: 'target', to: n.id }));
+  return { nodes, edges };
+}
+
+function buildGraphFromHash(hashRes) {
+  const sha256 = hashRes.hashes?.sha256 || 'Hash';
+  const verdict = String(hashRes.verdict || hashRes.status || 'Checked');
+  const risky = /malicious|suspicious|threat/i.test(verdict);
+  const sources = hashRes.sources || [];
+
+  const nodes = [
+    {
+      id: 'target',
+      label: `${sha256.slice(0, 10)}...`,
+      sub: verdict,
+      kind: 'core',
+      tone: risky ? 'bad' : 'good',
+      details: `Full SHA-256: ${sha256}`
+    }
+  ];
+
+  sources.slice(0, 4).forEach((s, idx) => {
+    nodes.push({
+      id: `hs-${idx}`,
+      label: String(s.name || 'Intel Source').slice(0, 18),
+      sub: s.status || 'checked',
+      kind: 'intel',
+      tone: /malicious|hit|found-threat/i.test(String(s.status || '')) ? 'bad' : 'good',
+      details: s.summary || s.message || 'Checked live threat intelligence source.'
+    });
+  });
+
+  const edges = nodes.filter((n) => n.id !== 'target').map((n) => ({ from: 'target', to: n.id }));
+  return { nodes, edges };
+}
+
+export async function runInspector360({ target, lang = 'ar', style = 'iraqi' }) {
+  const detected = detectInspectorTargetType(target);
+  let grade = null;
+  let score = null;
+  let verdict = 'Checked';
+  let graph = { nodes: [], edges: [] };
+  let factsSummary = '';
+  let findingsCount = 0;
+  let passedCount = 0;
+  let rawFacts = {};
+
+  if (detected.type === 'website') {
+    const scan = await performWebsiteScan({
+      url: detected.normalized,
+      authorized: true,
+      scanMode: 'deep'
+    });
+    let ipRep = null;
+    if (scan.resolvedIp) {
+      try {
+        ipRep = await checkIpReputation(scan.resolvedIp);
+      } catch {
+        ipRep = null;
+      }
+    }
+    grade = scan.grade || 'N/A';
+    score = Number.isFinite(Number(scan.securityScore)) ? Number(scan.securityScore) : null;
+    verdict = score >= 80 ? 'Strong Posture' : score >= 60 ? 'Moderate Posture' : 'Needs Hardening';
+    findingsCount = (scan.findings || []).length;
+    passedCount = (scan.passedControls || []).length;
+    graph = buildGraphFromWebsite(scan, ipRep);
+    rawFacts = {
+      targetType: 'website',
+      hostname: scan.hostname,
+      resolvedIp: scan.resolvedIp,
+      statusCode: scan.statusCode,
+      responseTimeMs: scan.responseTimeMs,
+      grade,
+      score,
+      passedControls: passedCount,
+      findingsCount,
+      topFindings: (scan.findings || []).slice(0, 6).map((f) => ({
+        title: f.title,
+        severity: f.severity,
+        recommendation: f.recommendation
+      })),
+      dns: scan.dnsAudit || null,
+      tlsProtocol: scan.tls?.protocol || null
+    };
+    factsSummary = `Website: ${scan.hostname}, IP: ${scan.resolvedIp || 'N/A'}, HTTP: ${scan.statusCode}, Grade: ${grade} (${score}/100), Passed Controls: ${passedCount}, Findings: ${findingsCount}. Top findings: ${(scan.findings || []).slice(0, 4).map((f) => `${f.title} (${f.severity})`).join(', ') || 'None'}.`;
+  } else if (detected.type === 'ip') {
+    const ipRep = await checkIpReputation(detected.normalized);
+    verdict = ipRep.verdict || ipRep.overallStatus || (ipRep.isPrivate ? 'Private Network' : 'Clean');
+    const sourceAlerts = (ipRep.sources || []).filter((s) => s.status === 'listed-c2' || Number(s.reports || 0) > 0 || Number(s.pulses || 0) > 0).length;
+    score = ipRep.isPrivate ? 100 : Math.max(15, 100 - sourceAlerts * 25);
+    grade = score >= 85 ? 'A' : score >= 65 ? 'B' : score >= 45 ? 'C' : 'D';
+    graph = buildGraphFromIp(ipRep);
+    findingsCount = sourceAlerts;
+    passedCount = Math.max(0, (ipRep.sources || []).length - sourceAlerts);
+    rawFacts = {
+      targetType: 'ip',
+      ip: ipRep.ip,
+      country: ipRep.geolocation?.country || null,
+      isp: ipRep.geolocation?.isp || null,
+      asn: ipRep.geolocation?.asn || null,
+      sources: (ipRep.sources || []).map((s) => ({ name: s.name, status: s.status, reports: s.reports ?? null }))
+    };
+    factsSummary = `IP: ${ipRep.ip}, Country: ${ipRep.geolocation?.country || 'N/A'}, ISP: ${ipRep.geolocation?.isp || 'N/A'}, ASN: ${ipRep.geolocation?.asn || 'N/A'}, Verdict: ${verdict}, Sources checked: ${(ipRep.sources || []).map((s) => `${s.name}:${s.status}`).join(', ')}.`;
+  } else {
+    const hashRes = await analyzeFileHash({ sha256Input: detected.normalized });
+    verdict = hashRes.verdict || hashRes.overallStatus || 'Checked';
+    const hits = (hashRes.sources || []).filter((s) => /malicious|threat/i.test(String(s.status || ''))).length;
+    score = hits > 0 ? 20 : 90;
+    grade = hits > 0 ? 'F' : 'A';
+    graph = buildGraphFromHash(hashRes);
+    findingsCount = hits;
+    passedCount = Math.max(0, (hashRes.sources || []).length - hits);
+    rawFacts = {
+      targetType: 'hash',
+      sha256: hashRes.hashes?.sha256 || detected.normalized,
+      verdict,
+      sources: (hashRes.sources || []).map((s) => ({ name: s.name, status: s.status }))
+    };
+    factsSummary = `File Hash: ${detected.normalized}, Verdict: ${verdict}, Sources: ${(hashRes.sources || []).map((s) => `${s.name}:${s.status}`).join(', ')}.`;
+  }
+
+  // Ask Live AI (Groq GPT-OSS-120B / Gemini if billed) for an honest concise executive briefing grounded strictly in real facts!
+  let aiBrief = '';
+  let aiModel = 'local-summary';
+  try {
+    const aiPrompt =
+      lang === 'ar'
+        ? `لخّص نتيجة الفحص الحقيقي التالية بوضوح في 3 جمل قصيرة ومفيدة بدون اختراع أي معلومة غير مذكورة:\n${factsSummary}`
+        : `Summarize this real security scan in 3 short clear sentences without inventing any extra facts:\n${factsSummary}`;
+    const aiRes = await runCyberShieldAiChat({
+      message: aiPrompt,
+      lang,
+      style,
+      voiceMode: false,
+      provider: 'auto',
+      powerMode: 'fast',
+      history: []
+    });
+    aiBrief = aiRes.reply;
+    aiModel = aiRes.model || 'ai';
+  } catch {
+    aiBrief =
+      lang === 'ar'
+        ? `اكتمل الفحص الحقيقي للهدف ${detected.normalized} بتقييم ${grade || 'N/A'} (${score ?? 'N/A'}/100).`
+        : `Live inspection completed for ${detected.normalized} with grade ${grade || 'N/A'} (${score ?? 'N/A'}/100).`;
+  }
+
+  return {
+    reportId: `OMG360-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
+    target: detected.normalized,
+    targetType: detected.type,
+    grade,
+    score,
+    verdict,
+    passedCount,
+    findingsCount,
+    graph,
+    aiBrief,
+    aiModel,
+    rawFacts,
+    scannedAt: new Date().toISOString()
+  };
+}
+
+// 3) AIR-GAPPED SONIC KEY (16-FSK + CRC-8) — Simple lightweight pairing registry (NO Radar/Lockdown/WS)
+export function computeCrc8(hexStr) {
+  const clean = String(hexStr || '').toUpperCase().replace(/[^0-9A-F]/g, '');
+  let crc = 0x00;
+  for (let i = 0; i < clean.length; i += 2) {
+    const byte = parseInt(clean.slice(i, i + 2).padEnd(2, '0'), 16);
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = (crc & 0x80) !== 0 ? ((crc << 1) ^ 0x07) & 0xff : (crc << 1) & 0xff;
+    }
+  }
+  return crc.toString(16).toUpperCase().padStart(2, '0');
+}
+
+function pruneExpiredSonic() {
+  const now = Date.now();
+  for (const [k, v] of sonicSessions.entries()) {
+    if (v.expiresAtMs <= now) sonicSessions.delete(k);
+  }
+}
+
+export function issueSonicSession() {
+  pruneExpiredSonic();
+  const sid = `SNC-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const code = crypto.randomBytes(3).toString('hex').toUpperCase();
   const crc8 = computeCrc8(code);
-  const now = new Date();
-  const challenge = {
+  const now = Date.now();
+  const entry = {
+    sid,
     code,
     crc8,
     frameHex: `${code}${crc8}`,
-    issuedAt: now.toISOString(),
-    expiresAt: new Date(now.getTime() + 5 * 60 * 1000).toISOString(),
-    verifiedCount: 0
+    issuedAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + SONIC_TTL_MS).toISOString(),
+    expiresAtMs: now + SONIC_TTL_MS,
+    verifiedCount: 0,
+    lastVerified: null
   };
-  room.state.sonicChallenge = challenge;
-  room.state.chain = appendLedgerBlock(room.state.chain, {
-    eventType: 'SONIC_CHALLENGE_ISSUED',
-    actor: 'host',
-    payload: { codeHash: sha256Hex(code).slice(0, 16).toUpperCase(), crc8 }
-  });
-  await persistRoom(room);
-  const view = buildHostRoomView(room);
-  broadcast(room.id, 'host', 'omega_state', view);
-  return { challenge, room: view };
+  sonicSessions.set(sid, entry);
+  return {
+    sid: entry.sid,
+    code: entry.code,
+    crc8: entry.crc8,
+    frameHex: entry.frameHex,
+    issuedAt: entry.issuedAt,
+    expiresAt: entry.expiresAt,
+    verifiedCount: entry.verifiedCount,
+    lastVerified: entry.lastVerified
+  };
 }
 
-export async function verifyOmegaSonicReceipt({ roomId, joinCode, nodeId, decodedCode, snrDb = null }) {
-  const room = await loadRoom(roomId);
-  if (!room) throw Object.assign(new Error('Omega room not found.'), { statusCode: 404 });
-  if (joinCode && !timingSafeEqualStr(String(joinCode).toUpperCase(), room.joinCode)) {
-    throw Object.assign(new Error('Invalid room join code.'), { statusCode: 403 });
-  }
-  const active = room.state.sonicChallenge;
-  if (!active || new Date(active.expiresAt).getTime() <= Date.now()) {
-    throw Object.assign(new Error('No active sonic key challenge found or it expired.'), { statusCode: 400 });
-  }
+export function getSonicSession(sid) {
+  pruneExpiredSonic();
+  const entry = sonicSessions.get(String(sid || '').trim().toUpperCase());
+  if (!entry) return null;
+  return {
+    sid: entry.sid,
+    code: entry.code,
+    crc8: entry.crc8,
+    frameHex: entry.frameHex,
+    issuedAt: entry.issuedAt,
+    expiresAt: entry.expiresAt,
+    verifiedCount: entry.verifiedCount,
+    lastVerified: entry.lastVerified
+  };
+}
 
+export function verifySonicCode({ sid, decodedCode, snrDb = null, receiverLabel = 'Doctor Phone' }) {
+  pruneExpiredSonic();
+  const entry = sonicSessions.get(String(sid || '').trim().toUpperCase());
+  if (!entry) {
+    throw Object.assign(new Error('Sonic key session not found or expired.'), { statusCode: 404 });
+  }
   const candidate = String(decodedCode || '').toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 6);
-  const matched = candidate.length === 6 && timingSafeEqualStr(candidate, active.code);
+  const matched = candidate.length === 6 && timingSafeEqualStr(candidate, entry.code);
   if (!matched) {
-    return { verified: false, message: 'Decoded code did not match active challenge.' };
+    return { verified: false, message: 'Decoded code did not match active sonic key.' };
   }
-
-  active.verifiedCount = Number(active.verifiedCount || 0) + 1;
-  let nodeLabel = 'Judge Phone';
-  if (nodeId) {
-    const node = (room.state.nodes || []).find((n) => n.id === nodeId);
-    if (node) {
-      node.sonicVerified = true;
-      node.sonicVerifiedAt = new Date().toISOString();
-      nodeLabel = node.displayName;
-    }
-  }
-  const cleanSnr = Number.isFinite(Number(snrDb)) ? Number(Number(snrDb).toFixed(1)) : null;
-  active.lastVerifiedBy = {
-    nodeLabel,
-    snrDb: cleanSnr,
+  entry.verifiedCount += 1;
+  entry.lastVerified = {
+    receiverLabel: String(receiverLabel || 'Doctor Phone').trim().slice(0, 32) || 'Doctor Phone',
+    snrDb: Number.isFinite(Number(snrDb)) ? Number(Number(snrDb).toFixed(1)) : null,
     verifiedAt: new Date().toISOString()
   };
-
-  room.state.chain = appendLedgerBlock(room.state.chain, {
-    eventType: 'SONIC_HANDSHAKE_VERIFIED',
-    actor: nodeLabel,
-    payload: {
-      codeHash: sha256Hex(active.code).slice(0, 16).toUpperCase(),
-      crc8: active.crc8,
-      snrDb: cleanSnr
-    }
-  });
-  await persistRoom(room);
-  const view = buildHostRoomView(room);
-  broadcast(room.id, 'host', 'omega_state', view);
-  return { verified: true, matchedCode: active.code, verifiedCount: active.verifiedCount, room: view };
-}
-
-function maskPublicIp(ip) {
-  if (!ip || ip === 'Unknown') return 'Hidden';
-  if (net.isIPv4(ip)) {
-    const parts = ip.split('.');
-    return `${parts[0]}.${parts[1]}.*.*`;
-  }
-  return `${ip.split(':').slice(0, 3).join(':')}:*`;
-}
-
-export async function joinOmegaJudgeNode({ roomId, joinCode, consentConfirmed, displayName, mirror, reqIp, userAgent }) {
-  if (consentConfirmed !== true) {
-    throw Object.assign(new Error('Explicit user consent is required before joining.'), { statusCode: 400 });
-  }
-  const room = await loadRoom(roomId);
-  if (!room) throw Object.assign(new Error('Omega room not found.'), { statusCode: 404 });
-  if (room.status === 'lockdown') {
-    throw Object.assign(new Error('Room is currently under OMEGA Lockdown.'), { statusCode: 423 });
-  }
-  if (new Date(room.expiresAt).getTime() <= Date.now()) {
-    throw Object.assign(new Error('Omega room has expired.'), { statusCode: 410 });
-  }
-  if (!timingSafeEqualStr(String(joinCode || '').toUpperCase(), room.joinCode)) {
-    throw Object.assign(new Error('Invalid room join code.'), { statusCode: 403 });
-  }
-
-  const ip = normalizeClientIp(reqIp);
-  const ua = parseUserAgentShort(userAgent);
-  const cleanMirror = mirror && typeof mirror === 'object' ? mirror : {};
-
-  let country = 'Local Network';
-  let isp = 'Local Lab';
-  let asn = null;
-  let threatStanding = 'private-local';
-
-  if (!isPrivateOrLocalIp(ip)) {
-    try {
-      const geo = await resolvePublicGeoInfo(ip);
-      if (geo.ok) {
-        country = geo.country || 'Unknown';
-        isp = geo.isp || 'Unknown ISP';
-        asn = geo.asn || null;
-      }
-    } catch {
-      country = 'Unavailable';
-    }
-    try {
-      const rep = await checkIpReputation(ip);
-      const sources = rep.sources || [];
-      const feodoListed = sources.some((s) => s.name.includes('Feodo') && s.status === 'listed-c2');
-      const dshieldReports = Number(sources.find((s) => s.name.includes('DShield'))?.reports || 0);
-      const otxPulses = Number(sources.find((s) => s.name.includes('AlienVault OTX'))?.pulses || 0);
-      if (feodoListed || dshieldReports >= 50 || otxPulses >= 5) threatStanding = 'alert';
-      else if (dshieldReports > 0 || otxPulses > 0) threatStanding = 'watch';
-      else threatStanding = 'clean';
-    } catch {
-      threatStanding = 'unavailable';
-    }
-  }
-
-  const exposureScore = computePrivacyExposureScore(cleanMirror);
-  const node = {
-    id: `NODE-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
-    displayName: String(displayName || '').trim().slice(0, 32) || `Judge Node #${(room.state.nodes || []).length + 1}`,
-    deviceType: ua.deviceType,
-    os: ua.os,
-    browser: ua.browser,
-    joinedAt: new Date().toISOString(),
-    ipMasked: maskPublicIp(ip),
-    country,
-    isp,
-    asn,
-    threatStanding,
-    exposureScore,
-    webrtcLeakDetected: Boolean(cleanMirror.webrtcLeakDetected),
-    localIpsFound: Array.isArray(cleanMirror.localIpsFound)
-      ? cleanMirror.localIpsFound.slice(0, 4).map((x) => String(x).slice(0, 45))
-      : [],
-    webglRenderer: String(cleanMirror.webglRenderer || 'Unavailable').slice(0, 64),
-    audioHash: String(cleanMirror.audioHash || 'Unavailable').slice(0, 24),
-    timezone: String(cleanMirror.timezone || 'Unknown').slice(0, 40),
-    cpuCores: Number.isFinite(Number(cleanMirror.cpuCores)) ? Number(cleanMirror.cpuCores) : null,
-    memoryBucket: cleanMirror.memoryBucket ? `${cleanMirror.memoryBucket} GB` : null,
-    screenLabel:
-      cleanMirror.screenWidth && cleanMirror.screenHeight
-        ? `${Number(cleanMirror.screenWidth)}×${Number(cleanMirror.screenHeight)}`
-        : 'Unknown',
-    httpsEnabled: Boolean(cleanMirror.httpsEnabled),
-    sonicVerified: false,
-    webauthn: null,
-    status: 'online'
-  };
-
-  room.state.nodes = [...(room.state.nodes || []), node].slice(-40);
-  room.state.chain = appendLedgerBlock(room.state.chain, {
-    eventType: 'JUDGE_NODE_CONNECTED',
-    actor: node.displayName,
-    payload: {
-      nodeId: node.id,
-      deviceType: node.deviceType,
-      os: node.os,
-      exposureScore: node.exposureScore,
-      threatStanding: node.threatStanding,
-      webrtcLeakDetected: node.webrtcLeakDetected
-    }
-  });
-
-  await persistRoom(room);
-  const view = buildHostRoomView(room);
-  broadcast(room.id, 'host', 'omega_state', view);
   return {
-    node: sanitizeNodeForPublic(node),
-    chainReceiptHash: room.state.chain[room.state.chain.length - 1].hash
-  };
-}
-
-export async function createOmegaWebAuthnChallenge({ roomId, joinCode, nodeId, rpId }) {
-  const room = await loadRoom(roomId);
-  if (!room) throw Object.assign(new Error('Omega room not found.'), { statusCode: 404 });
-  if (room.status === 'lockdown') throw Object.assign(new Error('Room is locked down.'), { statusCode: 423 });
-  if (!timingSafeEqualStr(String(joinCode || '').toUpperCase(), room.joinCode)) {
-    throw Object.assign(new Error('Invalid room join code.'), { statusCode: 403 });
-  }
-  const node = (room.state.nodes || []).find((n) => n.id === nodeId);
-  if (!node) throw Object.assign(new Error('Node not registered in this room.'), { statusCode: 404 });
-
-  const challengeB64Url = crypto.randomBytes(32).toString('base64url');
-  const userIdB64Url = Buffer.from(node.id, 'utf8').toString('base64url');
-
-  room.state.pendingWebAuthn = room.state.pendingWebAuthn || {};
-  room.state.pendingWebAuthn[nodeId] = {
-    challenge: challengeB64Url,
-    rpId: String(rpId || 'localhost').toLowerCase(),
-    expiresAt: Date.now() + 2 * 60 * 1000
-  };
-  await persistRoom(room);
-
-  return {
-    publicKey: {
-      challenge: challengeB64Url,
-      rp: { name: 'CYBER SHIELD AI — PROJECT OMEGA', id: String(rpId || 'localhost').toLowerCase() },
-      user: {
-        id: userIdB64Url,
-        name: `${node.id}@omega.cybershield`,
-        displayName: node.displayName
-      },
-      pubKeyCredParams: [
-        { alg: -7, type: 'public-key' },
-        { alg: -257, type: 'public-key' }
-      ],
-      timeout: 60000,
-      attestation: 'none',
-      authenticatorSelection: {
-        authenticatorAttachment: 'platform',
-        userVerification: 'preferred',
-        residentKey: 'discouraged'
-      }
-    }
-  };
-}
-
-export async function verifyOmegaWebAuthn({ roomId, joinCode, nodeId, credential, requestOrigin }) {
-  const room = await loadRoom(roomId);
-  if (!room) throw Object.assign(new Error('Omega room not found.'), { statusCode: 404 });
-  if (!timingSafeEqualStr(String(joinCode || '').toUpperCase(), room.joinCode)) {
-    throw Object.assign(new Error('Invalid room join code.'), { statusCode: 403 });
-  }
-  const node = (room.state.nodes || []).find((n) => n.id === nodeId);
-  if (!node) throw Object.assign(new Error('Node not found.'), { statusCode: 404 });
-  const pending = room.state.pendingWebAuthn?.[nodeId];
-  if (!pending || Date.now() > pending.expiresAt) {
-    throw Object.assign(new Error('WebAuthn challenge expired. Please try again.'), { statusCode: 400 });
-  }
-
-  const verification = verifyWebAuthnRegistrationPayload({
-    clientDataJSONB64: credential?.clientDataJSON,
-    attestationObjectB64: credential?.attestationObject,
-    expectedChallengeB64Url: pending.challenge,
-    expectedRpId: pending.rpId,
-    allowedOrigins: requestOrigin ? [requestOrigin] : []
-  });
-
-  delete room.state.pendingWebAuthn[nodeId];
-  node.webauthn = verification;
-  node.status = 'hardware-verified';
-
-  room.state.chain = appendLedgerBlock(room.state.chain, {
-    eventType: 'WEBAUTHN_HARDWARE_VERIFIED',
-    actor: node.displayName,
-    payload: {
-      nodeId: node.id,
-      userVerified: verification.userVerified,
-      credentialFingerprint: verification.credentialFingerprint,
-      rpId: verification.rpId
-    }
-  });
-  await persistRoom(room);
-  const view = buildHostRoomView(room);
-  broadcast(room.id, 'host', 'omega_state', view);
-  return { verification, node: sanitizeNodeForPublic(node), chainReceiptHash: room.state.chain[room.state.chain.length - 1].hash };
-}
-
-export async function simulateOmegaLedgerTamper(roomId, hostToken, { blockIndex = null, alteredText = 'ALTERED_BY_INTRUDER' } = {}) {
-  const room = await loadRoom(roomId);
-  verifyHostAccess(room, hostToken);
-  if (!Array.isArray(room.state.chain) || room.state.chain.length === 0) {
-    throw Object.assign(new Error('Ledger chain is empty.'), { statusCode: 400 });
-  }
-
-  if (!room.state.tamperBackupChain) {
-    room.state.tamperBackupChain = JSON.parse(JSON.stringify(room.state.chain));
-  }
-
-  const targetIdx =
-    blockIndex !== null && Number.isInteger(Number(blockIndex))
-      ? Math.max(0, Math.min(room.state.chain.length - 1, Number(blockIndex)))
-      : Math.max(0, Math.floor(room.state.chain.length / 2));
-
-  room.state.chain[targetIdx] = {
-    ...room.state.chain[targetIdx],
-    payload: {
-      ...(room.state.chain[targetIdx].payload || {}),
-      tamperedField: String(alteredText || 'ALTERED_BY_INTRUDER').slice(0, 48)
-    }
-  };
-
-  await persistRoom(room);
-  const view = buildHostRoomView(room);
-  broadcast(room.id, 'host', 'omega_state', view);
-  return { tamperedBlockIndex: targetIdx, room: view };
-}
-
-export async function restoreOmegaLedger(roomId, hostToken) {
-  const room = await loadRoom(roomId);
-  verifyHostAccess(room, hostToken);
-  if (room.state.tamperBackupChain) {
-    room.state.chain = room.state.tamperBackupChain;
-    room.state.tamperBackupChain = null;
-    await persistRoom(room);
-  }
-  const view = buildHostRoomView(room);
-  broadcast(room.id, 'host', 'omega_state', view);
-  return { restored: true, room: view };
-}
-
-export async function triggerOmegaLockdown(roomId, hostToken) {
-  const room = await loadRoom(roomId);
-  verifyHostAccess(room, hostToken);
-  const nowIso = new Date().toISOString();
-  room.status = 'lockdown';
-  room.lockdownAt = nowIso;
-  room.state.pendingWebAuthn = {};
-  room.state.sonicChallenge = null;
-  room.state.nodes = (room.state.nodes || []).map((n) => ({ ...n, status: 'quarantined' }));
-  room.state.chain = appendLedgerBlock(room.state.chain, {
-    eventType: 'OMEGA_LOCKDOWN_EXECUTED',
-    actor: 'host',
-    payload: {
-      quarantinedNodes: room.state.nodes.length,
-      executedAt: nowIso
-    },
-    timestamp: nowIso
-  });
-
-  await persistRoom(room);
-  const view = buildHostRoomView(room);
-  broadcast(room.id, 'all', 'omega_lockdown', {
-    roomId: room.id,
-    lockdownAt: nowIso,
-    quarantinedNodes: room.state.nodes.length,
-    rootHash: view.chainIntegrity.rootHash
-  });
-  broadcast(room.id, 'host', 'omega_state', view);
-  return { room: view };
-}
-
-export function computeDossierHmac(payload) {
-  return crypto.createHmac('sha256', getSigningSecret()).update(canonicalStringify(payload), 'utf8').digest('hex');
-}
-
-export async function issueOmegaSignedDossier(roomId, hostToken, { baseUrl = '' } = {}) {
-  const room = await loadRoom(roomId);
-  verifyHostAccess(room, hostToken);
-  const view = buildHostRoomView(room);
-  const verifyCode = `OMG-${crypto.randomBytes(2).toString('hex').toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
-  const issuedAt = new Date().toISOString();
-
-  const reportPayload = {
-    verifyCode,
-    roomId: room.id,
-    roomTitle: room.title,
-    status: view.status,
-    issuedAt,
-    rootHash: view.chainIntegrity.rootHash,
-    chainValid: view.chainIntegrity.valid,
-    totalBlocks: view.chainIntegrity.totalBlocks,
-    corruptedIndex: view.chainIntegrity.corruptedIndex,
-    metrics: view.metrics,
-    eventsSummary: (view.chain || []).slice(-12).map((b) => ({
-      index: b.index,
-      eventType: b.eventType,
-      actor: b.actor,
-      timestamp: b.timestamp,
-      hashPrefix: String(b.hash || '').slice(0, 16)
-    }))
-  };
-
-  const hmacSignature = computeDossierHmac(reportPayload);
-  const record = {
-    verifyCode,
-    roomId: room.id,
-    hmacSignature,
-    rootHash: reportPayload.rootHash,
-    reportPayload,
-    createdAt: issuedAt
-  };
-
-  memoryReportCache.set(verifyCode, record);
-  await dbSaveOmegaReport(record);
-
-  const cleanBase = String(baseUrl || '').replace(/\/+$/, '');
-  const verifyUrl = cleanBase ? `${cleanBase}/verify/${verifyCode}` : `/verify/${verifyCode}`;
-
-  return {
-    verifyCode,
-    verifyUrl,
-    hmacSignature,
-    reportPayload,
-    room: view
-  };
-}
-
-export async function verifyOmegaReportByCode(verifyCode) {
-  const cleanCode = String(verifyCode || '').trim().toUpperCase();
-  if (!/^OMG-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/.test(cleanCode)) {
-    throw Object.assign(new Error('Invalid verification code format.'), { statusCode: 400 });
-  }
-  let record = await dbGetOmegaReportByCode(cleanCode);
-  if (!record) record = memoryReportCache.get(cleanCode) || null;
-  if (!record) {
-    throw Object.assign(new Error('Signed dossier verification record not found.'), { statusCode: 404 });
-  }
-  const expectedSig = computeDossierHmac(record.reportPayload);
-  const signatureValid = timingSafeEqualStr(expectedSig, record.hmacSignature);
-  return {
-    authentic: signatureValid,
-    signatureValid,
-    verifyCode: record.verifyCode,
-    hmacPrefix: String(record.hmacSignature || '').slice(0, 24).toUpperCase(),
-    createdAt: record.createdAt,
-    report: record.reportPayload
+    verified: true,
+    matchedCode: entry.code,
+    verifiedCount: entry.verifiedCount,
+    lastVerified: entry.lastVerified
   };
 }
