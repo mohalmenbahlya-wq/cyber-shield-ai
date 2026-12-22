@@ -27,7 +27,6 @@ import {
 import { BrandLogo } from './BrandLogo';
 import { AcademicLogos } from './AcademicLogos';
 import { AuroraCyberBackground } from './AuroraCyberBackground';
-import { SimulatedBadge, SimulationNoticeBanner } from './SimulatedBadge';
 import { FloatingAiChatWidget } from './FloatingAiChatWidget';
 import { CameraModal } from './CameraModal';
 import { useApp } from '../context/AppContext';
@@ -40,7 +39,6 @@ export function AppShell() {
   const [quickFilter, setQuickFilter] = useState('');
   const navigate = useNavigate();
   const location = useLocation();
-  const isSimulatedRoute = location.pathname === '/app/ethical-hacking';
   const hideFloatingChat = location.pathname === '/app/ai-analyst';
 
   useEffect(() => {
@@ -61,7 +59,6 @@ export function AppShell() {
     { to: '/app/log-analyzer', label: t.nav.logAnalyzer, icon: ScrollText, group: 'modules' },
     { to: '/app/ip-reputation', label: t.nav.ipReputation, icon: Globe2, group: 'modules' },
     { to: '/app/incident-response', label: t.nav.incidentResponse, icon: ShieldCheck, group: 'modules' },
-    { to: '/app/ethical-hacking', label: t.nav.ethicalLab, icon: Terminal, group: 'modules' },
     { to: '/app/target-links', label: t.nav.targetLinks, icon: Share2, group: 'modules' },
     { to: '/app/usb-inspector', label: t.nav.usbInspector, icon: Usb, group: 'modules' },
     { to: '/app/iraq-threat-map', label: t.nav.iraqThreatMap, icon: Radar, group: 'modules' }
@@ -199,14 +196,10 @@ export function AppShell() {
           <div className="flex items-center gap-2 sm:gap-3">
             <AcademicLogos size="sm" className="hidden md:inline-flex" />
             <div className="hidden md:block">
-              {isSimulatedRoute ? (
-                <SimulatedBadge />
-              ) : (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>{lang === 'ar' ? 'وحدة فحص حقيقية' : 'LIVE MODULE'}</span>
-                </span>
-              )}
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span>{lang === 'ar' ? 'وحدة فحص حقيقية' : 'LIVE MODULE'}</span>
+              </span>
             </div>
 
             <button
@@ -243,7 +236,6 @@ export function AppShell() {
 
         {/* Page Body */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto flex flex-col">
-          {isSimulatedRoute && <SimulationNoticeBanner />}
           <div className="flex-1">
             <Outlet />
           </div>

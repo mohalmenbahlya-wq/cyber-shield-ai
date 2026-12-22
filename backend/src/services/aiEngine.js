@@ -391,15 +391,6 @@ const PLATFORM_ACTIONS = [
     ackEn: 'Opening USB Device Inspector.'
   },
   {
-    key: 'ethical_lab',
-    type: 'navigate',
-    target: '/app/ethical-hacking',
-    label: { ar: 'مختبر الاختراق الأخلاقي', en: 'Ethical Hacking Lab' },
-    patterns: /(افتح|روح|وديني|شغل|open|go to).*(مختبر|اخلاقي|أخلاقي|ethical)/i,
-    ackAr: 'تدلل! فتحتلك مختبر الاختراق الأخلاقي المعزول.',
-    ackEn: 'Opening Ethical Hacking Lab.'
-  },
-  {
     key: 'dashboard',
     type: 'navigate',
     target: '/app',

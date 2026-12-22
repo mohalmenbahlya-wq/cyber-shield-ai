@@ -6,7 +6,6 @@ import { LandingPage } from './pages/LandingPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { WebsiteScannerPage } from './pages/WebsiteScannerPage';
 import { PasswordSecurityPage } from './pages/PasswordSecurityPage';
-import { EthicalLabPage } from './pages/EthicalLabPage';
 import { PhishingAnalyzerPage } from './pages/PhishingAnalyzerPage';
 import { FileHashAnalyzerPage } from './pages/FileHashAnalyzerPage';
 import { LogAnalyzerPage } from './pages/LogAnalyzerPage';
@@ -96,7 +95,6 @@ export default function App() {
             <Route path="log-analyzer" element={<LogAnalyzerPage />} />
             <Route path="ip-reputation" element={<IpReputationPage />} />
             <Route path="incident-response" element={<IncidentResponsePage />} />
-            <Route path="ethical-hacking" element={<EthicalLabPage />} />
             <Route path="target-links" element={<TargetLinkPage />} />
             <Route path="usb-inspector" element={<UsbInspectorPage />} />
             <Route path="iraq-threat-map" element={<IraqThreatMapPage />} />

@@ -11,14 +11,6 @@ import {
   threatIntelFeed
 } from '../data/simulatedData.js';
 import {
-  listLabChallenges,
-  simulateLabSandbox,
-  compareLabSandbox,
-  submitLabFlag,
-  evaluateLabAnswer,
-  resetLabProgress
-} from '../services/ethicalLab.js';
-import {
   performWebsiteScan,
   SCAN_STAGES,
   SIMPLE_SCAN_STAGES,
@@ -476,59 +468,6 @@ router.post('/ai-analyst/chat', async (req, res) => {
   } catch (err) {
     return res.status(err.statusCode || 500).json({ error: err.message || 'AI analyst failed.' });
   }
-});
-
-// Ethical Hacking Lab (Interactive Sandboxed Challenges + Simulator + Progress)
-router.get('/ethical-lab/challenges', (_req, res) => {
-  res.json({
-    simulated: true,
-    notice: SIMULATION_NOTICE,
-    ...listLabChallenges()
-  });
-});
-
-router.post('/ethical-lab/simulate', (req, res) => {
-  try {
-    const { challengeId, input, mode } = req.body || {};
-    const result = simulateLabSandbox({ challengeId, input, mode });
-    return res.json({ simulated: true, ...result });
-  } catch (err) {
-    return res.status(err.statusCode || 400).json({ error: err.message });
-  }
-});
-
-router.post('/ethical-lab/compare', (req, res) => {
-  try {
-    const { challengeId, input } = req.body || {};
-    const result = compareLabSandbox({ challengeId, input });
-    return res.json({ simulated: true, ...result });
-  } catch (err) {
-    return res.status(err.statusCode || 400).json({ error: err.message });
-  }
-});
-
-router.post('/ethical-lab/submit-flag', (req, res) => {
-  try {
-    const { challengeId, flag } = req.body || {};
-    const result = submitLabFlag({ challengeId, flag });
-    return res.json(result);
-  } catch (err) {
-    return res.status(err.statusCode || 400).json({ error: err.message });
-  }
-});
-
-router.post('/ethical-lab/evaluate', (req, res) => {
-  try {
-    const { challengeId, optionId } = req.body || {};
-    const result = evaluateLabAnswer({ challengeId, optionId });
-    return res.json(result);
-  } catch (err) {
-    return res.status(err.statusCode || 400).json({ error: err.message });
-  }
-});
-
-router.post('/ethical-lab/reset', (_req, res) => {
-  return res.json(resetLabProgress());
 });
 
 // Network Security

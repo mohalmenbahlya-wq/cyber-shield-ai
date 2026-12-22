@@ -89,18 +89,6 @@ export const serviceModules = [
     }
   },
   {
-    id: 'ethical-hacking',
-    route: '/app/ethical-hacking',
-    icon: 'terminal-shield',
-    accent: 'amber',
-    status: 'sandbox',
-    title: { en: 'Ethical Hacking Lab', ar: 'مختبر الاختراق الأخلاقي' },
-    shortDesc: {
-      en: 'Interactive sandboxed security challenges with live vulnerable vs patched code simulation and XP.',
-      ar: 'مختبر تعليمي معزول لمحاكاة الثغرات ومعالجتها برمجياً خطوة بخطوة.'
-    }
-  },
-  {
     id: 'target-links',
     route: '/app/target-links',
     icon: 'device-link',
