@@ -30,9 +30,13 @@ import { downloadJsonReport, downloadTextReport } from '../../utils/downloadRepo
 const DEFAULT_PHRASE = 'cyber shield iraq 2026';
 const PRESET_PHRASES = [
   'cyber shield iraq 2026',
-  'al mustaqbal security',
-  'digital defense lab'
+  'درع العراق السيبراني',
+  'al mustaqbal security'
 ];
+
+function isArabicText(s = '') {
+  return /[\u0600-\u06FF]/.test(String(s || ''));
+}
 
 const IGNORED_KEYS = new Set([
   'Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'NumLock', 'ScrollLock',
@@ -188,13 +192,17 @@ function KeystrokeWaveCanvas({
   return <canvas ref={canvasRef} className="w-full h-[200px] rounded-2xl border border-purple-500/30" />;
 }
 
-// 3) Live Character-by-Character Phrase Guide
+// 3) Live Character-by-Character Phrase Guide (supports both English LTR and Arabic RTL cleanly)
 function PhraseTracker({ target = '', typed = '' }) {
+  const rtlPhrase = isArabicText(target);
   return (
-    <div dir="ltr" className="rounded-xl bg-[#050411] border border-white/10 px-3.5 py-2.5 font-mono text-sm sm:text-base tracking-wide flex flex-wrap gap-y-1">
-      {target.split('').map((ch, idx) => {
-        const typedCh = typed[idx];
-        const isCurrent = idx === typed.length;
+    <div
+      dir={rtlPhrase ? 'rtl' : 'ltr'}
+      className="rounded-xl bg-[#050411] border border-white/10 px-3.5 py-2.5 font-mono text-sm sm:text-base tracking-wide flex flex-wrap gap-y-1"
+    >
+      {Array.from(target).map((ch, idx) => {
+        const typedCh = Array.from(typed)[idx];
+        const isCurrent = idx === Array.from(typed).length;
         const ok = typedCh !== undefined && typedCh.toLowerCase() === ch.toLowerCase();
         const bad = typedCh !== undefined && !ok;
         const displayCh = ch === ' ' ? '·' : ch;
@@ -316,21 +324,21 @@ function useKeystrokeCapture() {
       return;
     }
 
-    if (newVal.length > prevLen && (touchDetectedRef.current || dwellRef.current.length === 0 && newVal.length >= 2)) {
-      if (touchDetectedRef.current || (newVal.length >= 3 && dwellRef.current.length === 0)) {
-        touchDetectedRef.current = true;
-        if (lastInputTsRef.current !== null) {
-          const dt = Math.max(15, Math.min(2500, now - lastInputTsRef.current));
-          flightRef.current.push(Number(dt.toFixed(1)));
-          recentKeysRef.current.push({
-            label: newVal[newVal.length - 1] === ' ' ? 'SPACE' : newVal[newVal.length - 1],
-            dwell: null,
-            flight: Math.round(dt)
-          });
-        }
-        lastInputTsRef.current = now;
-        emitSnapshot();
+    // Only trigger touch fallback when NO real hardware keydown/keyup events are active (avoids rollover false positives!)
+    const noHardwareKeysActive = downMapRef.current.size === 0 && dwellRef.current.length === 0;
+    if (newVal.length > prevLen && (touchDetectedRef.current || (noHardwareKeysActive && newVal.length >= 3))) {
+      touchDetectedRef.current = true;
+      if (lastInputTsRef.current !== null) {
+        const dt = Math.max(15, Math.min(2500, now - lastInputTsRef.current));
+        flightRef.current.push(Number(dt.toFixed(1)));
+        recentKeysRef.current.push({
+          label: newVal[newVal.length - 1] === ' ' ? 'SPACE' : newVal[newVal.length - 1],
+          dwell: null,
+          flight: Math.round(dt)
+        });
       }
+      lastInputTsRef.current = now;
+      emitSnapshot();
     } else if (newVal.length < prevLen && touchDetectedRef.current) {
       if (flightRef.current.length) flightRef.current.pop();
       if (recentKeysRef.current.length) recentKeysRef.current.pop();
@@ -803,7 +811,7 @@ export function KeystrokeDnaPage() {
                 <div>
                   <label className="block text-[11px] text-slate-400 mb-1">{isAr ? 'العبارة الاختبارية (إنجليزي أو عربي)' : 'Enrollment Phrase'}</label>
                   <input
-                    dir="ltr"
+                    dir={isArabicText(dnaPhrase) ? 'rtl' : 'ltr'}
                     value={dnaPhrase}
                     onChange={(e) => setDnaPhrase(e.target.value)}
                     disabled={enrollSamples.length > 0 || Boolean(dnaProfile)}
@@ -845,7 +853,7 @@ export function KeystrokeDnaPage() {
                     <PhraseTracker target={dnaPhrase} typed={enrollInput} />
 
                     <input
-                      dir="ltr"
+                      dir={isArabicText(dnaPhrase) ? 'rtl' : 'ltr'}
                       type="text"
                       autoComplete="off"
                       autoCorrect="off"
@@ -868,6 +876,26 @@ export function KeystrokeDnaPage() {
                       placeholder={dnaPhrase}
                       className="w-full rounded-xl bg-[#050411] border border-amber-400/50 px-4 py-3 font-mono text-sm text-white focus:outline-none focus:border-amber-300 focus:ring-2 focus:ring-amber-400/30"
                     />
+
+                    {/* Smart Keyboard Language Mismatch Warning */}
+                    {isArabicText(enrollInput) && !isArabicText(dnaPhrase) && (
+                      <div className="rounded-xl bg-amber-500/15 border border-amber-400/45 px-3 py-2 text-[11px] text-amber-200 flex items-center gap-2">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {isAr
+                            ? 'لوحة مفاتيحك حالياً بالعربية والعبارة بالإنكليزية! حوّلها إنكليزي (Alt+Shift) أو اختر عبارة «درع العراق السيبراني».'
+                            : 'Your keyboard is Arabic while the phrase is English. Switch layout or pick the Arabic preset.'}
+                        </span>
+                      </div>
+                    )}
+                    {!isArabicText(enrollInput) && enrollInput.length > 0 && isArabicText(dnaPhrase) && (
+                      <div className="rounded-xl bg-amber-500/15 border border-amber-400/45 px-3 py-2 text-[11px] text-amber-200 flex items-center gap-2">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {isAr ? 'لوحة مفاتيحك حالياً بالإنكليزية والعبارة عربية — حوّلها إلى العربية.' : 'Switch keyboard layout to Arabic to match the phrase.'}
+                        </span>
+                      </div>
+                    )}
 
                     {/* Live Keystroke Telemetry Chips */}
                     {enrollCap.snapshot.recent.length > 0 && (
@@ -968,7 +996,7 @@ export function KeystrokeDnaPage() {
               {dnaProfile && <PhraseTracker target={dnaProfile.phrase} typed={duelInput} />}
 
               <input
-                dir="ltr"
+                dir={dnaProfile && isArabicText(dnaProfile.phrase) ? 'rtl' : 'ltr'}
                 type="text"
                 autoComplete="off"
                 autoCorrect="off"
@@ -992,6 +1020,13 @@ export function KeystrokeDnaPage() {
                 placeholder={dnaProfile ? dnaProfile.phrase : isAr ? 'أكمل الخطوة 1 أولاً...' : 'Finish Step 1 first...'}
                 className="w-full rounded-xl bg-[#050411] border border-cyan-400/50 px-4 py-3 font-mono text-sm text-white focus:outline-none focus:border-cyan-300 focus:ring-2 focus:ring-cyan-400/30 disabled:opacity-45"
               />
+
+              {dnaProfile && isArabicText(duelInput) && !isArabicText(dnaProfile.phrase) && (
+                <div className="rounded-xl bg-amber-500/15 border border-amber-400/45 px-3 py-2 text-[11px] text-amber-200 flex items-center gap-2">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isAr ? 'لوحة مفاتيحك بالعربية والعبارة بالإنكليزية — حوّل اللغة (Alt+Shift).' : 'Switch keyboard layout to English.'}</span>
+                </div>
+              )}
 
               {duelError && (
                 <div className="rounded-xl bg-rose-500/15 border border-rose-400/50 p-3 text-xs text-rose-200 flex items-start gap-2">
