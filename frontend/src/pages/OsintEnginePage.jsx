@@ -748,7 +748,11 @@ export function OsintEnginePage() {
                             </div>
                           </div>
                           <span className={`px-2.5 py-0.5 rounded-full border text-[10px] font-bold uppercase shrink-0 ${STATUS_BADGE[r.status] || STATUS_BADGE.probable}`}>
-                            {r.status === 'confirmed' ? (isAr ? 'مؤكد API' : 'VERIFIED') : (isAr ? 'مرصود' : 'INDEXED')}
+                            {r.status === 'confirmed'
+                              ? (isAr ? 'مؤكد API' : 'VERIFIED')
+                              : String(r.verificationMode || '').endsWith('_posts')
+                                ? (isAr ? 'مرصود بمنشورات' : 'MENTIONS')
+                                : (isAr ? 'مرصود' : 'INDEXED')}
                           </span>
                         </div>
 

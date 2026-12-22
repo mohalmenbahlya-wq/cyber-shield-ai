@@ -119,6 +119,34 @@ test('Username OSINT rejects invalid handles and distinguishes confirmed, not_fo
     assert.ok(quotaRes.socialIndexError);
     assert.equal(quotaRes.results.find((r) => r.platform === 'Instagram').status, 'unverified');
     assert.equal(quotaRes.socialIndexDebug.queriesRan, 1);
+
+    // Test post-only indexed mentions (like 800o_800o returning /p/ posts) synthesize honest post-evidence card
+    // and generic login/help/terms pages are filtered out of otherIndexedHits!
+    const postsOnlyFetch = async (url) => {
+      if (String(url).includes('serpapi.com')) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            organic_results: [
+              { title: 'Cyber exhibition post', link: 'https://www.instagram.com/p/DXe4nzEjnK9/', snippet: 'Posted by @800o_800o at cybersecurity fair' },
+              { title: 'Linux workshop', link: 'https://www.instagram.com/p/DfiJFdvDHNo/', snippet: 'Teamwork with 800o_800o' },
+              { title: 'Log in', link: 'https://www.instagram.com/accounts/login/', snippet: 'instagram login' },
+              { title: 'Terms', link: 'https://help.instagram.com/581066165581870/', snippet: '800o_800o terms' }
+            ]
+          })
+        };
+      }
+      return { ok: false, status: 404, text: async () => '' };
+    };
+    const postsRes = await runUsernameOsint({ username: '800o_800o', includeUnverified: false, fetchImpl: postsOnlyFetch });
+    const igPosts = postsRes.found.find((r) => r.platform === 'Instagram');
+    assert.ok(igPosts);
+    assert.equal(igPosts.status, 'probable');
+    assert.equal(igPosts.verificationMode, 'index_serpapi_posts');
+    assert.equal(igPosts.matchScore, 72);
+    assert.equal(postsRes.otherIndexedHits.length, 2);
+    assert.ok(postsRes.otherIndexedHits.every((h) => !h.url.includes('accounts/login') && !h.url.includes('help.instagram.com')));
   } finally {
     if (prevSerp !== undefined) process.env.SERPAPI_API_KEY = prevSerp;
     else delete process.env.SERPAPI_API_KEY;

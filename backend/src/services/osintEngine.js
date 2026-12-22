@@ -732,11 +732,30 @@ function matchSocialHitToPlatform(platformName, username, hits = []) {
   return titleMatch;
 }
 
+const GENERIC_NOISE_URL_RE = /\/(?:accounts\/login|explore\/|download\/|invites\/contact|terms\/|privacy\/|legal\/|about\/|help\/|safety\/|press\/|blog\/|cookies\/|settings\/)(?:$|[/?#])/i;
+const GENERIC_NOISE_HOST_RE = /^(?:help|about|business|developers|legal|support|status|press)\.(?:instagram|facebook|twitter|x|tiktok|linkedin|youtube|snapchat|threads|pinterest)\.com$/i;
+
+function isGenericPlatformNoiseUrl(rawUrl) {
+  const url = String(rawUrl || '').trim();
+  if (!url) return true;
+  const host = extractHostname(url);
+  if (GENERIC_NOISE_HOST_RE.test(host)) return true;
+  if (GENERIC_NOISE_URL_RE.test(url)) return true;
+  try {
+    const p = new URL(url);
+    // Drop bare homepage results like https://www.instagram.com/
+    if ((!p.pathname || p.pathname === '/') && !p.search) return true;
+  } catch {
+    return true;
+  }
+  return false;
+}
+
 function collectOtherIndexedHits(username, allHits = [], matchedUrls = new Set()) {
   const out = [];
   for (const h of allHits) {
     const url = String(h.url || '').trim();
-    if (!url) continue;
+    if (!url || isGenericPlatformNoiseUrl(url)) continue;
     const norm = url.toLowerCase().replace(/\/+$/, '');
     if (matchedUrls.has(norm)) continue;
     const mentions = textMentionsExactHandle(h.title, username) || textMentionsExactHandle(h.snippet, username) || url.toLowerCase().includes(username.toLowerCase());
@@ -751,6 +770,25 @@ function collectOtherIndexedHits(username, allHits = [], matchedUrls = new Set()
     if (out.length >= 8) break;
   }
   return out;
+}
+
+function findPostEvidenceForPlatform(platformName, username, hits = []) {
+  const cfg = PLATFORM_DOMAIN_PATTERNS[platformName];
+  if (!cfg) return null;
+  const matching = hits.filter((h) => {
+    const url = String(h.url || '');
+    if (!cfg.domainRe.test(url) || isGenericPlatformNoiseUrl(url)) return false;
+    return textMentionsExactHandle(h.title, username) || textMentionsExactHandle(h.snippet, username);
+  });
+  if (matching.length === 0) return null;
+  const first = matching[0];
+  return {
+    count: matching.length,
+    sampleTitle: String(first.title || '').trim(),
+    sampleSnippet: String(first.snippet || '').trim() || null,
+    sampleUrl: first.url,
+    thumbnail: first.thumbnail || null
+  };
 }
 
 export async function runUsernameOsint({ username, includeUnverified = false, fetchImpl = fetch }) {
@@ -838,6 +876,29 @@ export async function runUsernameOsint({ username, includeUnverified = false, fe
         note: matched.matchType === 'exact_url'
           ? `Verified via ${indexRes.provider.toUpperCase()} public search index.`
           : `Matched handle in ${indexRes.provider.toUpperCase()} indexed profile title (verify ownership manually).`
+      };
+    }
+    // Check if the real search index returned public posts/reels explicitly mentioning @username on this platform
+    const postEvidence = findPostEvidenceForPlatform(entry.platform, cleanUser, indexRes.hits);
+    if (postEvidence) {
+      matchedSocialCount += 1;
+      const stats = extractPublicStatsFromSnippet(postEvidence.sampleSnippet || '');
+      return {
+        ...entry,
+        status: 'probable',
+        matchScore: Math.min(82, 68 + postEvidence.count * 2),
+        verificationMode: `index_${indexRes.provider}_posts`,
+        profileUrl: entry.profileUrl,
+        meta: {
+          displayName: `@${cleanUser} (${postEvidence.count} indexed post${postEvidence.count > 1 ? 's' : ''})`,
+          bio: postEvidence.sampleSnippet || postEvidence.sampleTitle || null,
+          avatarUrl: postEvidence.thumbnail || null,
+          followersText: stats.followers,
+          followingText: stats.following,
+          postsText: `${postEvidence.count} indexed`,
+          samplePostUrl: postEvidence.sampleUrl
+        },
+        note: `Found via ${postEvidence.count} indexed public post(s)/mention(s) on ${entry.platform} — verify profile ownership.`
       };
     }
     // Honest status: NEVER claim "not_found" when the search index API errored / hit rate-limit / quota!
