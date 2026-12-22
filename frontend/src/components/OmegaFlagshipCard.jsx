@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Fingerprint, EyeOff, Radio, FlaskConical, Clock, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Fingerprint, EyeOff, Radio, FlaskConical, QrCode, ImageOff, AudioWaveform, Sparkles } from 'lucide-react';
 import { CYBER_LAB_TOOLS } from '../data/cyberLabTools';
 
 export function OmegaFlagshipCard({ lang = 'ar', compact = false }) {
@@ -8,9 +8,23 @@ export function OmegaFlagshipCard({ lang = 'ar', compact = false }) {
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
 
   const availableCount = CYBER_LAB_TOOLS.filter((t) => t.status === 'available').length;
-  const inDevCount = CYBER_LAB_TOOLS.filter((t) => t.status === 'in_development').length;
 
   const highlights = [
+    {
+      icon: QrCode,
+      label: isAr ? 'فاحص QR الآمن' : 'Safe QR Decoder',
+      tone: 'border-rose-400/35 bg-rose-500/10 text-rose-200'
+    },
+    {
+      icon: ImageOff,
+      label: isAr ? 'منظّف EXIF المحلي' : 'Local EXIF Stripper',
+      tone: 'border-indigo-400/35 bg-indigo-500/10 text-indigo-200'
+    },
+    {
+      icon: AudioWaveform,
+      label: isAr ? 'مختبر التزييف الصوتي' : 'Voice Deepfake Lab',
+      tone: 'border-cyan-400/35 bg-cyan-500/10 text-cyan-200'
+    },
     {
       icon: Fingerprint,
       label: isAr ? 'بصمة الأصابع DNA' : 'Keystroke DNA',
@@ -18,18 +32,13 @@ export function OmegaFlagshipCard({ lang = 'ar', compact = false }) {
     },
     {
       icon: EyeOff,
-      label: isAr ? 'خزنة الصور AES-256' : 'AES-256 Stego Vault',
+      label: isAr ? 'خزنة الصور AES-256' : 'AES-256 Stego',
       tone: 'border-purple-400/35 bg-purple-500/10 text-purple-200'
     },
     {
       icon: Radio,
-      label: isAr ? 'مفتاح صوتي 16-FSK' : 'Air-Gap Sonic Key',
+      label: isAr ? 'مفتاح صوتي 16-FSK' : 'Sonic 16-FSK',
       tone: 'border-emerald-400/35 bg-emerald-500/10 text-emerald-200'
-    },
-    {
-      icon: Clock,
-      label: isAr ? `+${inDevCount} قيد التطوير` : `+${inDevCount} In Development`,
-      tone: 'border-cyan-400/35 bg-cyan-500/10 text-cyan-200'
     }
   ];
 

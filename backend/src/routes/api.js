@@ -31,6 +31,13 @@ import {
   getSonicSession,
   verifySonicCode
 } from '../services/omegaEngine.js';
+import {
+  analyzeQrPayload,
+  checkSafeQrRateLimit,
+  checkVoiceMlRateLimit,
+  getVoiceMlStatus,
+  analyzeVoiceWithMl
+} from '../services/cyberLabEngines.js';
 import { evaluatePasswordSecurity, queryHibpRange, checkHibpRateLimit } from '../services/passwordLab.js';
 import { analyzeUsbDeviceSnapshot } from '../services/usbInspector.js';
 import path from 'node:path';
@@ -1099,6 +1106,56 @@ router.post('/omega/sonic/verify', (req, res) => {
     return res.status(err.statusCode || 400).json({ error: err.message || 'Sonic verification failed.' });
   }
 });
+
+// Cyber Shield Lab — Safe QR Decoder Analysis Endpoint (SSRF-Safe Redirect Tracing + OpenPhish)
+router.post('/lab/safe-qr/analyze', async (req, res) => {
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const limit = checkSafeQrRateLimit(clientIp);
+  if (!limit.ok) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    return res.status(429).json({ error: `Rate limit reached. Retry in ${limit.retryAfterSeconds}s.` });
+  }
+  try {
+    const result = await analyzeQrPayload({
+      rawContent: req.body?.rawContent,
+      traceRedirects: req.body?.traceRedirects !== false
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ error: err.message || 'QR analysis failed.' });
+  }
+});
+
+// Cyber Shield Lab — Voice Deepfake Lab External ML Status & Raw Binary Inference Proxy
+router.get('/lab/voice-deepfake/status', (_req, res) => {
+  return res.json(getVoiceMlStatus());
+});
+
+router.post(
+  '/lab/voice-deepfake/analyze',
+  express.raw({ type: ['audio/*', 'application/octet-stream'], limit: '11mb' }),
+  async (req, res) => {
+    const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+    const limit = checkVoiceMlRateLimit(clientIp);
+    if (!limit.ok) {
+      res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+      return res.status(429).json({ error: `Rate limit reached. Retry in ${limit.retryAfterSeconds}s.` });
+    }
+    try {
+      let audioBuf = Buffer.isBuffer(req.body) ? req.body : null;
+      if (!audioBuf && typeof req.body?.audioBase64 === 'string') {
+        audioBuf = Buffer.from(req.body.audioBase64, 'base64');
+      }
+      if (!audioBuf || !audioBuf.length) {
+        return res.status(400).json({ error: 'Raw audio binary body (or audioBase64) is required.' });
+      }
+      const result = await analyzeVoiceWithMl(audioBuf);
+      return res.json(result);
+    } catch (err) {
+      return res.status(err.statusCode || 400).json({ error: err.message || 'Voice ML analysis failed.' });
+    }
+  }
+);
 
 // Threat Intelligence
 router.get('/threat-intel/feed', (req, res) => {

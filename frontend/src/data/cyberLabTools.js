@@ -67,99 +67,63 @@ export const CYBER_LAB_TOOLS = [
   },
   {
     id: 'voice-deepfake',
-    route: '/app/lab/upcoming/voice-deepfake',
+    route: '/app/lab/voice-deepfake',
     icon: 'audio-waveform',
     accent: 'cyan',
-    status: 'in_development',
+    status: 'available',
     category: {
       ar: 'التحليل الجنائي الصوتي',
       en: 'Audio Forensics'
     },
     name: {
-      ar: 'كاشف التزييف الصوتي (Voice Deepfake Lab)',
-      en: 'Voice Deepfake Detector'
+      ar: 'مختبر كشف التزييف الصوتي (Voice Deepfake Lab)',
+      en: 'Voice Deepfake Lab'
     },
     shortDesc: {
-      ar: 'فحص البصمة الطيفية للمقاطع الصوتية لاكتشاف مؤشرات التوليد الاصطناعي وانتحال الأصوات.',
-      en: 'Spectral forensics to flag synthetic voice cloning and manipulated audio recordings.'
+      ar: 'تحليل حقيقي للموجة والمخطط الطيفي FFT ومؤشرات DSP مع ربط جاهز بنموذج تعلم آلي (ML) عبر HF_API_TOKEN دون نتائج وهمية.',
+      en: 'Real waveform, FFT spectrogram, and DSP signal forensics with live Hugging Face ML integration (requires HF_API_TOKEN).'
     },
-    techTag: 'Spectral Forensics',
-    roadmap: {
-      ar: [
-        'تحليل التوافقيات الطيفية (MFCC & Spectrogram) للمقاطع الصوتية المرفوعة.',
-        'فصل الفحص الصوتي في محرك مستقل دون أي تداخل مع أدوات الفحص الأخرى.',
-        'توضيح مؤشرات الاشتباه ومستوى الثقة بشفافية كاملة دون نتائج وهمية.'
-      ],
-      en: [
-        'Extract MFCC and spectral artifact features from uploaded audio samples.',
-        'Run inside an isolated forensics worker with zero shared scanner engines.',
-        'Display transparent confidence scores and acoustic indicators.'
-      ]
-    }
+    techTag: 'FFT DSP • ML Proxy'
   },
   {
     id: 'metadata-cleaner',
-    route: '/app/lab/upcoming/metadata-cleaner',
+    route: '/app/lab/exif-stripper',
     icon: 'image-off',
     accent: 'indigo',
-    status: 'in_development',
+    status: 'available',
     category: {
       ar: 'الخصوصية والبيانات الوصفية',
       en: 'Privacy Hygiene'
     },
     name: {
-      ar: 'منظّف بيانات الصور الوصفية (EXIF Cleaner)',
-      en: 'EXIF & Metadata Cleaner'
+      ar: 'منظّف بيانات الصور الوصفية (Local EXIF Stripper)',
+      en: 'Local EXIF Stripper'
     },
     shortDesc: {
-      ar: 'عرض وإزالة بيانات الموقع الجغرافي (GPS) ومعلومات الكاميرا المخفية داخل الصور قبل مشاركتها.',
-      en: 'Inspects and strips hidden GPS coordinates, camera serials, and EXIF metadata locally before sharing.'
+      ar: 'استخراج وإزالة بيانات EXIF وGPS وXMP وIPTC محلياً بدون فقدان الجودة (JPEG/PNG/WebP) مع إعادة فحص تلقائية للنسخة النظيفة.',
+      en: '100% browser-side EXIF, GPS, XMP, and IPTC lossless stripper (JPEG/PNG/WebP) with automatic post-clean re-verification.'
     },
-    techTag: 'Local EXIF Stripper',
-    roadmap: {
-      ar: [
-        'استخراج بيانات EXIF وGPS وتفاصيل الجهاز محلياً داخل المتصفح فقط.',
-        'توليد نسخة نظيفة تماماً من الصورة بدون أي بيانات وصفية حساسة.',
-        'مقارنة واضحة قبل وبعد التنظيف لحماية خصوصية المستخدم.'
-      ],
-      en: [
-        'Parse EXIF, GPS, and device tags strictly inside the browser.',
-        'Export a clean image stripped of sensitive metadata.',
-        'Show a before/after metadata diff for user verification.'
-      ]
-    }
+    techTag: 'exifr • Lossless Strip'
   },
   {
     id: 'safe-qr',
-    route: '/app/lab/upcoming/safe-qr',
+    route: '/app/lab/safe-qr',
     icon: 'qr-code',
     accent: 'rose',
-    status: 'in_development',
+    status: 'available',
     category: {
       ar: 'فحص الرموز البصرية',
       en: 'Visual Code Safety'
     },
     name: {
-      ar: 'درع فحص رموز QR الآمن (Safe QR Shield)',
-      en: 'Safe QR Inspector'
+      ar: 'درع فحص رموز QR الآمن (Safe QR Decoder)',
+      en: 'Safe QR Decoder'
     },
     shortDesc: {
-      ar: 'فكّ رموز QR من الصور أو الكاميرا وعرض محتواها الحقيقي بأمان تام قبل فتح أي رابط مخفي.',
-      en: 'Safely decodes QR images or camera frames and exposes hidden payloads before opening them.'
+      ar: 'فك رموز QR من الصور أو الكاميرا مع تتبع آمن لإعادة التوجيه وكشف التصيد وعرض المحتوى الأصلي قبل فتحه.',
+      en: 'Decodes QR codes from images or camera, traces redirects safely (SSRF-guarded), and inspects phishing risk before opening.'
     },
-    techTag: 'Safe QR Decoder',
-    roadmap: {
-      ar: [
-        'قراءة رموز QR محلياً من ملف صورة أو إطار كاميرا بدون فتح الرابط تلقائياً.',
-        'كشف الاختصارات المخفية، روابط Wi-Fi، وأكواد الدفع أو النصوص المشبوهة.',
-        'عرض نصي آمن للمحتوى مع خيار النسخ أو المراجعة قبل أي إجراء.'
-      ],
-      en: [
-        'Decode QR payloads locally from uploaded images or camera without auto-redirecting.',
-        'Inspect hidden shorteners, Wi-Fi payloads, and payment/URI schemes safely.',
-        'Present raw decoded content for safe manual review.'
-      ]
-    }
+    techTag: 'jsQR • OpenPhish • Safe Trace'
   }
 ];
 

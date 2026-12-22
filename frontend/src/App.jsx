@@ -20,6 +20,9 @@ import { CyberShieldLabPage } from './pages/CyberShieldLabPage';
 import { KeystrokeDnaPage } from './pages/lab/KeystrokeDnaPage';
 import { StegoVaultPage } from './pages/lab/StegoVaultPage';
 import { SonicKeyPage } from './pages/lab/SonicKeyPage';
+import { SafeQrDecoderPage } from './pages/lab/SafeQrDecoderPage';
+import { ExifStripperPage } from './pages/lab/ExifStripperPage';
+import { VoiceDeepfakeLabPage } from './pages/lab/VoiceDeepfakeLabPage';
 import { LabToolUpcomingPage } from './pages/lab/LabToolUpcomingPage';
 import { SonicReceiverPage } from './pages/SonicReceiverPage';
 import { AiAnalystPage } from './pages/AiAnalystPage';
@@ -81,6 +84,9 @@ export default function App() {
             <Route path="lab/keystroke-dna" element={<KeystrokeDnaPage />} />
             <Route path="lab/stego-vault" element={<StegoVaultPage />} />
             <Route path="lab/sonic-key" element={<SonicKeyPage />} />
+            <Route path="lab/safe-qr" element={<SafeQrDecoderPage />} />
+            <Route path="lab/exif-stripper" element={<ExifStripperPage />} />
+            <Route path="lab/voice-deepfake" element={<VoiceDeepfakeLabPage />} />
             <Route path="lab/upcoming/:toolId" element={<LabToolUpcomingPage />} />
             <Route path="website-scanner" element={<WebsiteScannerPage />} />
             <Route path="password-security" element={<PasswordSecurityPage />} />
