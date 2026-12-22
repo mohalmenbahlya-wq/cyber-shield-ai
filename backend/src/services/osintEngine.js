@@ -328,13 +328,21 @@ function buildUsernamePlatforms(u) {
       profileUrl: `https://pypi.org/user/${enc}/`,
       check: async (fetchImpl) => {
         const res = await fetchImpl(`https://pypi.org/user/${enc}/`, {
-          method: 'HEAD',
-          headers: { 'User-Agent': UA },
+          method: 'GET',
+          headers: { 'User-Agent': UA, Accept: 'text/html' },
           signal: AbortSignal.timeout(5000)
         });
         if (res.status === 404) return { status: 'not_found', matchScore: 0 };
-        if (res.status === 200) return { status: 'probable', matchScore: 84, note: 'HTTP 200 confirmed on PyPI profile endpoint.' };
-        return { status: 'unverified', matchScore: 0, note: `HTTP ${res.status} — verify manually.` };
+        const html = await res.text().catch(() => '');
+        if (!res.ok) return { status: 'unverified', matchScore: 0, note: `HTTP ${res.status}` };
+        // PyPI Fastly bot-challenge returns 200 OK without real profile markup!
+        if (/Client Challenge|Making sure you're not a bot|Page Not Found/i.test(html)) {
+          return { status: 'unverified', matchScore: 0, note: 'Protected by bot challenge — cannot confirm automatically.' };
+        }
+        if (/author-profile__name|profile-section/i.test(html) && html.toLowerCase().includes(u.toLowerCase())) {
+          return { status: 'confirmed', matchScore: 93, note: 'Verified PyPI author profile HTML.' };
+        }
+        return { status: 'unverified', matchScore: 0, note: 'Could not confirm profile markup.' };
       }
     },
     {
@@ -389,7 +397,7 @@ export function getOsintProvidersStatus() {
 async function runSingleIndexQuery(dork, serpKey, braveKey, fetchImpl) {
   if (serpKey) {
     const r = await safeFetchJson(
-      `https://serpapi.com/search.json?engine=google&q=${encodeURIComponent(dork)}&num=12&api_key=${encodeURIComponent(serpKey)}`,
+      `https://serpapi.com/search.json?engine=google&q=${encodeURIComponent(dork)}&num=10&api_key=${encodeURIComponent(serpKey)}`,
       { fetchImpl, timeoutMs: 11000 }
     );
     if (!r.ok || !Array.isArray(r.json?.organic_results)) {
@@ -430,19 +438,33 @@ async function querySocialSearchIndex(username, fetchImpl = fetch) {
   if (!serpKey && !braveKey) return { provider: 'none', status: 'api_key_required', hits: [] };
 
   const provider = serpKey ? 'serpapi' : 'brave';
-  const dorkA = `"${username}" (site:instagram.com OR site:tiktok.com OR site:x.com OR site:twitter.com OR site:facebook.com OR site:snapchat.com/add OR site:threads.net OR site:pinterest.com OR site:twitch.tv)`;
-  const dorkB = `"${username}" (site:linkedin.com/in OR site:youtube.com OR site:t.me OR site:medium.com OR site:behance.net OR site:dribbble.com OR site:soundcloud.com OR site:open.spotify.com/user)`;
+  // Keep site: OR chains SHORT (Google silently returns 0 results when too many site: operators are combined!)
+  const dorkSocial = `"${username}" (site:instagram.com OR site:tiktok.com OR site:x.com OR site:twitter.com OR site:facebook.com OR site:linkedin.com/in)`;
+  const dorkExtended = `"${username}" (site:youtube.com OR site:t.me OR site:snapchat.com OR site:threads.net OR site:behance.net OR site:pinterest.com)`;
 
   try {
     const [resA, resB] = await Promise.all([
-      runSingleIndexQuery(dorkA, serpKey, braveKey, fetchImpl),
-      runSingleIndexQuery(dorkB, serpKey, braveKey, fetchImpl)
+      runSingleIndexQuery(dorkSocial, serpKey, braveKey, fetchImpl),
+      runSingleIndexQuery(dorkExtended, serpKey, braveKey, fetchImpl)
     ]);
-    const combined = [...resA.hits, ...resB.hits];
+    let combined = [...resA.hits, ...resB.hits];
+
+    // If strict quoted site: queries return 0 hits (common for underscores/numbers like 800o_800o),
+    // run 1 clean unquoted broad search so Google returns real indexed social profiles!
+    if (combined.length === 0) {
+      const broadRes = await runSingleIndexQuery(`"${username}"`, serpKey, braveKey, fetchImpl);
+      if (broadRes.hits.length > 0) {
+        combined = broadRes.hits;
+      } else {
+        const unquoted = await runSingleIndexQuery(username, serpKey, braveKey, fetchImpl);
+        combined = unquoted.hits;
+      }
+    }
+
     const okCount = (resA.status === 'ok' ? 1 : 0) + (resB.status === 'ok' ? 1 : 0);
     return {
       provider,
-      status: okCount > 0 ? 'ok' : (resA.status || resB.status || 'error'),
+      status: okCount > 0 || combined.length > 0 ? 'ok' : (resA.status || resB.status || 'error'),
       hits: combined
     };
   } catch (err) {
