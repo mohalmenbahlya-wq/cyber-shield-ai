@@ -144,7 +144,7 @@ export function AppShell() {
         <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 px-1">
           <span className="flex items-center gap-1.5">
             <span className={`w-2 h-2 rounded-full ${apiHealthy ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-            {apiHealthy ? t.nav.systemStatus : 'API Offline'}
+            {apiHealthy ? t.nav.systemStatus : (lang === 'ar' ? 'الخادم غير متصل' : 'API Offline')}
           </span>
           <span className="font-mono">v1.0</span>
         </div>

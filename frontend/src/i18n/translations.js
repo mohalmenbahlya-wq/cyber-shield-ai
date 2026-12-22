@@ -27,7 +27,7 @@ export const translations = {
       backToLanding: 'Landing Page',
       modulesGroup: 'Security Modules',
       overviewGroup: 'Command Center',
-      systemStatus: 'API Connected (Demo)',
+      systemStatus: 'API Connected (Live)',
       searchPlaceholder: 'Search modules, CVEs, or playbooks...'
     },
     landing: {
@@ -51,7 +51,7 @@ export const translations = {
       hybridHeading: 'Built for Modern Security Teams',
       hybridDesc:
         'Switch seamlessly between Deep Navy Command Mode and Hybrid Light Executive Mode, with instant English and Arabic RTL localization across every screen.',
-      footerText: '© 2026 CYBER SHIELD AI — Demonstration Cybersecurity SaaS Architecture.'
+      footerText: '© 2026 CYBER SHIELD AI — Integrated Cybersecurity SaaS Platform.'
     },
     dashboard: {
       title: 'Security Command Dashboard',
@@ -111,7 +111,7 @@ export const translations = {
       backToLanding: 'الصفحة التعريفية',
       modulesGroup: 'الوحدات الأمنية',
       overviewGroup: 'مركز القيادة',
-      systemStatus: 'الخادم متصل (تجريبي)',
+      systemStatus: 'الخادم متصل (مباشر)',
       searchPlaceholder: 'ابحث عن وحدة، ثغرة، أو خطة استجابة...'
     },
     landing: {
@@ -135,7 +135,7 @@ export const translations = {
       hybridHeading: 'مصممة لفرق الأمن الحديثة',
       hybridDesc:
         'بدّل بسلاسة بين الوضع الداكن البحري العميق والوضع الفاتح الهجين، مع دعم فوري للغتين العربية (RTL) والإنكليزية في جميع الصفحات.',
-      footerText: '© 2026 CYBER SHIELD AI — منصة أمن سيبراني تجريبية بتصميم SaaS متكامل.'
+      footerText: '© 2026 CYBER SHIELD AI — منصة أمن سيبراني متكاملة بتصميم SaaS.'
     },
     dashboard: {
       title: 'لوحة قيادة الأمان الرئيسية',
