@@ -121,7 +121,7 @@ export function SonicReceiverPage() {
               <Crown className="w-5 h-5 text-amber-300" />
             </div>
             <div>
-              <p className="text-xs font-extrabold tracking-widest text-amber-300 uppercase">PROJECT OMEGA</p>
+              <p className="text-xs font-extrabold tracking-widest text-amber-300 uppercase">CYBER SHIELD LAB</p>
               <h1 className="text-base font-bold">مُستقبل المفتاح الصوتي 16-FSK</h1>
             </div>
           </div>

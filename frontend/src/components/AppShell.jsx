@@ -13,7 +13,7 @@ import {
   Share2,
   Usb,
   Radar,
-  Crown,
+  FlaskConical,
   Bot,
   Sun,
   Moon,
@@ -41,8 +41,7 @@ export function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
   const isSimulatedRoute = location.pathname === '/app/ethical-hacking';
-  const hideFloatingChat =
-    location.pathname === '/app/ai-analyst' || location.pathname === '/app/project-omega';
+  const hideFloatingChat = location.pathname === '/app/ai-analyst';
 
   useEffect(() => {
     apiGet('/health')
@@ -52,7 +51,7 @@ export function AppShell() {
 
   const navItems = [
     { to: '/app', label: t.nav.dashboard, icon: LayoutDashboard, end: true, group: 'overview' },
-    { to: '/app/project-omega', label: t.nav.projectOmega || 'PROJECT OMEGA', icon: Crown, group: 'overview' },
+    { to: '/app/cyber-shield-lab', label: t.nav.cyberShieldLab || 'Cyber Shield Lab', icon: FlaskConical, group: 'overview' },
     { to: '/app/ai-analyst', label: t.nav.aiAnalyst || 'AI Security Brain', icon: Bot, group: 'overview' },
     { to: '/app/website-scanner', label: t.nav.websiteScanner, icon: Globe, group: 'modules' },
     { to: '/app/password-security', label: t.nav.passwordSecurity, icon: KeyRound, group: 'modules' },

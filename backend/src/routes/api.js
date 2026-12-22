@@ -23,11 +23,10 @@ import {
   DEEP_SCAN_STAGES,
   checkWebsiteScannerRateLimit
 } from '../services/websiteScanner.js';
-import { generatePassiveScanPdf, generateIpReputationPdf, generateTargetLinkPdf, generateUsbInspectionPdf, generatePasswordSecurityPdf, generateIraqCtiPdf, generateOmegaInspectorPdf } from '../services/pdfReport.js';
+import { generatePassiveScanPdf, generateIpReputationPdf, generateTargetLinkPdf, generateUsbInspectionPdf, generatePasswordSecurityPdf, generateIraqCtiPdf } from '../services/pdfReport.js';
 import {
   buildKeystrokeProfile,
   evaluateKeystrokeDuel,
-  runInspector360,
   issueSonicSession,
   getSonicSession,
   verifySonicCode
@@ -1053,7 +1052,7 @@ router.get('/usb-inspector/agent-launcher', (_req, res) => {
   return res.send(bat);
 });
 
-// PROJECT OMEGA v2 — Keystroke DNA, AI 360° Inspector & Air-Gapped Sonic Key
+// Cyber Shield Lab — Independent Advanced Tool Engines (Keystroke DNA & Air-Gap Sonic Key)
 router.post('/omega/keystroke/enroll', (req, res) => {
   try {
     const profile = buildKeystrokeProfile(req.body?.samples, req.body?.phrase, req.body?.subjectLabel);
@@ -1074,50 +1073,6 @@ router.post('/omega/keystroke/duel', (req, res) => {
     return res.json({ duel });
   } catch (err) {
     return res.status(err.statusCode || 400).json({ error: err.message || 'Keystroke duel failed.' });
-  }
-});
-
-router.post('/omega/inspector/scan', async (req, res) => {
-  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
-  const rl = checkWebsiteScannerRateLimit(clientIp);
-  if (!rl.ok) {
-    res.setHeader('Retry-After', String(rl.retryAfterSeconds));
-    return res.status(429).json({ error: `Rate limit reached. Retry in ${rl.retryAfterSeconds}s.` });
-  }
-  try {
-    const report = await runInspector360({
-      target: req.body?.target,
-      lang: req.body?.lang === 'en' ? 'en' : 'ar',
-      style: req.body?.style === 'formal' ? 'formal' : 'iraqi'
-    });
-    recordLiveActivity({
-      moduleEn: 'OMEGA 360° Inspector',
-      moduleAr: 'محقق أوميغا 360°',
-      route: '/app/project-omega',
-      target: report.target,
-      status: report.grade ? `Grade ${report.grade}` : report.verdict,
-      severity: report.score !== null && report.score < 50 ? 'high' : 'low'
-    });
-    return res.json({ report });
-  } catch (err) {
-    return res.status(err.statusCode || 400).json({ error: err.message || '360° inspection failed.' });
-  }
-});
-
-router.post('/omega/inspector/pdf', async (req, res) => {
-  const report = req.body?.report;
-  if (!report || !report.target) {
-    return res.status(400).json({ error: 'Valid 360° inspection report is required.' });
-  }
-  try {
-    const pdfBuffer = await generateOmegaInspectorPdf(report);
-    const safeName = String(report.reportId || 'report').replace(/[^a-zA-Z0-9_-]/g, '_');
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="CyberShieldAI-OMEGA360-${safeName}.pdf"`);
-    res.setHeader('Content-Length', pdfBuffer.length);
-    return res.send(pdfBuffer);
-  } catch (err) {
-    return res.status(500).json({ error: err.message || 'Failed to generate PDF report.' });
   }
 });
 

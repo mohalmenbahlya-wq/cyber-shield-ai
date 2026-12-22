@@ -1,83 +1,68 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-
-const {
+import {
   buildKeystrokeProfile,
   evaluateKeystrokeDuel,
-  detectInspectorTargetType,
   computeCrc8,
   issueSonicSession,
   getSonicSession,
-  verifySonicCode,
-  runInspector360
-} = await import('../src/services/omegaEngine.js');
-const { generateOmegaInspectorPdf } = await import('../src/services/pdfReport.js');
+  verifySonicCode
+} from '../src/services/omegaEngine.js';
 
 test('Keystroke DNA matches genuine typist and catches impostor even with exact text', () => {
-  const phrase = 'iraq cyber shield';
-  const baseDwell = [85, 72, 90, 68, 110, 78, 84, 70, 95, 76, 88, 92, 69, 82, 74, 80, 91];
-  const baseFlight = [120, 145, 110, 210, 130, 115, 140, 125, 220, 118, 135, 128, 142, 112, 130, 119];
+  const phrase = 'cyber shield iraq 2026';
+  const samples = [
+    { dwellMs: [82, 91, 78, 86, 94, 88, 79, 85], flightMs: [110, 125, 98, 130, 115, 108, 122] },
+    { dwellMs: [85, 89, 80, 84, 92, 90, 81, 86], flightMs: [112, 122, 102, 128, 118, 105, 120] },
+    { dwellMs: [80, 93, 77, 88, 95, 86, 78, 84], flightMs: [108, 126, 99, 133, 114, 110, 124] }
+  ];
+  const profile = buildKeystrokeProfile(samples, phrase, 'Muhaimin');
+  assert.equal(profile.samplesCount, 3);
 
-  const profile = buildKeystrokeProfile(
-    [
-      { dwellMs: baseDwell, flightMs: baseFlight },
-      { dwellMs: baseDwell.map((n) => n + 5), flightMs: baseFlight.map((n) => n - 6) },
-      { dwellMs: baseDwell.map((n) => n - 4), flightMs: baseFlight.map((n) => n + 7) }
-    ],
-    phrase,
-    'Judge Alpha'
-  );
-
-  const match = evaluateKeystrokeDuel(profile, {
-    challengerLabel: 'Judge Alpha Again',
+  const genuine = evaluateKeystrokeDuel(profile, {
+    challengerLabel: 'Muhaimin',
     typedText: phrase,
-    dwellMs: baseDwell.map((n) => n + 3),
-    flightMs: baseFlight.map((n) => n - 4)
+    dwellMs: [83, 90, 79, 87, 93, 87, 80, 85],
+    flightMs: [111, 123, 100, 129, 116, 107, 121]
   });
-  assert.equal(match.verdict, 'match');
-  assert.ok(match.similarityScore >= 68);
+  assert.equal(genuine.verdict, 'match');
+  assert.ok(genuine.similarityScore >= 75);
 
   const impostor = evaluateKeystrokeDuel(profile, {
-    challengerLabel: 'Challenger',
+    challengerLabel: 'Judge',
     typedText: phrase,
-    dwellMs: baseDwell.map((n, i) => (i % 2 === 0 ? n * 2.4 : n * 0.45)),
-    flightMs: baseFlight.map((n, i) => (i % 2 === 0 ? n * 2.8 : n * 0.4))
+    dwellMs: [220, 260, 240, 215, 290, 250, 230, 275],
+    flightMs: [340, 390, 360, 410, 380, 355, 405]
   });
-  assert.equal(impostor.phraseMatched, true);
   assert.equal(impostor.verdict, 'impostor');
-});
+  assert.ok(impostor.impostorRisk >= 60);
 
-test('detectInspectorTargetType detects website, IP, and SHA-256 hash cleanly', () => {
-  assert.equal(detectInspectorTargetType('uomus.edu.iq').type, 'website');
-  assert.equal(detectInspectorTargetType('https://example.com').type, 'website');
-  assert.equal(detectInspectorTargetType('8.8.8.8').type, 'ip');
-  assert.equal(detectInspectorTargetType('a'.repeat(64)).type, 'hash');
-  assert.throws(() => detectInspectorTargetType(''));
+  const wrongText = evaluateKeystrokeDuel(profile, {
+    challengerLabel: 'Typo',
+    typedText: 'wrong phrase text',
+    dwellMs: [83, 90, 79, 87, 93, 87, 80, 85],
+    flightMs: [111, 123, 100, 129, 116, 107, 121]
+  });
+  assert.equal(wrongText.verdict, 'wrong_phrase');
+  assert.equal(wrongText.phraseMatched, false);
 });
 
 test('Air-gap Sonic session lifecycle issues, checks CRC-8, rejects mismatch, and verifies match', () => {
-  const s = issueSonicSession();
-  assert.ok(s.sid.startsWith('SNC-'));
-  assert.equal(s.code.length, 6);
-  assert.equal(s.crc8, computeCrc8(s.code));
-  assert.equal(getSonicSession(s.sid).code, s.code);
+  const session = issueSonicSession();
+  assert.match(session.sid, /^SNC-[0-9A-F]{6}$/);
+  assert.match(session.code, /^[0-9A-F]{6}$/);
+  assert.equal(session.crc8, computeCrc8(session.code));
+  assert.equal(session.frameHex, `${session.code}${session.crc8}`);
 
-  const bad = verifySonicCode({ sid: s.sid, decodedCode: '000000' });
+  const fetched = getSonicSession(session.sid);
+  assert.equal(fetched.code, session.code);
+
+  const wrongCode = session.code === '000000' ? 'FFFFFF' : '000000';
+  const bad = verifySonicCode({ sid: session.sid, decodedCode: wrongCode, snrDb: 12, receiverLabel: 'Test' });
   assert.equal(bad.verified, false);
 
-  const good = verifySonicCode({ sid: s.sid, decodedCode: s.code, snrDb: 17.5, receiverLabel: 'Dr. Ali' });
+  const good = verifySonicCode({ sid: session.sid, decodedCode: session.code, snrDb: 26.4, receiverLabel: 'Lab Receiver' });
   assert.equal(good.verified, true);
   assert.equal(good.verifiedCount, 1);
-  assert.equal(good.lastVerified.receiverLabel, 'Dr. Ali');
-});
-
-test('runInspector360 inspects private IP cleanly and generates a valid PDF buffer', async () => {
-  const report = await runInspector360({ target: '192.168.1.1', lang: 'ar', style: 'iraqi' });
-  assert.equal(report.targetType, 'ip');
-  assert.ok(report.graph.nodes.length >= 2);
-  assert.ok(report.aiBrief.length > 5);
-
-  const pdfBuffer = await generateOmegaInspectorPdf(report);
-  assert.ok(pdfBuffer.length > 4000);
-  assert.equal(pdfBuffer.subarray(0, 4).toString('ascii'), '%PDF');
+  assert.equal(good.lastVerified.snrDb, 26.4);
 });

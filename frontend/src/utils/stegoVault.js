@@ -225,7 +225,7 @@ export function generateSampleCoverDataUrl() {
   ctx.font = '600 13px monospace';
   ctx.fillStyle = 'rgba(226,232,240,0.48)';
   ctx.textAlign = 'center';
-  ctx.fillText('PROJECT OMEGA • COVER SAMPLE 960×540 • LOSS-LESS PNG', w / 2, h - 22);
+  ctx.fillText('CYBER SHIELD LAB • COVER SAMPLE 960×540 • LOSSLESS PNG', w / 2, h - 22);
 
   return canvas.toDataURL('image/png');
 }

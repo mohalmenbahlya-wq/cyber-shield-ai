@@ -16,7 +16,11 @@ import { TargetLinkPage } from './pages/TargetLinkPage';
 import { TargetConsentPage } from './pages/TargetConsentPage';
 import { UsbInspectorPage } from './pages/UsbInspectorPage';
 import { IraqThreatMapPage } from './pages/IraqThreatMapPage';
-import { ProjectOmegaPage } from './pages/ProjectOmegaPage';
+import { CyberShieldLabPage } from './pages/CyberShieldLabPage';
+import { KeystrokeDnaPage } from './pages/lab/KeystrokeDnaPage';
+import { StegoVaultPage } from './pages/lab/StegoVaultPage';
+import { SonicKeyPage } from './pages/lab/SonicKeyPage';
+import { LabToolUpcomingPage } from './pages/lab/LabToolUpcomingPage';
 import { SonicReceiverPage } from './pages/SonicReceiverPage';
 import { AiAnalystPage } from './pages/AiAnalystPage';
 
@@ -72,7 +76,12 @@ export default function App() {
           <Route path="/sonic-rx" element={<SonicReceiverPage />} />
           <Route path="/app" element={<AppShell />}>
             <Route index element={<DashboardPage />} />
-            <Route path="project-omega" element={<ProjectOmegaPage />} />
+            <Route path="cyber-shield-lab" element={<CyberShieldLabPage />} />
+            <Route path="project-omega" element={<Navigate to="/app/cyber-shield-lab" replace />} />
+            <Route path="lab/keystroke-dna" element={<KeystrokeDnaPage />} />
+            <Route path="lab/stego-vault" element={<StegoVaultPage />} />
+            <Route path="lab/sonic-key" element={<SonicKeyPage />} />
+            <Route path="lab/upcoming/:toolId" element={<LabToolUpcomingPage />} />
             <Route path="website-scanner" element={<WebsiteScannerPage />} />
             <Route path="password-security" element={<PasswordSecurityPage />} />
             <Route path="phishing-analyzer" element={<PhishingAnalyzerPage />} />
