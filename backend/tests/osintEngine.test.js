@@ -32,7 +32,7 @@ test('Username OSINT rejects invalid handles and distinguishes confirmed, not_fo
   const filtered = await runUsernameOsint({ username: 'testuser', includeUnverified: false, fetchImpl: mockFetch });
   assert.ok(filtered.results.every((r) => r.status === 'confirmed' || r.status === 'probable'));
 
-  // Test SERPAPI_API_KEY indexed social hit upgrading Instagram to probable (88%)
+  // Test SERPAPI_API_KEY indexed social hit upgrading Instagram & TikTok to probable (92%) + stats extraction!
   const prevSerp = process.env.SERPAPI_API_KEY;
   process.env.SERPAPI_API_KEY = 'test_serp_key';
   try {
@@ -43,18 +43,34 @@ test('Username OSINT rejects invalid handles and distinguishes confirmed, not_fo
           status: 200,
           text: async () => JSON.stringify({
             organic_results: [
-              { title: 'Test User (@testuser) • Instagram', link: 'https://www.instagram.com/testuser/', snippet: 'Official profile' }
+              {
+                title: 'Test User (@testuser) • Instagram',
+                link: 'https://www.instagram.com/testuser/',
+                snippet: '12.5K Followers, 340 Following, 89 Posts - Security Researcher'
+              },
+              {
+                title: 'Test User (@testuser) | TikTok',
+                link: 'https://www.tiktok.com/@testuser',
+                snippet: '4.2K Followers • Tech clips'
+              }
             ]
           })
         };
       }
       return { ok: false, status: 404, text: async () => '' };
     };
-    const serpRes = await runUsernameOsint({ username: 'testuser', includeUnverified: true, fetchImpl: serpFetch });
-    const ig = serpRes.results.find((r) => r.platform === 'Instagram');
+    const serpRes = await runUsernameOsint({ username: 'testuser', includeUnverified: false, fetchImpl: serpFetch });
+    assert.equal(serpRes.summary.totalChecked, 30);
+    const ig = serpRes.found.find((r) => r.platform === 'Instagram');
+    const tt = serpRes.found.find((r) => r.platform === 'TikTok');
     assert.equal(ig.status, 'probable');
-    assert.equal(ig.matchScore, 88);
-    assert.equal(ig.verificationMode, 'index_serpapi');
+    assert.equal(ig.matchScore, 92);
+    assert.equal(ig.meta.followersText, '12.5K');
+    assert.equal(ig.meta.postsText, '89');
+    assert.equal(tt.status, 'probable');
+    assert.equal(tt.meta.followersText, '4.2K');
+    // Zero not_found cards leaked into `found`!
+    assert.ok(serpRes.results.every((r) => r.status === 'confirmed' || r.status === 'probable'));
   } finally {
     if (prevSerp !== undefined) process.env.SERPAPI_API_KEY = prevSerp;
     else delete process.env.SERPAPI_API_KEY;

@@ -1,6 +1,8 @@
 import exifr from 'exifr';
 
-// Browser-side Image Intelligence helper (EXIF + SHA-256 + 64-bit dHash perceptual fingerprint)
+// Browser-side Image Intelligence Engine
+// Includes: Real EXIF/GPS, SHA-256, 64-bit Perceptual dHash, 2-image Similarity Comparator,
+// and real Error Level Analysis (ELA) tampering heatmap!
 // STRICT PRIVACY: ZERO facial recognition, person identification, or external auto-upload!
 
 async function computeSha256Hex(arrayBuffer) {
@@ -20,7 +22,6 @@ function loadImage(url) {
   });
 }
 
-// 64-bit perceptual difference hash (dHash) on a 9×8 grayscale canvas
 function computeDHashFromImg(img) {
   const c = document.createElement('canvas');
   c.width = 9;
@@ -45,6 +46,83 @@ function computeDHashFromImg(img) {
   return hex.toUpperCase();
 }
 
+export function compareDHashes(hexA, hexB) {
+  const a = String(hexA || '').toUpperCase().replace(/[^0-9A-F]/g, '');
+  const b = String(hexB || '').toUpperCase().replace(/[^0-9A-F]/g, '');
+  if (a.length !== 16 || b.length !== 16) return null;
+  let dist = 0;
+  for (let i = 0; i < 16; i += 1) {
+    let x = parseInt(a[i], 16) ^ parseInt(b[i], 16);
+    while (x) {
+      dist += x & 1;
+      x >>= 1;
+    }
+  }
+  const similarityPct = Math.round(((64 - dist) / 64) * 100);
+  return { hammingDistance: dist, similarityPct };
+}
+
+// Real Error Level Analysis (ELA) — re-saves image at JPEG Q=90 and highlights pixel-level compression deltas
+async function computeErrorLevelAnalysis(img, maxDim = 900) {
+  const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+  const w = Math.max(32, Math.round((img.naturalWidth || 320) * scale));
+  const h = Math.max(32, Math.round((img.naturalHeight || 240) * scale));
+
+  const origCanvas = document.createElement('canvas');
+  origCanvas.width = w;
+  origCanvas.height = h;
+  const origCtx = origCanvas.getContext('2d', { willReadFrequently: true });
+  origCtx.drawImage(img, 0, 0, w, h);
+  const origData = origCtx.getImageData(0, 0, w, h).data;
+
+  const resavedUrl = origCanvas.toDataURL('image/jpeg', 0.9);
+  const resavedImg = await loadImage(resavedUrl);
+  const reCanvas = document.createElement('canvas');
+  reCanvas.width = w;
+  reCanvas.height = h;
+  const reCtx = reCanvas.getContext('2d', { willReadFrequently: true });
+  reCtx.drawImage(resavedImg, 0, 0, w, h);
+  const reData = reCtx.getImageData(0, 0, w, h).data;
+
+  const elaCanvas = document.createElement('canvas');
+  elaCanvas.width = w;
+  elaCanvas.height = h;
+  const elaCtx = elaCanvas.getContext('2d');
+  const elaImg = elaCtx.createImageData(w, h);
+  const out = elaImg.data;
+
+  const amplify = 14;
+  let sumErr = 0;
+  let maxErr = 0;
+  let hotspots = 0;
+  const pixelCount = w * h;
+
+  for (let i = 0; i < origData.length; i += 4) {
+    const dr = Math.abs(origData[i] - reData[i]);
+    const dg = Math.abs(origData[i + 1] - reData[i + 1]);
+    const db = Math.abs(origData[i + 2] - reData[i + 2]);
+    const avg = (dr + dg + db) / 3;
+    sumErr += avg;
+    if (avg > maxErr) maxErr = avg;
+    if (avg > 12) hotspots += 1;
+
+    out[i] = Math.min(255, dr * amplify);
+    out[i + 1] = Math.min(255, dg * amplify);
+    out[i + 2] = Math.min(255, db * amplify);
+    out[i + 3] = 255;
+  }
+
+  elaCtx.putImageData(elaImg, 0, 0);
+  return {
+    elaDataUrl: elaCanvas.toDataURL('image/png'),
+    meanError: Number((sumErr / pixelCount).toFixed(2)),
+    maxError: Number(maxErr.toFixed(1)),
+    hotspotPct: Number(((hotspots / pixelCount) * 100).toFixed(2)),
+    width: w,
+    height: h
+  };
+}
+
 export async function analyzeLocalImageOsint(file) {
   if (!file || !file.type.startsWith('image/')) {
     throw new Error('يرجى رفع ملف صورة صالح (JPG, PNG, WebP, TIFF).');
@@ -59,10 +137,12 @@ export async function analyzeLocalImageOsint(file) {
 
   let dimensions = { width: null, height: null };
   let dHash = null;
+  let ela = null;
   try {
     const img = await loadImage(previewUrl);
     dimensions = { width: img.naturalWidth, height: img.naturalHeight };
     dHash = computeDHashFromImg(img);
+    ela = await computeErrorLevelAnalysis(img);
   } catch {
     // Non-renderable (e.g. TIFF in Chromium) — still parse EXIF cleanly
   }
@@ -92,6 +172,7 @@ export async function analyzeLocalImageOsint(file) {
     dimensions,
     sha256,
     dHash,
+    ela,
     previewUrl,
     metadata: {
       make: rawMeta?.Make || null,

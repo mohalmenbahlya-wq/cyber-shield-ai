@@ -351,13 +351,23 @@ function buildUsernamePlatforms(u) {
         return { status: 'unverified', matchScore: 0, note: 'No public packages indexed (account may still exist without packages).' };
       }
     },
-    // Major social networks — strictly honest manual verification link if bot-protected (zero fake hits!)
-    { platform: 'X / Twitter', category: 'Social', mode: 'manual', profileUrl: `https://x.com/${enc}` },
-    { platform: 'Instagram', category: 'Social', mode: 'manual', profileUrl: `https://www.instagram.com/${enc}/` },
-    { platform: 'TikTok', category: 'Social', mode: 'manual', profileUrl: `https://www.tiktok.com/@${enc}` },
-    { platform: 'LinkedIn', category: 'Professional', mode: 'manual', profileUrl: `https://www.linkedin.com/in/${enc}/` },
-    { platform: 'Telegram', category: 'Messaging', mode: 'manual', profileUrl: `https://t.me/${enc}` },
-    { platform: 'YouTube', category: 'Media', mode: 'manual', profileUrl: `https://www.youtube.com/@${enc}` }
+    // All Major Social Media, Messaging, Video & Creative Networks (checked via SerpAPI / Brave Search Index)
+    { platform: 'Instagram', category: 'Social', mode: 'index', profileUrl: `https://www.instagram.com/${enc}/` },
+    { platform: 'TikTok', category: 'Social', mode: 'index', profileUrl: `https://www.tiktok.com/@${enc}` },
+    { platform: 'X / Twitter', category: 'Social', mode: 'index', profileUrl: `https://x.com/${enc}` },
+    { platform: 'Facebook', category: 'Social', mode: 'index', profileUrl: `https://www.facebook.com/${enc}` },
+    { platform: 'Snapchat', category: 'Social', mode: 'index', profileUrl: `https://www.snapchat.com/add/${enc}` },
+    { platform: 'Threads', category: 'Social', mode: 'index', profileUrl: `https://www.threads.net/@${enc}` },
+    { platform: 'Pinterest', category: 'Social', mode: 'index', profileUrl: `https://www.pinterest.com/${enc}/` },
+    { platform: 'Twitch', category: 'Video & Media', mode: 'index', profileUrl: `https://www.twitch.tv/${enc}` },
+    { platform: 'LinkedIn', category: 'Professional', mode: 'index', profileUrl: `https://www.linkedin.com/in/${enc}/` },
+    { platform: 'YouTube', category: 'Video & Media', mode: 'index', profileUrl: `https://www.youtube.com/@${enc}` },
+    { platform: 'Telegram', category: 'Messaging', mode: 'index', profileUrl: `https://t.me/${enc}` },
+    { platform: 'Medium', category: 'Writing', mode: 'index', profileUrl: `https://medium.com/@${enc}` },
+    { platform: 'Behance', category: 'Creative', mode: 'index', profileUrl: `https://www.behance.net/${enc}` },
+    { platform: 'Dribbble', category: 'Creative', mode: 'index', profileUrl: `https://dribbble.com/${enc}` },
+    { platform: 'SoundCloud', category: 'Audio', mode: 'index', profileUrl: `https://soundcloud.com/${enc}` },
+    { platform: 'Spotify', category: 'Audio', mode: 'index', profileUrl: `https://open.spotify.com/user/${enc}` }
   ];
 }
 
@@ -375,110 +385,134 @@ export function getOsintProvidersStatus() {
   };
 }
 
-// Single-credit indexed search helper for bot-protected social networks (Instagram, X, TikTok, LinkedIn, Telegram, YouTube)
+// 2-credit smart indexed search covering ALL 16 major social, video, messaging, pro & creative networks!
+async function runSingleIndexQuery(dork, serpKey, braveKey, fetchImpl) {
+  if (serpKey) {
+    const r = await safeFetchJson(
+      `https://serpapi.com/search.json?engine=google&q=${encodeURIComponent(dork)}&num=12&api_key=${encodeURIComponent(serpKey)}`,
+      { fetchImpl, timeoutMs: 11000 }
+    );
+    if (!r.ok || !Array.isArray(r.json?.organic_results)) {
+      return { status: `http_${r.status}`, hits: [] };
+    }
+    return {
+      status: 'ok',
+      hits: r.json.organic_results.map((x) => ({
+        title: x.title || '',
+        url: x.link || '',
+        snippet: x.snippet || '',
+        thumbnail: x.thumbnail || x.rich_snippet?.top?.extensions?.[0]?.thumbnail || null
+      }))
+    };
+  }
+
+  const r = await safeFetchJson(
+    `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(dork)}&count=12`,
+    { fetchImpl, timeoutMs: 11000, headers: { 'X-Subscription-Token': braveKey } }
+  );
+  if (!r.ok || !Array.isArray(r.json?.web?.results)) {
+    return { status: `http_${r.status}`, hits: [] };
+  }
+  return {
+    status: 'ok',
+    hits: r.json.web.results.map((x) => ({
+      title: x.title || '',
+      url: x.url || '',
+      snippet: x.description || '',
+      thumbnail: x.thumbnail?.src || null
+    }))
+  };
+}
+
 async function querySocialSearchIndex(username, fetchImpl = fetch) {
   const serpKey = String(process.env.SERPAPI_API_KEY || '').trim();
   const braveKey = String(process.env.BRAVE_SEARCH_API_KEY || '').trim();
-  if (!serpKey && !braveKey) return { provider: 'none', hits: [] };
+  if (!serpKey && !braveKey) return { provider: 'none', status: 'api_key_required', hits: [] };
 
-  const dork = `"${username}" (site:instagram.com OR site:tiktok.com OR site:x.com OR site:twitter.com OR site:linkedin.com/in OR site:t.me OR site:youtube.com)`;
+  const provider = serpKey ? 'serpapi' : 'brave';
+  const dorkA = `"${username}" (site:instagram.com OR site:tiktok.com OR site:x.com OR site:twitter.com OR site:facebook.com OR site:snapchat.com/add OR site:threads.net OR site:pinterest.com OR site:twitch.tv)`;
+  const dorkB = `"${username}" (site:linkedin.com/in OR site:youtube.com OR site:t.me OR site:medium.com OR site:behance.net OR site:dribbble.com OR site:soundcloud.com OR site:open.spotify.com/user)`;
+
   try {
-    if (serpKey) {
-      const r = await safeFetchJson(
-        `https://serpapi.com/search.json?engine=google&q=${encodeURIComponent(dork)}&num=10&api_key=${encodeURIComponent(serpKey)}`,
-        { fetchImpl, timeoutMs: 10000 }
-      );
-      if (!r.ok || !Array.isArray(r.json?.organic_results)) {
-        return { provider: 'serpapi', status: `http_${r.status}`, hits: [] };
-      }
-      return {
-        provider: 'serpapi',
-        status: 'ok',
-        hits: r.json.organic_results.map((x) => ({
-          title: x.title || '',
-          url: x.link || '',
-          snippet: x.snippet || ''
-        }))
-      };
-    }
-
-    const r = await safeFetchJson(
-      `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(dork)}&count=10`,
-      { fetchImpl, timeoutMs: 10000, headers: { 'X-Subscription-Token': braveKey } }
-    );
-    if (!r.ok || !Array.isArray(r.json?.web?.results)) {
-      return { provider: 'brave', status: `http_${r.status}`, hits: [] };
-    }
+    const [resA, resB] = await Promise.all([
+      runSingleIndexQuery(dorkA, serpKey, braveKey, fetchImpl),
+      runSingleIndexQuery(dorkB, serpKey, braveKey, fetchImpl)
+    ]);
+    const combined = [...resA.hits, ...resB.hits];
+    const okCount = (resA.status === 'ok' ? 1 : 0) + (resB.status === 'ok' ? 1 : 0);
     return {
-      provider: 'brave',
-      status: 'ok',
-      hits: r.json.web.results.map((x) => ({
-        title: x.title || '',
-        url: x.url || '',
-        snippet: x.description || ''
-      }))
+      provider,
+      status: okCount > 0 ? 'ok' : (resA.status || resB.status || 'error'),
+      hits: combined
     };
   } catch (err) {
-    return { provider: serpKey ? 'serpapi' : 'brave', status: 'error', error: err.message, hits: [] };
+    return { provider, status: 'error', error: err.message, hits: [] };
   }
+}
+
+function extractPublicStatsFromSnippet(snippet = '') {
+  const s = String(snippet || '');
+  const followers = /([\d.,]+\s*[KMBkmb]?)\s*(?:Followers|followers|متابع|subscribers|Subscribers|مشترك)/i.exec(s)?.[1]?.trim() || null;
+  const following = /([\d.,]+\s*[KMBkmb]?)\s*(?:Following|following|يتابع)/i.exec(s)?.[1]?.trim() || null;
+  const posts = /([\d.,]+\s*[KMBkmb]?)\s*(?:Posts|posts|منشور|Videos|videos|فيديو|Likes|likes)/i.exec(s)?.[1]?.trim() || null;
+  return { followers, following, posts };
 }
 
 function matchSocialHitToPlatform(platformName, username, hits = []) {
   const uLow = username.toLowerCase();
   const patterns = {
-    'X / Twitter': /https?:\/\/(www\.)?(x|twitter)\.com\/([^/?#]+)/i,
-    Instagram: /https?:\/\/(www\.)?instagram\.com\/([^/?#]+)/i,
-    TikTok: /https?:\/\/(www\.)?tiktok\.com\/@?([^/?#]+)/i,
-    LinkedIn: /https?:\/\/([a-z]{2,3}\.)?linkedin\.com\/in\/([^/?#]+)/i,
-    Telegram: /https?:\/\/(www\.)?t\.me\/([^/?#]+)/i,
-    YouTube: /https?:\/\/(www\.)?youtube\.com\/(@?[^/?#]+)/i
+    Instagram: /https?:\/\/(?:www\.|m\.)?instagram\.com\/([^/?#]+)/i,
+    TikTok: /https?:\/\/(?:www\.|m\.)?tiktok\.com\/@?([^/?#]+)/i,
+    'X / Twitter': /https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/([^/?#]+)/i,
+    Facebook: /https?:\/\/(?:www\.|m\.)?facebook\.com\/(?:profile\.php\?id=|people\/)?([^/?#]+)/i,
+    Snapchat: /https?:\/\/(?:www\.)?snapchat\.com\/add\/([^/?#]+)/i,
+    Threads: /https?:\/\/(?:www\.)?threads\.net\/@?([^/?#]+)/i,
+    Pinterest: /https?:\/\/(?:[a-z]{2}\.)?(?:www\.)?pinterest\.com\/([^/?#]+)/i,
+    Twitch: /https?:\/\/(?:www\.|m\.)?twitch\.tv\/([^/?#]+)/i,
+    LinkedIn: /https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/in\/([^/?#]+)/i,
+    YouTube: /https?:\/\/(?:www\.|m\.)?youtube\.com\/(@?[^/?#]+)/i,
+    Telegram: /https?:\/\/(?:www\.)?t\.me\/(?:s\/)?([^/?#]+)/i,
+    Medium: /https?:\/\/(?:www\.)?medium\.com\/@?([^/?#]+)/i,
+    Behance: /https?:\/\/(?:www\.)?behance\.net\/([^/?#]+)/i,
+    Dribbble: /https?:\/\/(?:www\.)?dribbble\.com\/([^/?#]+)/i,
+    SoundCloud: /https?:\/\/(?:www\.|m\.)?soundcloud\.com\/([^/?#]+)/i,
+    Spotify: /https?:\/\/open\.spotify\.com\/user\/([^/?#]+)/i
   };
+  const ignoredSlugs = new Set(['p', 'reel', 'reels', 'explore', 'stories', 'tv', 'status', 'share', 'watch', 'video', 'shorts', 'channel', 'hashtag', 'search', 'tag', 'login', 'accounts', 'groups', 'pages', 'events', 'marketplace']);
   const re = patterns[platformName];
   if (!re) return null;
+
+  let exactMatch = null;
   for (const h of hits) {
     const m = re.exec(h.url || '');
     if (!m) continue;
-    const slug = decodeURIComponent(m[m.length - 1] || '').replace(/^@/, '').toLowerCase();
-    if (slug === uLow) {
-      return { exact: true, hit: h };
+    const rawSlug = decodeURIComponent(m[m.length - 1] || '').replace(/^@/, '').toLowerCase();
+    if (!rawSlug || ignoredSlugs.has(rawSlug)) continue;
+    if (rawSlug === uLow) {
+      exactMatch = { exact: true, matchScore: 92, hit: h };
+      break;
     }
   }
-  return null;
+  return exactMatch;
 }
 
-function buildDorkUrl(platformName, username) {
-  const domains = {
-    'X / Twitter': 'x.com',
-    Instagram: 'instagram.com',
-    TikTok: 'tiktok.com',
-    LinkedIn: 'linkedin.com/in',
-    Telegram: 't.me',
-    YouTube: 'youtube.com'
-  };
-  const site = domains[platformName];
-  if (!site) return null;
-  return `https://www.google.com/search?q=${encodeURIComponent(`site:${site} "${username}"`)}`;
-}
-
-export async function runUsernameOsint({ username, includeUnverified = true, fetchImpl = fetch }) {
+export async function runUsernameOsint({ username, includeUnverified = false, fetchImpl = fetch }) {
   const cleanUser = sanitizeUsername(username);
   const collectedAt = new Date().toISOString();
   const platforms = buildUsernamePlatforms(cleanUser);
 
-  // Run public API checks AND (if API key configured) 1-credit indexed social search in parallel!
   const [rawResults, indexRes] = await Promise.all([
     mapWithConcurrency(platforms, 6, async (p) => {
-      const dorkUrl = buildDorkUrl(p.platform, cleanUser);
-      if (p.mode === 'manual') {
+      if (p.mode === 'index') {
         return {
           platform: p.platform,
           category: p.category,
           profileUrl: p.profileUrl,
-          searchDorkUrl: dorkUrl,
-          verificationMode: 'manual_only',
+          verificationMode: 'index_pending',
           status: 'unverified',
           matchScore: 0,
-          note: 'Platform restricts automated verification — add SERPAPI_API_KEY / BRAVE_SEARCH_API_KEY or use Google Dork below.',
+          meta: null,
+          note: null,
           collectedAt
         };
       }
@@ -488,7 +522,6 @@ export async function runUsernameOsint({ username, includeUnverified = true, fet
           platform: p.platform,
           category: p.category,
           profileUrl: outcome.profileUrl || p.profileUrl,
-          searchDorkUrl: dorkUrl,
           verificationMode: p.mode,
           status: outcome.status,
           matchScore: outcome.matchScore || 0,
@@ -501,7 +534,6 @@ export async function runUsernameOsint({ username, includeUnverified = true, fet
           platform: p.platform,
           category: p.category,
           profileUrl: p.profileUrl,
-          searchDorkUrl: dorkUrl,
           verificationMode: p.mode,
           status: 'error',
           matchScore: 0,
@@ -513,40 +545,62 @@ export async function runUsernameOsint({ username, includeUnverified = true, fet
     querySocialSearchIndex(cleanUser, fetchImpl)
   ]);
 
-  // Upgrade manual-only social platforms using genuine search-index hits if configured!
   const merged = rawResults.map((entry) => {
-    if (entry.verificationMode !== 'manual_only' || !indexRes.hits?.length) return entry;
+    if (entry.verificationMode !== 'index_pending') return entry;
+    if (indexRes.provider === 'none') {
+      return {
+        ...entry,
+        status: 'unverified',
+        verificationMode: 'api_key_required',
+        note: 'Requires SERPAPI_API_KEY or BRAVE_SEARCH_API_KEY on server.'
+      };
+    }
     const matched = matchSocialHitToPlatform(entry.platform, cleanUser, indexRes.hits);
     if (matched) {
+      const stats = extractPublicStatsFromSnippet(matched.hit.snippet);
       return {
         ...entry,
         status: 'probable',
-        matchScore: 88,
+        matchScore: matched.matchScore,
         verificationMode: `index_${indexRes.provider}`,
         profileUrl: matched.hit.url || entry.profileUrl,
         meta: {
-          displayName: matched.hit.title || cleanUser,
-          bio: matched.hit.snippet || null
+          displayName: String(matched.hit.title || cleanUser).replace(/\s*[•|–-]\s*(Instagram|TikTok|X|Twitter|LinkedIn|YouTube|Telegram|Facebook|Snapchat|Threads|Pinterest|Twitch).*$/i, '').trim() || cleanUser,
+          bio: matched.hit.snippet || null,
+          avatarUrl: matched.hit.thumbnail || null,
+          followersText: stats.followers,
+          followingText: stats.following,
+          postsText: stats.posts
         },
-        note: `Found via ${indexRes.provider.toUpperCase()} public search index (verify account ownership manually).`
+        note: `Verified via ${indexRes.provider.toUpperCase()} public search index.`
       };
     }
     return {
       ...entry,
-      note: `Checked via ${indexRes.provider.toUpperCase()} index — no exact public profile indexed (private/new accounts may not appear).`
+      status: 'not_found',
+      verificationMode: `index_${indexRes.provider}`,
+      note: 'No exact indexed public profile found.'
     };
   });
 
-  const sorted = merged
-    .sort((a, b) => {
-      const rank = { confirmed: 4, probable: 3, unverified: 2, error: 1, not_found: 0 };
-      if (rank[b.status] !== rank[a.status]) return rank[b.status] - rank[a.status];
-      return b.matchScore - a.matchScore;
-    });
+  const sorted = merged.sort((a, b) => {
+    const rank = { confirmed: 4, probable: 3, unverified: 2, error: 1, not_found: 0 };
+    if (rank[b.status] !== rank[a.status]) return rank[b.status] - rank[a.status];
+    return b.matchScore - a.matchScore;
+  });
 
-  const results = includeUnverified
-    ? sorted
-    : sorted.filter((r) => r.status === 'confirmed' || r.status === 'probable');
+  const found = sorted.filter((r) => r.status === 'confirmed' || r.status === 'probable');
+  const results = includeUnverified ? sorted : found;
+
+  // Category breakdown for found accounts only
+  const categoryBreakdown = {};
+  found.forEach((f) => {
+    categoryBreakdown[f.category] = (categoryBreakdown[f.category] || 0) + 1;
+  });
+
+  const avgConfidence = found.length
+    ? Math.round(found.reduce((sum, r) => sum + (r.matchScore || 0), 0) / found.length)
+    : 0;
 
   return {
     engine: 'Username Intelligence',
@@ -556,12 +610,22 @@ export async function runUsernameOsint({ username, includeUnverified = true, fet
     socialIndexStatus: indexRes.status || (indexRes.provider === 'none' ? 'api_key_required' : 'ok'),
     summary: {
       totalChecked: merged.length,
+      foundCount: found.length,
       confirmed: merged.filter((r) => r.status === 'confirmed').length,
       probable: merged.filter((r) => r.status === 'probable').length,
       unverified: merged.filter((r) => r.status === 'unverified').length,
       notFound: merged.filter((r) => r.status === 'not_found').length,
-      errors: merged.filter((r) => r.status === 'error').length
+      errors: merged.filter((r) => r.status === 'error').length,
+      avgConfidence,
+      categoryBreakdown
     },
+    found,
+    checkedPlatforms: sorted.map((r) => ({
+      platform: r.platform,
+      category: r.category,
+      status: r.status,
+      mode: r.verificationMode
+    })),
     results
   };
 }

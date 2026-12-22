@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { AiMessageContent } from '../components/AiMessageContent';
-import { analyzeLocalImageOsint } from '../utils/osintImageEngine';
+import { analyzeLocalImageOsint, compareDHashes } from '../utils/osintImageEngine';
 import { downloadJsonReport, downloadTextReport } from '../utils/downloadReport';
 
 const HISTORY_KEY = 'cs_osint_history_v1';
@@ -69,9 +69,10 @@ export function OsintEnginePage() {
   const [errorMsg, setErrorMsg] = useState('');
   const [pdfBusy, setPdfBusy] = useState(false);
 
-  // 1) Username Intelligence
+  // 1) Username Intelligence (PRO Zero-Clutter — shows FOUND accounts only!)
   const [usernameInput, setUsernameInput] = useState('');
-  const [includeUnverified, setIncludeUnverified] = useState(true);
+  const [showCheckedDetails, setShowCheckedDetails] = useState(false);
+  const [copiedKey, setCopiedKey] = useState('');
   const [usernameRes, setUsernameRes] = useState(null);
   const [providerStatus, setProviderStatus] = useState(null);
 
@@ -82,9 +83,10 @@ export function OsintEnginePage() {
       .catch(() => {});
   }, []);
 
-  // 2) Image Intelligence
+  // 2) Image Intelligence (+ ELA tampering heatmap & 2-image dHash comparator)
   const [imageUrlInput, setImageUrlInput] = useState('');
   const [localImageMeta, setLocalImageMeta] = useState(null);
+  const [compareMeta, setCompareMeta] = useState(null);
   const [imageReverseRes, setImageReverseRes] = useState(null);
 
   // 3) Email Intelligence
@@ -135,16 +137,17 @@ export function OsintEnginePage() {
       const res = await fetch('/api/osint/username', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: u, includeUnverified: true })
+        body: JSON.stringify({ username: u, includeUnverified: false })
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
       setUsernameRes(json);
+      setShowCheckedDetails(false);
       setProgress(100);
       recordHistory({
         type: 'username',
         query: json.query,
-        summary: `${json.summary.confirmed} confirmed • ${json.summary.probable} probable`,
+        summary: `${json.summary.foundCount ?? json.summary.confirmed + json.summary.probable} found / ${json.summary.totalChecked} checked`,
         payload: json
       });
     } catch (err) {
@@ -458,14 +461,54 @@ export function OsintEnginePage() {
     saveHistory([]);
   };
 
-  const filteredUsernameResults = useMemo(() => {
+  const handleCompareImageFile = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    setErrorMsg('');
+    try {
+      const res = await analyzeLocalImageOsint(file);
+      setCompareMeta((prev) => {
+        if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+        return res;
+      });
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
+  };
+
+  const similarityComparison = useMemo(() => {
+    if (!localImageMeta?.dHash || !compareMeta?.dHash) return null;
+    return compareDHashes(localImageMeta.dHash, compareMeta.dHash);
+  }, [localImageMeta?.dHash, compareMeta?.dHash]);
+
+  const foundUsernameAccounts = useMemo(() => {
     if (!usernameRes) return [];
-    return usernameRes.results.filter((r) => {
-      if (r.status === 'not_found') return false;
-      if (!includeUnverified && (r.status === 'unverified' || r.status === 'error')) return false;
-      return true;
-    });
-  }, [usernameRes, includeUnverified]);
+    if (Array.isArray(usernameRes.found)) return usernameRes.found;
+    return (usernameRes.results || []).filter((r) => r.status === 'confirmed' || r.status === 'probable');
+  }, [usernameRes]);
+
+  const platformBrandTone = (name = '') => {
+    const n = name.toLowerCase();
+    if (n.includes('instagram')) return 'border-fuchsia-500/45 bg-gradient-to-br from-[#1C0D24] via-[#0E0920] to-[#1A0D18]';
+    if (n.includes('tiktok')) return 'border-cyan-400/40 bg-gradient-to-br from-[#081921] via-[#0B0920] to-[#200B18]';
+    if (n.includes('facebook') || n.includes('linkedin')) return 'border-blue-500/45 bg-gradient-to-br from-[#08142C] to-[#0B0920]';
+    if (n.includes('youtube')) return 'border-rose-500/45 bg-gradient-to-br from-[#230B12] to-[#0B0920]';
+    if (n.includes('telegram')) return 'border-sky-400/45 bg-gradient-to-br from-[#081828] to-[#0B0920]';
+    if (n.includes('snapchat')) return 'border-yellow-400/45 bg-gradient-to-br from-[#211C08] to-[#0B0920]';
+    if (n.includes('github') || n.includes('gitlab')) return 'border-purple-400/45 bg-gradient-to-br from-[#140E28] to-[#0B0920]';
+    return 'border-white/15 bg-[#0B0920]';
+  };
+
+  const handleCopyText = async (val, key) => {
+    try {
+      await navigator.clipboard.writeText(val);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(''), 1500);
+    } catch {
+      // Ignore
+    }
+  };
 
   const tabs = [
     { id: 'username', icon: UserSearch, ar: 'اسم المستخدم', en: 'Username' },
@@ -574,146 +617,214 @@ export function OsintEnginePage() {
         </div>
       )}
 
-      {/* ==================== TAB 1: USERNAME INTELLIGENCE ==================== */}
+      {/* ==================== TAB 1: USERNAME INTELLIGENCE (PRO ZERO-CLUTTER) ==================== */}
       {activeTab === 'username' && (
-        <section className="rounded-3xl bg-[#070618] border border-purple-500/35 p-5 sm:p-7 space-y-5">
-          <form onSubmit={runUsernameSearch} className="flex flex-col sm:flex-row gap-3">
-            <input
-              dir="ltr"
-              value={usernameInput}
-              onChange={(e) => setUsernameInput(e.target.value)}
-              placeholder="e.g. torvalds or muhaimin"
-              className="flex-1 rounded-xl bg-[#050411] border border-cyan-400/45 px-4 py-3 font-mono text-sm text-white focus:outline-none focus:border-amber-300"
-            />
-            <button
-              type="submit"
-              disabled={busy || usernameInput.trim().length < 2}
-              className="px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-purple-600 text-white font-display font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-45"
-            >
-              <UserSearch className="w-4 h-4" />
-              <span>{isAr ? 'فحص الحسابات العامة' : 'Search Username'}</span>
-            </button>
-          </form>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+        <section className="rounded-3xl bg-[#070618] border border-purple-500/35 p-5 sm:p-7 space-y-6">
+          <div className="space-y-3">
+            <form onSubmit={runUsernameSearch} className="flex flex-col sm:flex-row gap-3">
               <input
-                type="checkbox"
-                checked={includeUnverified}
-                onChange={(e) => setIncludeUnverified(e.target.checked)}
-                className="accent-cyan-400"
+                dir="ltr"
+                value={usernameInput}
+                onChange={(e) => setUsernameInput(e.target.value)}
+                placeholder={isAr ? 'اكتب اسم المستخدم (مثلاً: torvalds أو أي يوزر انستا/تيك توك)...' : 'Enter username (e.g. torvalds)...'}
+                className="flex-1 rounded-2xl bg-[#050411] border border-cyan-400/45 px-4 py-3.5 font-mono text-sm text-white focus:outline-none focus:border-amber-300"
               />
+              <button
+                type="submit"
+                disabled={busy || usernameInput.trim().length < 2}
+                className="px-7 py-3.5 rounded-2xl bg-gradient-to-r from-cyan-500 via-blue-500 to-purple-600 text-white font-display font-black text-sm flex items-center justify-center gap-2 disabled:opacity-45 shadow-[0_0_24px_-6px_rgba(34,211,238,0.55)]"
+              >
+                <UserSearch className="w-4 h-4" />
+                <span>{isAr ? 'بحث شامل (30 منصة)' : 'Scan 30 Platforms'}</span>
+              </button>
+            </form>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
               <span>
                 {isAr
-                  ? 'إظهار المنصات المحمية (Instagram / TikTok / X / LinkedIn) مع روابط التحقق والبحث'
-                  : 'Show bot-protected platforms (Instagram / TikTok / X / LinkedIn) with manual/dork links'}
+                  ? 'يعرض فقط الحسابات المرصودة فعلياً عبر جميع منصات التواصل والمطورين — بدون قوائم بحث يدوية.'
+                  : 'Displays ONLY verified/indexed public accounts across social, video, messaging & developer platforms.'}
               </span>
-            </label>
-            {providerStatus && (
-              <span className={`px-2.5 py-1 rounded-full border font-mono text-[10px] font-bold ${
-                providerStatus.socialIndexProvider !== 'none'
-                  ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300'
-                  : 'bg-amber-500/15 border-amber-400/40 text-amber-200'
-              }`}>
-                {providerStatus.socialIndexProvider !== 'none'
-                  ? `Social Index: ${providerStatus.socialIndexProvider.toUpperCase()} LIVE`
-                  : isAr ? 'فهرس انستا/تيك توك: يحتاج SERPAPI_API_KEY أو BRAVE_SEARCH_API_KEY' : 'Social Index: needs SERPAPI_API_KEY / BRAVE_SEARCH_API_KEY'}
-              </span>
-            )}
+              {providerStatus && (
+                <span className={`px-2.5 py-0.5 rounded-full border font-mono text-[10px] font-bold ${
+                  providerStatus.socialIndexProvider !== 'none'
+                    ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300'
+                    : 'bg-amber-500/15 border-amber-400/40 text-amber-200'
+                }`}>
+                  {providerStatus.socialIndexProvider !== 'none'
+                    ? `Social Index: ${providerStatus.socialIndexProvider.toUpperCase()} LIVE`
+                    : 'Social Index: Needs API Key'}
+                </span>
+              )}
+            </div>
           </div>
 
           {usernameRes && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center font-mono text-xs">
-                <div className="rounded-xl bg-[#0B0920] border border-white/10 p-3">
-                  <div className="text-slate-400 text-[10px]">Total</div>
-                  <div className="text-white font-black text-lg">{usernameRes.summary.totalChecked}</div>
+            <div className="space-y-5">
+              {/* Executive KPI Strip */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+                <div className="rounded-2xl bg-emerald-500/10 border border-emerald-400/40 p-4">
+                  <div className="text-[11px] text-emerald-300 font-semibold">{isAr ? 'حسابات تم العثور عليها' : 'Accounts Found'}</div>
+                  <div className="font-display font-black text-3xl text-white mt-0.5">{foundUsernameAccounts.length}</div>
                 </div>
-                <div className="rounded-xl bg-emerald-500/10 border border-emerald-400/35 p-3">
-                  <div className="text-emerald-300 text-[10px]">{isAr ? 'مؤكدة' : 'Confirmed'}</div>
-                  <div className="text-emerald-200 font-black text-lg">{usernameRes.summary.confirmed}</div>
+                <div className="rounded-2xl bg-[#0B0920] border border-cyan-400/35 p-4">
+                  <div className="text-[11px] text-cyan-300 font-semibold">{isAr ? 'متوسط نسبة التطابق' : 'Avg Confidence'}</div>
+                  <div className="font-mono font-black text-3xl text-cyan-200 mt-0.5">{usernameRes.summary.avgConfidence ?? 0}%</div>
                 </div>
-                <div className="rounded-xl bg-cyan-500/10 border border-cyan-400/35 p-3">
-                  <div className="text-cyan-300 text-[10px]">{isAr ? 'محتملة' : 'Probable'}</div>
-                  <div className="text-cyan-200 font-black text-lg">{usernameRes.summary.probable}</div>
+                <div className="rounded-2xl bg-[#0B0920] border border-white/10 p-4">
+                  <div className="text-[11px] text-slate-400 font-semibold">{isAr ? 'منصات تم فحصها' : 'Platforms Checked'}</div>
+                  <div className="font-mono font-black text-3xl text-white mt-0.5">{usernameRes.summary.totalChecked}</div>
                 </div>
-                <div className="rounded-xl bg-amber-500/10 border border-amber-400/35 p-3">
-                  <div className="text-amber-300 text-[10px]">{isAr ? 'غير مؤكدة' : 'Unverified'}</div>
-                  <div className="text-amber-200 font-black text-lg">{usernameRes.summary.unverified}</div>
-                </div>
-                <div className="rounded-xl bg-[#0B0920] border border-white/10 p-3">
-                  <div className="text-slate-400 text-[10px]">{isAr ? 'غير موجود' : 'Not Found'}</div>
-                  <div className="text-slate-300 font-black text-lg">{usernameRes.summary.notFound}</div>
+                <div className="rounded-2xl bg-[#0B0920] border border-purple-400/30 p-4">
+                  <div className="text-[11px] text-purple-300 font-semibold">{isAr ? 'مؤكدة API / مفهرسة' : 'API / Indexed'}</div>
+                  <div className="font-mono font-black text-2xl text-purple-200 mt-1.5">
+                    {usernameRes.summary.confirmed} / {usernameRes.summary.probable}
+                  </div>
                 </div>
               </div>
 
-              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {filteredUsernameResults.map((r) => (
-                  <div key={r.platform} className="rounded-2xl bg-[#0B0920] border border-white/10 p-4 flex flex-col justify-between gap-3">
-                    <div className="space-y-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          {r.meta?.avatarUrl && (
-                            <img src={r.meta.avatarUrl} alt={r.platform} className="w-9 h-9 rounded-full object-cover border border-white/20 shrink-0" />
-                          )}
-                          <div className="min-w-0">
-                            <div className="font-bold text-sm text-white truncate">{r.platform}</div>
-                            <div className="text-[10px] text-slate-400">{r.category}</div>
-                          </div>
-                        </div>
-                        <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase shrink-0 ${STATUS_BADGE[r.status] || STATUS_BADGE.unverified}`}>
-                          {r.status}
-                        </span>
-                      </div>
+              {/* Category Chips for Found Accounts */}
+              {usernameRes.summary.categoryBreakdown && Object.keys(usernameRes.summary.categoryBreakdown).length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {Object.entries(usernameRes.summary.categoryBreakdown).map(([cat, count]) => (
+                    <span key={cat} className="px-3 py-1 rounded-full bg-purple-500/15 border border-purple-400/35 text-xs font-semibold text-purple-200">
+                      {cat}: <strong className="text-amber-300 font-mono">{count}</strong>
+                    </span>
+                  ))}
+                </div>
+              )}
 
-                      {r.matchScore > 0 && (
+              {/* CLEAN PRO FOUND ACCOUNT CARDS ONLY */}
+              {foundUsernameAccounts.length > 0 ? (
+                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {foundUsernameAccounts.map((r) => (
+                    <article
+                      key={r.platform}
+                      className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 shadow-lg transition-all hover:-translate-y-0.5 ${platformBrandTone(r.platform)}`}
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            {r.meta?.avatarUrl ? (
+                              <img
+                                src={r.meta.avatarUrl}
+                                alt={r.platform}
+                                onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                                className="w-12 h-12 rounded-2xl object-cover border border-white/25 shrink-0"
+                              />
+                            ) : (
+                              <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center font-display font-black text-base text-amber-200 shrink-0">
+                                {r.platform.slice(0, 2).toUpperCase()}
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <h3 className="font-display font-extrabold text-base text-white truncate">{r.platform}</h3>
+                              <div className="text-[11px] text-slate-300 truncate" dir="ltr">@{usernameRes.query} • {r.category}</div>
+                            </div>
+                          </div>
+                          <span className={`px-2.5 py-0.5 rounded-full border text-[10px] font-bold uppercase shrink-0 ${STATUS_BADGE[r.status] || STATUS_BADGE.probable}`}>
+                            {r.status === 'confirmed' ? (isAr ? 'مؤكد API' : 'VERIFIED') : (isAr ? 'مرصود' : 'INDEXED')}
+                          </span>
+                        </div>
+
+                        {r.meta?.displayName && (
+                          <div className="text-sm font-bold text-amber-100 line-clamp-1">{r.meta.displayName}</div>
+                        )}
+                        {r.meta?.bio && (
+                          <p className="text-xs text-slate-300 leading-relaxed line-clamp-2">{r.meta.bio}</p>
+                        )}
+
+                        {/* Public Metrics Strip */}
+                        <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
+                          {r.meta?.followersText && <span className="px-2 py-0.5 rounded-md bg-white/10 text-cyan-200">👥 {r.meta.followersText}</span>}
+                          {r.meta?.followers !== null && r.meta?.followers !== undefined && !r.meta?.followersText && (
+                            <span className="px-2 py-0.5 rounded-md bg-white/10 text-cyan-200">👥 {r.meta.followers}</span>
+                          )}
+                          {r.meta?.postsText && <span className="px-2 py-0.5 rounded-md bg-white/10 text-amber-200">📄 {r.meta.postsText}</span>}
+                          {r.meta?.publicRepos !== null && r.meta?.publicRepos !== undefined && (
+                            <span className="px-2 py-0.5 rounded-md bg-white/10 text-purple-200">📦 {r.meta.publicRepos} repos</span>
+                          )}
+                          {r.meta?.karma !== null && r.meta?.karma !== undefined && (
+                            <span className="px-2 py-0.5 rounded-md bg-white/10 text-emerald-200">★ {r.meta.karma}</span>
+                          )}
+                        </div>
+
+                        {/* Confidence Bar */}
                         <div className="flex items-center gap-2 text-[11px] font-mono">
                           <div className="flex-1 h-1.5 rounded-full bg-white/10 overflow-hidden">
-                            <div className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400" style={{ width: `${r.matchScore}%` }} />
+                            <div
+                              className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400"
+                              style={{ width: `${r.matchScore}%` }}
+                            />
                           </div>
-                          <span className="text-cyan-200 font-bold">{r.matchScore}%</span>
+                          <span className="text-emerald-300 font-bold">{r.matchScore}%</span>
                         </div>
-                      )}
+                      </div>
 
-                      {r.meta?.displayName && (
-                        <div className="text-xs text-slate-200 truncate">
-                          {r.meta.displayName}
-                          {r.meta.publicRepos !== null && r.meta.publicRepos !== undefined ? ` • ${r.meta.publicRepos} repos` : ''}
-                          {r.meta.karma !== null && r.meta.karma !== undefined ? ` • ${r.meta.karma} karma` : ''}
-                        </div>
-                      )}
-                      {r.note && <p className="text-[11px] text-slate-400 leading-relaxed">{r.note}</p>}
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
-                      <a
-                        href={r.profileUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-xs font-semibold text-cyan-300 hover:text-amber-200 inline-flex items-center gap-1.5"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>{r.status === 'unverified' ? (isAr ? 'فتح الحساب' : 'Open Link') : (isAr ? 'فتح الحساب' : 'Open Profile')}</span>
-                      </a>
-                      {r.searchDorkUrl && (
+                      <div className="flex items-center gap-2 pt-3 border-t border-white/10">
                         <a
-                          href={r.searchDorkUrl}
+                          href={r.profileUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-[11px] font-semibold text-amber-300 hover:text-amber-100 inline-flex items-center gap-1"
+                          className="flex-1 py-2 px-3 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/45 text-cyan-100 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
                         >
-                          <Search className="w-3 h-3" />
-                          <span>{isAr ? 'بحث Google' : 'Google Dork'}</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>{isAr ? 'فتح الحساب' : 'Open Profile'}</span>
                         </a>
-                      )}
-                    </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyText(r.profileUrl, r.platform)}
+                          className="py-2 px-3 rounded-xl bg-white/5 hover:bg-white/15 border border-white/15 text-xs font-semibold text-slate-200"
+                        >
+                          {copiedKey === r.platform ? '✓' : (isAr ? 'نسخ' : 'Copy')}
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-2xl bg-[#0B0920] border border-white/10 p-8 text-center space-y-2">
+                  <div className="text-sm font-bold text-white">
+                    {isAr ? 'لم يتم العثور على حسابات عامة مطابقة لهذا اليوزر.' : 'No matching public accounts found.'}
                   </div>
-                ))}
-              </div>
-              {filteredUsernameResults.length === 0 && (
-                <p className="text-xs text-slate-400 text-center py-6">
-                  {isAr ? 'لا توجد نتائج مؤكدة/محتملة. فعّل خيار إظهار المنصات المحمية بالأسفل للتحقق اليدوي.' : 'No confirmed hits. Enable manual verification platforms to check bot-protected networks.'}
-                </p>
+                  <p className="text-xs text-slate-400">
+                    {isAr
+                      ? 'قد يكون الحساب خاصاً (Private) أو غير مفهرس بعد أو باسم مستخدم مختلف.'
+                      : 'The account may be private, newly created, or use a different handle.'}
+                  </p>
+                </div>
+              )}
+
+              {/* Optional Specialist Expandable Summary of Checked Sources */}
+              {Array.isArray(usernameRes.checkedPlatforms) && usernameRes.checkedPlatforms.length > 0 && (
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowCheckedDetails((v) => !v)}
+                    className="text-xs font-semibold text-slate-400 hover:text-cyan-300 inline-flex items-center gap-1.5"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" />
+                    <span>
+                      {showCheckedDetails
+                        ? isAr ? 'إخفاء تفاصيل المنصات المفحوصة' : 'Hide checked platforms log'
+                        : isAr
+                          ? `تفاصيل المنصات المفحوصة (${usernameRes.summary.notFound} غير موجود • ${usernameRes.summary.unverified} غير مؤكد)`
+                          : `Show checked platforms (${usernameRes.summary.notFound} not found)`}
+                    </span>
+                  </button>
+                  {showCheckedDetails && (
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {usernameRes.checkedPlatforms.map((cp) => (
+                        <span
+                          key={cp.platform}
+                          className={`px-2.5 py-1 rounded-lg border font-mono text-[10px] ${STATUS_BADGE[cp.status] || STATUS_BADGE.not_found}`}
+                        >
+                          {cp.platform}: {cp.status}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -763,38 +874,107 @@ export function OsintEnginePage() {
           </div>
 
           {localImageMeta && (
-            <div className="grid md:grid-cols-3 gap-4 rounded-2xl bg-[#0B0920] border border-white/10 p-5">
-              <div className="flex items-center justify-center bg-[#050411] rounded-xl p-2">
-                {localImageMeta.previewUrl ? (
-                  <img src={localImageMeta.previewUrl} alt="Target" className="max-h-[190px] rounded-lg object-contain" />
-                ) : (
-                  <ImageIcon className="w-10 h-10 text-slate-600" />
-                )}
+            <div className="space-y-4">
+              <div className="grid md:grid-cols-3 gap-4 rounded-2xl bg-[#0B0920] border border-white/10 p-5">
+                <div className="flex items-center justify-center bg-[#050411] rounded-xl p-2">
+                  {localImageMeta.previewUrl ? (
+                    <img src={localImageMeta.previewUrl} alt="Target" className="max-h-[200px] rounded-lg object-contain" />
+                  ) : (
+                    <ImageIcon className="w-10 h-10 text-slate-600" />
+                  )}
+                </div>
+                <div className="md:col-span-2 space-y-2.5 text-xs">
+                  <div className="font-bold text-white text-sm">{localImageMeta.fileName}</div>
+                  <div className="font-mono text-slate-300">
+                    {localImageMeta.dimensions?.width ?? '?'}×{localImageMeta.dimensions?.height ?? '?'}px • {Math.round(localImageMeta.sizeBytes / 1024)} KB • {localImageMeta.metadata.tagCount} EXIF tags
+                  </div>
+                  {localImageMeta.sha256 && (
+                    <div dir="ltr" className="rounded-lg bg-[#050411] p-2 font-mono text-[10px] text-cyan-200 break-all">
+                      <span className="text-slate-400">SHA-256: </span>{localImageMeta.sha256}
+                    </div>
+                  )}
+                  {localImageMeta.dHash && (
+                    <div dir="ltr" className="rounded-lg bg-[#050411] p-2 font-mono text-xs text-amber-200">
+                      <span className="text-slate-400">Perceptual dHash (64-bit): </span>{localImageMeta.dHash}
+                    </div>
+                  )}
+                  <div className="grid sm:grid-cols-2 gap-2 pt-1 text-slate-200">
+                    <div>{isAr ? 'الكاميرا:' : 'Camera:'} <strong>{[localImageMeta.metadata.make, localImageMeta.metadata.model].filter(Boolean).join(' ') || '—'}</strong></div>
+                    <div>{isAr ? 'التاريخ:' : 'Date:'} <strong>{localImageMeta.metadata.dateTimeOriginal || '—'}</strong></div>
+                    <div>{isAr ? 'البرنامج:' : 'Software:'} <strong>{localImageMeta.metadata.software || '—'}</strong></div>
+                    <div className="flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 text-rose-300" />
+                      <span>{localImageMeta.metadata.gps ? `${localImageMeta.metadata.gps.latitude}, ${localImageMeta.metadata.gps.longitude}` : (isAr ? 'لا يوجد GPS' : 'No GPS')}</span>
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div className="md:col-span-2 space-y-2.5 text-xs">
-                <div className="font-bold text-white text-sm">{localImageMeta.fileName}</div>
-                <div className="font-mono text-slate-300">
-                  {localImageMeta.dimensions?.width ?? '?'}×{localImageMeta.dimensions?.height ?? '?'}px • {Math.round(localImageMeta.sizeBytes / 1024)} KB • {localImageMeta.metadata.tagCount} EXIF tags
+
+              {/* ELA Tampering Heatmap */}
+              {localImageMeta.ela && (
+                <div className="rounded-2xl bg-[#0B0920] border border-purple-500/35 p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-purple-200">
+                      {isAr ? 'تحليل التلاعب والتعديل (ELA — Error Level Analysis)' : 'Image Tampering Heatmap (ELA)'}
+                    </h3>
+                    <div className="flex flex-wrap gap-2 font-mono text-[10px]">
+                      <span className="px-2 py-0.5 rounded bg-white/10 text-cyan-200">Mean Err: {localImageMeta.ela.meanError}</span>
+                      <span className="px-2 py-0.5 rounded bg-white/10 text-amber-200">Max Err: {localImageMeta.ela.maxError}</span>
+                      <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-200">Hotspots: {localImageMeta.ela.hotspotPct}%</span>
+                    </div>
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div className="rounded-xl bg-[#050411] p-2 space-y-1">
+                      <div className="text-[10px] font-mono text-slate-400 text-center">{isAr ? 'الصورة الأصلية' : 'ORIGINAL'}</div>
+                      <img src={localImageMeta.previewUrl} alt="Original" className="max-h-[210px] mx-auto rounded-lg object-contain" />
+                    </div>
+                    <div className="rounded-xl bg-[#050411] p-2 space-y-1 border border-purple-400/30">
+                      <div className="text-[10px] font-mono text-purple-300 text-center">ELA HEATMAP (JPEG Q=90 ×14)</div>
+                      <img src={localImageMeta.ela.elaDataUrl} alt="ELA Heatmap" className="max-h-[210px] mx-auto rounded-lg object-contain" />
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    {isAr
+                      ? 'المناطق الأكثر إضاءة تشير إلى فروقات في مستوى الضغط الرقمي (مفيد لرصد الأجزاء المعدّلة أو المُلصقة، ولا يُعد دليلاً قطعياً وحده).'
+                      : 'Brighter regions reveal compression-level differences useful for spotting edits; interpret alongside EXIF metadata.'}
+                  </p>
                 </div>
-                {localImageMeta.sha256 && (
-                  <div dir="ltr" className="rounded-lg bg-[#050411] p-2 font-mono text-[10px] text-cyan-200 break-all">
-                    <span className="text-slate-400">SHA-256: </span>{localImageMeta.sha256}
+              )}
+
+              {/* 2-Image Visual Similarity Comparator */}
+              <div className="rounded-2xl bg-[#0B0920] border border-cyan-400/35 p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-cyan-200">
+                    {isAr ? 'مقارنة التشابه البصري مع صورة ثانية (dHash)' : 'Compare Similarity With a Second Image (dHash)'}
+                  </h3>
+                  <label className="cursor-pointer px-3.5 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/45 text-xs font-bold text-cyan-100">
+                    {compareMeta ? compareMeta.fileName : (isAr ? 'ارفع صورة ثانية للمقارنة' : 'Upload 2nd Image')}
+                    <input type="file" accept="image/*" onChange={handleCompareImageFile} className="hidden" />
+                  </label>
+                </div>
+                {similarityComparison && (
+                  <div className="flex flex-wrap items-center gap-4 rounded-xl bg-[#050411] p-4 border border-white/10">
+                    <div className={`font-display font-black text-3xl font-mono ${
+                      similarityComparison.similarityPct >= 88 ? 'text-emerald-300'
+                        : similarityComparison.similarityPct >= 70 ? 'text-amber-300'
+                        : 'text-rose-300'
+                    }`}>
+                      {similarityComparison.similarityPct}%
+                    </div>
+                    <div className="text-xs text-slate-200 space-y-0.5">
+                      <div className="font-bold">
+                        {similarityComparison.similarityPct >= 92
+                          ? (isAr ? 'نسخة مطابقة تقريباً أو معاد تحجيمها/ضغطها!' : 'Near-identical or resized/recompressed copy!')
+                          : similarityComparison.similarityPct >= 75
+                            ? (isAr ? 'تشابه بصري ملحوظ بين الصورتين.' : 'Notable visual similarity.')
+                            : (isAr ? 'الصورتان مختلفتان بصرياً.' : 'Images appear visually distinct.')}
+                      </div>
+                      <div className="font-mono text-[11px] text-slate-400">
+                        Hamming Distance: {similarityComparison.hammingDistance} / 64 bits
+                      </div>
+                    </div>
                   </div>
                 )}
-                {localImageMeta.dHash && (
-                  <div dir="ltr" className="rounded-lg bg-[#050411] p-2 font-mono text-xs text-amber-200">
-                    <span className="text-slate-400">Perceptual dHash (64-bit): </span>{localImageMeta.dHash}
-                  </div>
-                )}
-                <div className="grid sm:grid-cols-2 gap-2 pt-1 text-slate-200">
-                  <div>{isAr ? 'الكاميرا:' : 'Camera:'} <strong>{[localImageMeta.metadata.make, localImageMeta.metadata.model].filter(Boolean).join(' ') || '—'}</strong></div>
-                  <div>{isAr ? 'التاريخ:' : 'Date:'} <strong>{localImageMeta.metadata.dateTimeOriginal || '—'}</strong></div>
-                  <div>{isAr ? 'البرنامج:' : 'Software:'} <strong>{localImageMeta.metadata.software || '—'}</strong></div>
-                  <div className="flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5 text-rose-300" />
-                    <span>{localImageMeta.metadata.gps ? `${localImageMeta.metadata.gps.latitude}, ${localImageMeta.metadata.gps.longitude}` : (isAr ? 'لا يوجد GPS' : 'No GPS')}</span>
-                  </div>
-                </div>
               </div>
             </div>
           )}
