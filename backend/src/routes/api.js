@@ -13,6 +13,8 @@ import {
 import {
   listLabChallenges,
   simulateLabSandbox,
+  compareLabSandbox,
+  submitLabFlag,
   evaluateLabAnswer,
   resetLabProgress
 } from '../services/ethicalLab.js';
@@ -490,6 +492,26 @@ router.post('/ethical-lab/simulate', (req, res) => {
     const { challengeId, input, mode } = req.body || {};
     const result = simulateLabSandbox({ challengeId, input, mode });
     return res.json({ simulated: true, ...result });
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ error: err.message });
+  }
+});
+
+router.post('/ethical-lab/compare', (req, res) => {
+  try {
+    const { challengeId, input } = req.body || {};
+    const result = compareLabSandbox({ challengeId, input });
+    return res.json({ simulated: true, ...result });
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ error: err.message });
+  }
+});
+
+router.post('/ethical-lab/submit-flag', (req, res) => {
+  try {
+    const { challengeId, flag } = req.body || {};
+    const result = submitLabFlag({ challengeId, flag });
+    return res.json(result);
   } catch (err) {
     return res.status(err.statusCode || 400).json({ error: err.message });
   }
