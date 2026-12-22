@@ -9,121 +9,127 @@ export const CYBER_LAB_TOOLS = [
     id: 'keystroke-dna',
     route: '/app/lab/keystroke-dna',
     icon: 'fingerprint',
-    accent: 'amber',
+    image: '/lab/keystroke-dna-hero.jpg',
+    accent: 'platinum',
     status: 'available', // 'available' | 'in_development'
     category: {
       ar: 'المصادقة السلوكية',
       en: 'Behavioral Biometrics'
     },
     name: {
-      ar: 'بصمة الأصابع الحركية (Keystroke DNA)',
-      en: 'Keystroke DNA Analyzer'
+      ar: 'بصمة الأصابع الحركية',
+      en: 'Keystroke DNA'
     },
     shortDesc: {
-      ar: 'تحليل إيقاع الكتابة وزمن ضغط المفاتيح والانتقال بينها بالميلي ثانية لكشف المنتحل حتى لو كتب نفس النص.',
-      en: 'Analyzes millisecond dwell and flight typing cadence to distinguish authentic users from impostors.'
+      ar: 'تحليل إيقاع وضغط المفاتيح بالميلي ثانية لكشف المنتحل حتى لو كتب نفس النص.',
+      en: 'Verifies user identity through millisecond keystroke dwell and flight cadence.'
     },
-    techTag: 'Dwell / Flight • Z-Score'
+    techTag: 'Dwell / Flight'
   },
   {
     id: 'stego-vault',
     route: '/app/lab/stego-vault',
     icon: 'eye-off',
-    accent: 'purple',
+    image: '/lab/stego-vault-hero.jpg',
+    accent: 'platinum',
     status: 'available',
     category: {
       ar: 'التشفير وإخفاء البيانات',
-      en: 'Crypto & Steganography'
+      en: 'Cryptography & Stego'
     },
     name: {
-      ar: 'خزنة إخفاء الأسرار بالصور (AES-256 Stego)',
-      en: 'AES-256 Image Stego Vault'
+      ar: 'خزنة إخفاء الأسرار بالصور',
+      en: 'AES-256 Stego Vault'
     },
     shortDesc: {
-      ar: 'تشفير النصوص محلياً بـ AES-256-GCM وإخفاؤها داخل بكسلات الصور (LSB) مع عدسة فحص X-Ray بدون رفع أي صورة للخادم.',
-      en: 'Browser-only AES-256-GCM encryption + lossless LSB pixel embedding with an interactive X-Ray diff viewer.'
+      ar: 'تشفير النصوص محلياً بـ AES-256 وإخفاؤها داخل بكسلات الصور دون رفعها للخادم.',
+      en: 'Encrypts text locally with AES-256-GCM and embeds it invisibly inside image pixels.'
     },
-    techTag: 'Web Crypto • AES-256-GCM'
+    techTag: 'AES-256-GCM'
   },
   {
     id: 'sonic-key',
     route: '/app/lab/sonic-key',
     icon: 'radio',
-    accent: 'emerald',
+    image: '/lab/sonic-key-hero.jpg',
+    accent: 'platinum',
     status: 'available',
     category: {
       ar: 'النقل المعزول هوائياً',
       en: 'Air-Gapped Transfer'
     },
     name: {
-      ar: 'المفتاح الصوتي بالهواء (Air-Gap 16-FSK)',
-      en: 'Air-Gap Sonic Key (16-FSK)'
+      ar: 'المفتاح الصوتي بالهواء',
+      en: 'Air-Gap Sonic Key'
     },
     shortDesc: {
-      ar: 'بثّ واستقبال مفاتيح تشفير قصيرة عبر الموجات الصوتية مع تحقق CRC-8 بين الأجهزة دون إنترنت أو بلوتوث.',
-      en: 'Transmits 6-hex keys with CRC-8 verification over audible 16-FSK tones without Wi-Fi or Bluetooth.'
+      ar: 'نقل مفاتيح التشفير عبر الموجات الصوتية بين الأجهزة دون إنترنت أو بلوتوث.',
+      en: 'Transfers encrypted keys between isolated devices using verified 16-FSK audio tones.'
     },
-    techTag: '16-FSK Audio • CRC-8'
+    techTag: '16-FSK • CRC-8'
   },
   {
     id: 'voice-deepfake',
     route: '/app/lab/voice-deepfake',
     icon: 'audio-waveform',
-    accent: 'cyan',
+    image: '/lab/voice-deepfake-hero.jpg',
+    accent: 'platinum',
     status: 'available',
     category: {
       ar: 'التحليل الجنائي الصوتي',
       en: 'Audio Forensics'
     },
     name: {
-      ar: 'مختبر كشف التزييف الصوتي (Voice Deepfake Lab)',
+      ar: 'مختبر كشف التزييف الصوتي',
       en: 'Voice Deepfake Lab'
     },
     shortDesc: {
-      ar: 'تحليل حقيقي للموجة والمخطط الطيفي FFT ومؤشرات DSP مع ربط جاهز بنموذج تعلم آلي (ML) عبر HF_API_TOKEN دون نتائج وهمية.',
-      en: 'Real waveform, FFT spectrogram, and DSP signal forensics with live Hugging Face ML integration (requires HF_API_TOKEN).'
+      ar: 'فحص الموجة والطيف الترددي FFT ومؤشرات الإشارة الصوتية لكشف التعديلات.',
+      en: 'Waveform, FFT spectrogram, and DSP signal forensics with optional ML verification.'
     },
-    techTag: 'FFT DSP • ML Proxy'
+    techTag: 'FFT • DSP'
   },
   {
     id: 'metadata-cleaner',
     route: '/app/lab/exif-stripper',
     icon: 'image-off',
-    accent: 'indigo',
+    image: '/lab/exif-stripper-hero.jpg',
+    accent: 'platinum',
     status: 'available',
     category: {
-      ar: 'الخصوصية والبيانات الوصفية',
+      ar: 'خصوصية الصور',
       en: 'Privacy Hygiene'
     },
     name: {
-      ar: 'منظّف بيانات الصور الوصفية (Local EXIF Stripper)',
+      ar: 'منظّف بيانات الصور الوصفية',
       en: 'Local EXIF Stripper'
     },
     shortDesc: {
-      ar: 'استخراج وإزالة بيانات EXIF وGPS وXMP وIPTC محلياً بدون فقدان الجودة (JPEG/PNG/WebP) مع إعادة فحص تلقائية للنسخة النظيفة.',
-      en: '100% browser-side EXIF, GPS, XMP, and IPTC lossless stripper (JPEG/PNG/WebP) with automatic post-clean re-verification.'
+      ar: 'إزالة بيانات EXIF وGPS المخفية محلياً دون فقدان الجودة مع إعادة فحص تلقائية.',
+      en: 'Strips EXIF, GPS, and XMP metadata locally inside your browser without quality loss.'
     },
-    techTag: 'exifr • Lossless Strip'
+    techTag: 'EXIF • GPS'
   },
   {
     id: 'safe-qr',
     route: '/app/lab/safe-qr',
     icon: 'qr-code',
-    accent: 'rose',
+    image: '/lab/safe-qr-hero.jpg',
+    accent: 'platinum',
     status: 'available',
     category: {
       ar: 'فحص الرموز البصرية',
       en: 'Visual Code Safety'
     },
     name: {
-      ar: 'درع فحص رموز QR الآمن (Safe QR Decoder)',
+      ar: 'درع فحص رموز QR الآمن',
       en: 'Safe QR Decoder'
     },
     shortDesc: {
-      ar: 'فك رموز QR من الصور أو الكاميرا مع تتبع آمن لإعادة التوجيه وكشف التصيد وعرض المحتوى الأصلي قبل فتحه.',
-      en: 'Decodes QR codes from images or camera, traces redirects safely (SSRF-guarded), and inspects phishing risk before opening.'
+      ar: 'قراءة وفحص رموز QR وكشف روابط التصيد وإعادة التوجيه بأمان قبل فتحها.',
+      en: 'Decodes QR payloads safely and detects phishing redirects before you open a link.'
     },
-    techTag: 'jsQR • OpenPhish • Safe Trace'
+    techTag: 'jsQR • Safe Trace'
   }
 ];
 
