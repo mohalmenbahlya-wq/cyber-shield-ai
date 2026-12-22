@@ -71,6 +71,54 @@ test('Username OSINT rejects invalid handles and distinguishes confirmed, not_fo
     assert.equal(tt.meta.followersText, '4.2K');
     // Zero not_found cards leaked into `found`!
     assert.ok(serpRes.results.every((r) => r.status === 'confirmed' || r.status === 'probable'));
+
+    // Test localized Instagram subdomain + title (@handle) match + real reel hit going to otherIndexedHits
+    const mentionFetch = async (url) => {
+      if (String(url).includes('serpapi.com')) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            organic_results: [
+              {
+                title: 'Ali (@800o_800o) • Instagram photos and videos',
+                link: 'https://z-p42.www.instagram.com/_u/800o_800o/?hl=ar',
+                snippet: '1.2K Followers, 120 Following, 15 Posts'
+              },
+              {
+                title: 'Video by @800o_800o',
+                link: 'https://www.instagram.com/reel/Cxyz123/',
+                snippet: 'Posted by @800o_800o'
+              }
+            ]
+          })
+        };
+      }
+      return { ok: false, status: 404, text: async () => '' };
+    };
+    const mentionRes = await runUsernameOsint({ username: '800o_800o', includeUnverified: false, fetchImpl: mentionFetch });
+    const igMention = mentionRes.found.find((r) => r.platform === 'Instagram');
+    assert.equal(igMention.status, 'probable');
+    assert.equal(igMention.matchScore, 92);
+    assert.equal(mentionRes.otherIndexedHits.length, 1);
+    assert.equal(mentionRes.otherIndexedHits[0].domain, 'instagram.com');
+
+    // Test SerpAPI 429 / quota error marks social platforms as unverified (NOT not_found!) and surfaces socialIndexError
+    const quotaFetch = async (url) => {
+      if (String(url).includes('serpapi.com')) {
+        return {
+          ok: false,
+          status: 429,
+          text: async () => JSON.stringify({ error: 'Your account has run out of searches.' })
+        };
+      }
+      return { ok: false, status: 404, text: async () => '' };
+    };
+    const quotaRes = await runUsernameOsint({ username: '800o_800o', includeUnverified: true, fetchImpl: quotaFetch });
+    assert.equal(quotaRes.socialIndexStatus, 'rate_limited');
+    assert.ok(quotaRes.socialIndexError);
+    assert.equal(quotaRes.results.find((r) => r.platform === 'Instagram').status, 'unverified');
+    assert.equal(quotaRes.socialIndexDebug.queriesRan, 1);
   } finally {
     if (prevSerp !== undefined) process.env.SERPAPI_API_KEY = prevSerp;
     else delete process.env.SERPAPI_API_KEY;

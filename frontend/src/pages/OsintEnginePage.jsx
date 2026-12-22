@@ -108,6 +108,12 @@ export function OsintEnginePage() {
     };
   }, [localImageMeta]);
 
+  useEffect(() => {
+    return () => {
+      if (compareMeta?.previewUrl) URL.revokeObjectURL(compareMeta.previewUrl);
+    };
+  }, [compareMeta]);
+
   const recordHistory = (entry) => {
     setHistory((prev) => {
       const next = [{ id: `OS-${Date.now().toString(36).toUpperCase()}`, savedAt: new Date().toISOString(), ...entry }, ...prev].slice(0, 25);
@@ -694,6 +700,25 @@ export function OsintEnginePage() {
                 </div>
               )}
 
+              {/* Honest warning banner if Social Index API errored / rate-limited / quota exceeded */}
+              {usernameRes.socialIndexProvider !== 'none' && usernameRes.socialIndexStatus && usernameRes.socialIndexStatus !== 'ok' && (
+                <div className="rounded-2xl bg-amber-500/15 border border-amber-400/45 p-4 text-xs sm:text-sm text-amber-100 flex items-start gap-2.5">
+                  <AlertTriangle className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <div className="font-bold">
+                      {isAr
+                        ? `تنبيه: فهرس منصات التواصل (${usernameRes.socialIndexProvider.toUpperCase()}) غير متاح مؤقتاً (${usernameRes.socialIndexStatus})`
+                        : `Notice: Social search index (${usernameRes.socialIndexProvider.toUpperCase()}) unavailable (${usernameRes.socialIndexStatus})`}
+                    </div>
+                    <p className="text-[11px] text-amber-200/85">
+                      {usernameRes.socialIndexError || (isAr
+                        ? 'تم وسم منصات التواصل كـ "غير مؤكدة" بدلاً من "غير موجودة" لحين توفر الخدمة أو الحصة الشهرية.'
+                        : 'Social platforms are marked as unverified instead of not found until the search index recovers.')}
+                    </p>
+                  </div>
+                </div>
+              )}
+
               {/* CLEAN PRO FOUND ACCOUNT CARDS ONLY */}
               {foundUsernameAccounts.length > 0 ? (
                 <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -792,6 +817,63 @@ export function OsintEnginePage() {
                       ? 'قد يكون الحساب خاصاً (Private) أو غير مفهرس بعد أو باسم مستخدم مختلف.'
                       : 'The account may be private, newly created, or use a different handle.'}
                   </p>
+                </div>
+              )}
+
+              {/* Real Indexed Social/Web Mentions (ONLY actual API hits, zero Google Dork lists!) */}
+              {Array.isArray(usernameRes.otherIndexedHits) && usernameRes.otherIndexedHits.length > 0 && (
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-extrabold text-cyan-200 flex items-center gap-2">
+                      <Globe className="w-4 h-4 text-cyan-300" />
+                      <span>
+                        {isAr
+                          ? `حسابات وروابط أخرى مرصودة (${usernameRes.otherIndexedHits.length})`
+                          : `Other Indexed Mentions & Links (${usernameRes.otherIndexedHits.length})`}
+                      </span>
+                    </h3>
+                    <span className="text-[10px] font-mono text-slate-400">
+                      {isAr ? 'نتائج مفهرسة فعلية' : 'Real indexed hits'}
+                    </span>
+                  </div>
+                  <div className="grid md:grid-cols-2 gap-3">
+                    {usernameRes.otherIndexedHits.map((hit) => (
+                      <article
+                        key={hit.url}
+                        className="rounded-2xl bg-[#0B0920] border border-cyan-400/25 p-4 flex flex-col justify-between gap-3 hover:border-cyan-400/50 transition-colors"
+                      >
+                        <div className="space-y-1.5 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-400/35 text-[10px] font-mono text-cyan-200 truncate">
+                              {hit.domain}
+                            </span>
+                          </div>
+                          <h4 className="text-sm font-bold text-white line-clamp-2">{hit.title}</h4>
+                          {hit.snippet && (
+                            <p className="text-xs text-slate-300 leading-relaxed line-clamp-2">{hit.snippet}</p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 pt-2 border-t border-white/10">
+                          <a
+                            href={hit.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex-1 py-1.5 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-100 text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            <span>{isAr ? 'فتح الرابط' : 'Open Link'}</span>
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyText(hit.url, hit.url)}
+                            className="py-1.5 px-3 rounded-xl bg-white/5 hover:bg-white/15 border border-white/15 text-xs font-semibold text-slate-200"
+                          >
+                            {copiedKey === hit.url ? '✓' : (isAr ? 'نسخ' : 'Copy')}
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
                 </div>
               )}
 
