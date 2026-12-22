@@ -23,7 +23,15 @@ import {
   DEEP_SCAN_STAGES,
   checkWebsiteScannerRateLimit
 } from '../services/websiteScanner.js';
-import { generatePassiveScanPdf, generateIpReputationPdf, generateTargetLinkPdf, generateUsbInspectionPdf, generatePasswordSecurityPdf, generateIraqCtiPdf } from '../services/pdfReport.js';
+import { generatePassiveScanPdf, generateIpReputationPdf, generateTargetLinkPdf, generateUsbInspectionPdf, generatePasswordSecurityPdf, generateIraqCtiPdf, generateOsintDossierPdf } from '../services/pdfReport.js';
+import {
+  checkOsintRateLimit,
+  runUsernameOsint,
+  runEmailOsint,
+  runImageReverseOsint,
+  runAdvancedOsintSearch,
+  runOsintAiAnalysis
+} from '../services/osintEngine.js';
 import {
   buildKeystrokeProfile,
   evaluateKeystrokeDuel,
@@ -1158,6 +1166,108 @@ router.post(
     }
   }
 );
+
+// Advanced OSINT Intelligence Engine — Independent Multi-Source Endpoints
+router.post('/osint/username', async (req, res) => {
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const limit = checkOsintRateLimit(clientIp);
+  if (!limit.ok) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    return res.status(429).json({ error: `Rate limit reached. Retry in ${limit.retryAfterSeconds}s.` });
+  }
+  try {
+    const result = await runUsernameOsint({
+      username: req.body?.username,
+      includeUnverified: req.body?.includeUnverified !== false
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ error: err.message || 'Username OSINT lookup failed.' });
+  }
+});
+
+router.post('/osint/email', async (req, res) => {
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const limit = checkOsintRateLimit(clientIp);
+  if (!limit.ok) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    return res.status(429).json({ error: `Rate limit reached. Retry in ${limit.retryAfterSeconds}s.` });
+  }
+  try {
+    const result = await runEmailOsint({ email: req.body?.email });
+    return res.json(result);
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ error: err.message || 'Email OSINT analysis failed.' });
+  }
+});
+
+router.post('/osint/image', async (req, res) => {
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const limit = checkOsintRateLimit(clientIp);
+  if (!limit.ok) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    return res.status(429).json({ error: `Rate limit reached. Retry in ${limit.retryAfterSeconds}s.` });
+  }
+  try {
+    const result = await runImageReverseOsint({ imageUrl: req.body?.imageUrl });
+    return res.json(result);
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ error: err.message || 'Image OSINT lookup failed.' });
+  }
+});
+
+router.post('/osint/search', async (req, res) => {
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const limit = checkOsintRateLimit(clientIp);
+  if (!limit.ok) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    return res.status(429).json({ error: `Rate limit reached. Retry in ${limit.retryAfterSeconds}s.` });
+  }
+  try {
+    const result = await runAdvancedOsintSearch({ query: req.body?.query });
+    return res.json(result);
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ error: err.message || 'Multi-source OSINT search failed.' });
+  }
+});
+
+router.post('/osint/ai-analyze', async (req, res) => {
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const limit = checkOsintRateLimit(clientIp);
+  if (!limit.ok) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    return res.status(429).json({ error: `Rate limit reached. Retry in ${limit.retryAfterSeconds}s.` });
+  }
+  try {
+    const result = await runOsintAiAnalysis({
+      target: String(req.body?.target || '').slice(0, 120),
+      osintType: String(req.body?.osintType || 'general').slice(0, 32),
+      findings: req.body?.findings || {},
+      lang: req.body?.lang === 'en' ? 'en' : 'ar',
+      style: req.body?.style === 'iraqi' ? 'iraqi' : 'formal'
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ error: err.message || 'OSINT AI analysis failed.' });
+  }
+});
+
+router.post('/osint/pdf', async (req, res) => {
+  const dossier = req.body?.dossier;
+  if (!dossier || typeof dossier !== 'object') {
+    return res.status(400).json({ error: 'Valid OSINT investigation dossier payload is required.' });
+  }
+  try {
+    const pdfBuffer = await generateOsintDossierPdf(dossier);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename="CyberShieldAI-OSINT-Dossier.pdf"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Length', pdfBuffer.length);
+    return res.send(pdfBuffer);
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Failed to generate OSINT PDF dossier.' });
+  }
+});
 
 // Threat Intelligence
 router.get('/threat-intel/feed', (req, res) => {

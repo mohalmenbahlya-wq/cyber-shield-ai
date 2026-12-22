@@ -1121,3 +1121,185 @@ export function generateIraqCtiPdf(overview, activeFilters = {}) {
     doc.end();
   });
 }
+
+
+export async function generateOsintDossierPdf(dossier) {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({
+      size: 'A4',
+      margin: 42,
+      bufferPages: true,
+      info: {
+        Title: `CYBER SHIELD AI - OSINT Investigation (${dossier?.target || 'Report'})`,
+        Author: 'CYBER SHIELD AI — Advanced OSINT Intelligence Engine',
+        Subject: 'Defensive Multi-Source OSINT Investigation Summary'
+      }
+    });
+
+    const hasArabicFonts = fs.existsSync(ARABIC_FONT_REGULAR) && fs.existsSync(ARABIC_FONT_BOLD);
+    if (hasArabicFonts) {
+      doc.registerFont('ArabicRegular', ARABIC_FONT_REGULAR);
+      doc.registerFont('ArabicBold', ARABIC_FONT_BOLD);
+    }
+
+    const chunks = [];
+    doc.on('data', (chunk) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    const pageWidth = doc.page.width;
+    const contentWidth = pageWidth - 84;
+
+    doc.rect(0, 0, pageWidth, 114).fill('#070618');
+    doc.rect(0, 114, pageWidth, 4).fill('#22D3EE');
+    doc.rect(0, 118, pageWidth, 2).fill('#F59E0B');
+
+    try {
+      const uniLogo = path.join(LOGOS_DIR, 'university-logo.png');
+      const colLogo = path.join(LOGOS_DIR, 'college-logo.png');
+      if (fs.existsSync(uniLogo)) doc.image(uniLogo, 42, 24, { fit: [52, 52] });
+      if (fs.existsSync(colLogo)) doc.image(colLogo, pageWidth - 94, 24, { fit: [52, 52] });
+    } catch {
+      // Optional logos
+    }
+
+    doc.font('Helvetica-Bold').fontSize(18).fillColor('#67E8F9').text('OSINT INTELLIGENCE DOSSIER', 108, 28, {
+      width: pageWidth - 216,
+      align: 'center'
+    });
+    doc.font('Helvetica').fontSize(9).fillColor('#CBD5E1').text('ADVANCED MULTI-SOURCE DEFENSIVE INVESTIGATION REPORT', 108, 52, {
+      width: pageWidth - 216,
+      align: 'center'
+    });
+    if (hasArabicFonts) {
+      drawArabicWrapped(doc, 'ملف تحقيق استخبارات المصادر المفتوحة (OSINT) — منصة CYBER SHIELD AI', {
+        x: 72,
+        y: 74,
+        width: pageWidth - 144,
+        fontSize: 10.5,
+        bold: true,
+        color: '#FDE68A',
+        align: 'center',
+        lineGap: 0
+      });
+    }
+
+    doc.y = 138;
+    const safeType = String(dossier?.investigationType || 'GENERAL').toUpperCase();
+    const safeTarget = String(dossier?.target || 'N/A').slice(0, 100);
+    const safeDate = String(dossier?.generatedAt || new Date().toISOString()).replace('T', ' ').slice(0, 19);
+
+    if (hasArabicFonts) {
+      drawArabicWrapped(
+        doc,
+        `الهدف: ${safeTarget}  |  نوع التحقيق: ${safeType}  |  التاريخ: ${safeDate} UTC`,
+        { x: 42, width: contentWidth, fontSize: 10, bold: true, color: '#0F172A', align: 'right', lineGap: 3 }
+      );
+      drawArabicWrapped(
+        doc,
+        'تنويه الخصوصية: يقتصر هذا التقرير على المصادر العامة المصرح بها، بدون تعرف على الوجوه أو كشف كلمات مرور أو بيانات خاصة.',
+        { x: 42, width: contentWidth, fontSize: 8.5, color: '#475569', align: 'right', lineGap: 3 }
+      );
+      doc.y += 8;
+    }
+
+    const kpis = Array.isArray(dossier?.kpis) ? dossier.kpis.slice(0, 4) : [];
+    if (kpis.length > 0) {
+      const kpiTop = doc.y;
+      const cardW = (contentWidth - (kpis.length - 1) * 8) / kpis.length;
+      kpis.forEach((k, idx) => {
+        const cx = 42 + idx * (cardW + 8);
+        doc.roundedRect(cx, kpiTop, cardW, 52, 8).fill('#0F172A');
+        doc.font('Helvetica-Bold').fontSize(15).fillColor('#22D3EE').text(String(k.value ?? '0'), cx, kpiTop + 10, {
+          width: cardW,
+          align: 'center'
+        });
+        if (hasArabicFonts) {
+          drawArabicWrapped(doc, String(k.label || ''), {
+            x: cx + 4,
+            y: kpiTop + 31,
+            width: cardW - 8,
+            fontSize: 8,
+            bold: true,
+            color: '#E2E8F0',
+            align: 'center',
+            lineGap: 0
+          });
+        }
+      });
+      doc.y = kpiTop + 68;
+    }
+
+    const findings = Array.isArray(dossier?.findings) ? dossier.findings.slice(0, 35) : [];
+    if (findings.length > 0 && hasArabicFonts) {
+      drawArabicWrapped(doc, 'النتائج والمصادر المجمّعة', {
+        x: 42,
+        width: contentWidth,
+        fontSize: 11.5,
+        bold: true,
+        color: '#0F172A',
+        align: 'right',
+        lineGap: 2
+      });
+      doc.moveTo(42, doc.y).lineTo(pageWidth - 42, doc.y).lineWidth(1).strokeColor('#06B6D4').stroke();
+      doc.y += 8;
+
+      findings.forEach((f) => {
+        ensureSpace(doc, 38);
+        const rowY = doc.y;
+        doc.roundedRect(42, rowY, contentWidth, 30, 5).fill('#F8FAFC');
+        doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0F172A').text(
+          `${String(f.title || '').slice(0, 72)}  [${String(f.status || 'info').toUpperCase()}${f.score ? ` • ${f.score}%` : ''}]`,
+          50,
+          rowY + 6,
+          { width: contentWidth - 16, align: 'left' }
+        );
+        doc.font('Helvetica').fontSize(7.2).fillColor('#475569').text(
+          String(f.detail || f.url || '').slice(0, 125),
+          50,
+          rowY + 18,
+          { width: contentWidth - 16, align: 'left' }
+        );
+        doc.y = rowY + 35;
+      });
+      doc.y += 8;
+    }
+
+    if (dossier?.aiSummary && hasArabicFonts) {
+      ensureSpace(doc, 80);
+      drawArabicWrapped(doc, 'الملخص الاستخباراتي بالذكاء الاصطناعي', {
+        x: 42,
+        width: contentWidth,
+        fontSize: 11.5,
+        bold: true,
+        color: '#4C1D95',
+        align: 'right',
+        lineGap: 2
+      });
+      doc.moveTo(42, doc.y).lineTo(pageWidth - 42, doc.y).lineWidth(1).strokeColor('#A855F7').stroke();
+      doc.y += 8;
+      drawArabicWrapped(doc, String(dossier.aiSummary).replace(/[*_#`]/g, '').slice(0, 3500), {
+        x: 42,
+        width: contentWidth,
+        fontSize: 9.2,
+        color: '#1E293B',
+        align: 'right',
+        lineGap: 4
+      });
+    }
+
+    const range = doc.bufferedPageRange();
+    for (let i = range.start; i < range.start + range.count; i += 1) {
+      doc.switchToPage(i);
+      if (hasArabicFonts) {
+        drawArabicWrapped(
+          doc,
+          `CYBER SHIELD AI — OSINT Intelligence Engine • صفحة ${i + 1} من ${range.count}`,
+          { x: 42, y: doc.page.height - 32, width: contentWidth, fontSize: 7.8, color: '#64748B', align: 'center', lineGap: 0 }
+        );
+      }
+    }
+
+    doc.end();
+  });
+}

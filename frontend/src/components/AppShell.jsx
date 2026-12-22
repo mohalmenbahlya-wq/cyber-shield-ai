@@ -52,6 +52,7 @@ export function AppShell() {
   const navItems = [
     { to: '/app', label: t.nav.dashboard, icon: LayoutDashboard, end: true, group: 'overview' },
     { to: '/app/cyber-shield-lab', label: t.nav.cyberShieldLab || 'Cyber Shield Lab', icon: FlaskConical, group: 'overview' },
+    { to: '/app/osint-engine', label: t.nav.osintEngine || 'OSINT Engine', icon: Radar, group: 'overview' },
     { to: '/app/ai-analyst', label: t.nav.aiAnalyst || 'AI Security Brain', icon: Bot, group: 'overview' },
     { to: '/app/website-scanner', label: t.nav.websiteScanner, icon: Globe, group: 'modules' },
     { to: '/app/password-security', label: t.nav.passwordSecurity, icon: KeyRound, group: 'modules' },
