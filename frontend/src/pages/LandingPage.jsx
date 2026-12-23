@@ -9,6 +9,8 @@ import { AuroraCyberBackground } from '../components/AuroraCyberBackground';
 import { GlowingServiceCard } from '../components/GlowingServiceCard';
 import { OmegaFlagshipCard } from '../components/OmegaFlagshipCard';
 import { ModuleCardArtwork } from '../components/ModuleCardArtwork';
+import { ScrollProgressAndTop, SecurityPostureButton, UiSoundToggleButton } from '../components/LuxuryChrome';
+import { playLuxuryToggleTone } from '../utils/luxuryUiSound';
 import { FloatingAiChatWidget } from '../components/FloatingAiChatWidget';
 import { CameraModal } from '../components/CameraModal';
 import { LiveThreatRadar } from '../components/LiveThreatRadar';
@@ -47,7 +49,8 @@ export function LandingPage() {
   }, []);
 
   return (
-    <div className="relative min-h-screen bg-slate-50 dark:bg-[#03030A] text-slate-900 dark:text-slate-100 overflow-x-hidden">
+    <div className="relative min-h-screen bg-slate-50 dark:bg-[#03030A] text-slate-900 dark:text-slate-100 overflow-x-hidden page-enter-luxury">
+      <ScrollProgressAndTop />
       <AuroraCyberBackground />
       <div className="relative z-10">
         {/* Top Navbar */}
@@ -59,6 +62,9 @@ export function LandingPage() {
             <AcademicLogos size="sm" className="hidden md:inline-flex" />
           </div>
           <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+            <div className="hidden lg:block">
+              <SecurityPostureButton compact />
+            </div>
             <Link
               to="/app/ai-analyst"
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-purple-400/40 bg-purple-600/20 text-purple-700 dark:text-purple-200 hover:border-cyan-400 transition-colors whitespace-nowrap"
@@ -68,16 +74,17 @@ export function LandingPage() {
             </Link>
             <button
               type="button"
-              onClick={toggleLang}
-              className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-cyan-400/25 bg-white/70 dark:bg-navy-850/80 hover:border-blue-500 dark:hover:border-cyan-400 transition-colors"
+              onClick={() => { playLuxuryToggleTone(); toggleLang(); }}
+              className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] hover:border-amber-200/50 transition-colors"
             >
               <Languages className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-blue-500 dark:text-cyan-400" />
               <span>{lang === 'en' ? 'العربية' : 'EN'}</span>
             </button>
+            <UiSoundToggleButton className="hidden sm:inline-flex" />
             <button
               type="button"
-              onClick={toggleTheme}
-              className="p-1.5 sm:p-2 rounded-xl border border-slate-200 dark:border-cyan-400/25 bg-white/70 dark:bg-navy-850/80 text-slate-700 dark:text-cyan-300 hover:border-blue-500 transition-colors"
+              onClick={() => { playLuxuryToggleTone(); toggleTheme(); }}
+              className="p-1.5 sm:p-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] text-slate-700 dark:text-slate-200 hover:border-amber-200/50 transition-colors"
               aria-label="Toggle theme"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}

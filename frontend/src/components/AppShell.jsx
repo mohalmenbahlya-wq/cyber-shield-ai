@@ -29,6 +29,8 @@ import { AcademicLogos } from './AcademicLogos';
 import { AuroraCyberBackground } from './AuroraCyberBackground';
 import { FloatingAiChatWidget } from './FloatingAiChatWidget';
 import { CameraModal } from './CameraModal';
+import { ScrollProgressAndTop, SecurityPostureButton, UiSoundToggleButton } from './LuxuryChrome';
+import { playLuxuryToggleTone } from '../utils/luxuryUiSound';
 import { useApp } from '../context/AppContext';
 import { apiGet } from '../utils/api';
 
@@ -192,6 +194,7 @@ export function AppShell() {
 
   return (
     <div className="relative min-h-screen flex bg-slate-50 dark:bg-[#03030A]">
+      <ScrollProgressAndTop />
       <AuroraCyberBackground />
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:w-72 lg:flex-col lg:fixed lg:inset-y-0 z-30 bg-white/85 dark:bg-[#071126]/90 backdrop-blur-2xl border-e border-slate-200/80 dark:border-cyan-400/15">
@@ -237,26 +240,25 @@ export function AppShell() {
           <div className="flex items-center gap-2 sm:gap-3">
             <AcademicLogos size="sm" className="hidden md:inline-flex" />
             <div className="hidden md:block">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                <span>{lang === 'ar' ? 'وحدة فحص حقيقية' : 'LIVE MODULE'}</span>
-              </span>
+              <SecurityPostureButton />
             </div>
 
             <button
               type="button"
-              onClick={toggleLang}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-cyan-400/25 bg-white/70 dark:bg-navy-850/80 text-slate-700 dark:text-cyan-200 hover:border-blue-500 dark:hover:border-cyan-400 transition-colors"
+              onClick={() => { playLuxuryToggleTone(); toggleLang(); }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] text-slate-700 dark:text-slate-200 hover:border-amber-200/50 transition-colors"
               title="Switch Language"
             >
               <Languages className="w-4 h-4 text-blue-500 dark:text-cyan-400" />
               <span>{lang === 'en' ? 'العربية' : 'English'}</span>
             </button>
 
+            <UiSoundToggleButton />
+
             <button
               type="button"
-              onClick={toggleTheme}
-              className="p-2 rounded-xl border border-slate-200 dark:border-cyan-400/25 bg-white/70 dark:bg-navy-850/80 text-slate-700 dark:text-cyan-300 hover:border-blue-500 dark:hover:border-cyan-400 transition-colors"
+              onClick={() => { playLuxuryToggleTone(); toggleTheme(); }}
+              className="p-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] text-slate-700 dark:text-slate-200 hover:border-amber-200/50 transition-colors"
               aria-label="Toggle theme"
               title="Toggle Light/Dark Hybrid Mode"
             >
@@ -299,7 +301,7 @@ export function AppShell() {
 
         {/* Page Body */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto flex flex-col">
-          <div className="flex-1">
+          <div key={location.pathname} className="flex-1 page-enter-luxury">
             <Outlet />
           </div>
           <footer className="mt-10 pt-5 border-t border-slate-200/80 dark:border-cyan-400/15 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">

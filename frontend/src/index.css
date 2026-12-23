@@ -209,6 +209,28 @@
   }
 }
 
+/* Smooth Cinematic Page Entrance */
+@keyframes pageEnterLuxury {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-enter-luxury {
+  animation: pageEnterLuxury 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter-luxury {
+    animation: none;
+  }
+}
+
 /* Threat Radar Animated Trajectory Flow */
 @keyframes threatArcFlow {
   0% {
