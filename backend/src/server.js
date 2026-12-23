@@ -188,12 +188,26 @@ app.use('/api', (req, res, next) => {
 
 app.use('/api', apiRouter);
 
-// Serve built frontend in production if present
+// Serve built frontend in production with smart immutable browser caching
 const frontendDist = path.resolve(__dirname, '../../frontend/dist');
 if (fs.existsSync(frontendDist)) {
-  app.use(express.static(frontendDist));
+  app.use(
+    express.static(frontendDist, {
+      setHeaders: (res, filePath) => {
+        const normalized = filePath.replace(/\\/g, '/').toLowerCase();
+        if (normalized.endsWith('.html')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        } else if (normalized.includes('/assets/')) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        } else if (/\.(jpg|jpeg|png|webp|svg|woff2|mp3|wav)$/.test(normalized)) {
+          res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
+        }
+      }
+    })
+  );
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api')) return next();
+    res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(frontendDist, 'index.html'));
   });
 }

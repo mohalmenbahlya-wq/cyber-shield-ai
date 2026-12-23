@@ -95,7 +95,10 @@ export function CyberShieldLabPage() {
                 <img
                   src={tool.image}
                   alt={tool.name[lang]}
-                  loading="lazy"
+                  width={820}
+                  height={461}
+                  loading="eager"
+                  decoding="async"
                   className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-[1.045]"
                 />
                 {/* Subtle seamless fade into card surface */}

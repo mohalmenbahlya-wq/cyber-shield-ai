@@ -173,7 +173,10 @@ export function ModuleCardArtwork({ id, alt, index = 0 }) {
         <img
           src={src}
           alt={alt}
-          loading="lazy"
+          width={820}
+          height={461}
+          loading={index < 6 ? 'eager' : 'lazy'}
+          decoding="async"
           className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-[1.045]"
         />
       ) : id === 'iraq-threat-map' ? (

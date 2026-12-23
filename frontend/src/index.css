@@ -144,10 +144,8 @@
   height: 240%;
   pointer-events: none;
   opacity: 0;
-  will-change: transform, opacity;
-  animation: lightBeamSpin 5.2s linear infinite;
-  animation-play-state: paused;
-  transition: opacity 0.45s ease;
+  display: none;
+  transition: opacity 0.4s ease;
   background: conic-gradient(
     from 0deg,
     transparent 0deg 235deg,
@@ -161,8 +159,10 @@
 
 .luxury-hover-card:hover::before,
 .luxury-hover-card:focus-visible::before {
+  display: block;
   opacity: 1;
-  animation-play-state: running;
+  will-change: transform;
+  animation: lightBeamSpin 5.2s linear infinite;
 }
 
 .luxury-hover-inner {
@@ -172,6 +172,7 @@
   overflow: hidden;
   height: 100%;
   width: 100%;
+  contain: layout paint;
 }
 
 .luxury-hover-inner::after {
