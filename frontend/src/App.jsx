@@ -26,6 +26,7 @@ import { LabToolUpcomingPage } from './pages/lab/LabToolUpcomingPage';
 import { SonicReceiverPage } from './pages/SonicReceiverPage';
 import { AiAnalystPage } from './pages/AiAnalystPage';
 import { OsintEnginePage } from './pages/OsintEnginePage';
+import { IspCommandCenterPage } from './pages/IspCommandCenterPage';
 
 function ScrollToTop() {
   const { pathname, hash } = useLocation();
@@ -101,6 +102,7 @@ export default function App() {
             {/* Full Multi-Provider AI Security Brain */}
             <Route path="ai-analyst" element={<AiAnalystPage />} />
             <Route path="osint-engine" element={<OsintEnginePage />} />
+            <Route path="isp-command-center" element={<IspCommandCenterPage />} />
             <Route path="digital-forensics" element={<Navigate to="/app/file-hash-analyzer" replace />} />
             <Route path="network-security" element={<Navigate to="/app/log-analyzer" replace />} />
             <Route path="router-security" element={<Navigate to="/app/ip-reputation" replace />} />

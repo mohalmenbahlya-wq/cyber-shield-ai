@@ -35,6 +35,10 @@ export function normalizeDatabaseUrl(rawUrl) {
   return connString;
 }
 
+export function getSharedPool() {
+  return getPool();
+}
+
 function getPool() {
   if (!isPostgresConfigured()) return null;
   if (!pool) {
