@@ -34,13 +34,8 @@ if (fs.existsSync(envPath)) {
 const { default: apiRouter } = await import('./routes/api.js');
 const { default: ispRouter } = await import('./routes/ispRoutes.js');
 const { verifyAdminToken } = await import('./services/auth.js');
-const { verifyIspAgentToken, validateIspCookieToken } = await import('./services/ispAuth.js');
-const {
-  handleAgentConnected,
-  handleAgentDisconnected,
-  ingestAgentTelemetry,
-  setIspLiveBroadcaster
-} = await import('./services/ispEngine.js');
+const { validateIspCookieToken } = await import('./services/ispAuth.js');
+const { setIspLiveBroadcaster } = await import('./services/ispEngine.js');
 const { setTargetLinksBroadcaster } = await import('./services/targetLinks.js');
 
 const app = express();
@@ -244,14 +239,10 @@ server.headersTimeout = 125000;
 // Authenticated WebSocket server for TARGET LINK INTELLIGENCE
 // Uses Origin validation + first-message auth handshake (no token leaked in URLs/logs!)
 const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
-const ispAgentWss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 });
 const ispLiveWss = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 });
 
 wss.on('error', (err) => {
   console.error('[WebSocketServer] Non-fatal error:', err.message);
-});
-ispAgentWss.on('error', (err) => {
-  console.error('[ISP Agent WS] Non-fatal error:', err.message);
 });
 ispLiveWss.on('error', (err) => {
   console.error('[ISP Live WS] Non-fatal error:', err.message);
@@ -272,15 +263,8 @@ server.on('upgrade', (req, socket, head) => {
       return;
     }
 
-    // Outbound LAN MikroTik Agent WebSocket (no browser Origin required; token auth on 1st message)
-    if (reqUrl.pathname === '/ws/isp-agent') {
-      ispAgentWss.handleUpgrade(req, socket, head, (ws) => {
-        ispAgentWss.emit('connection', ws, req);
-      });
-      return;
-    }
-
     // Browser ISP NOC Live Stream (Origin check + HttpOnly session cookie verified on upgrade!)
+    // Router pushes telemetry directly over HTTPS POST /api/isp/ingest (no local agent needed!).
     if (reqUrl.pathname === '/ws/isp-live') {
       if (!isOriginAllowed(req.headers.origin, req.headers.host)) {
         socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
@@ -312,45 +296,6 @@ server.on('upgrade', (req, socket, head) => {
     // Fall through to destroy
   }
   socket.destroy();
-});
-
-// ISP Agent Connection Handler (strict read-only telemetry ingestion)
-ispAgentWss.on('connection', (ws, req) => {
-  const clientIp = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'lan-agent').split(',')[0].trim();
-  ws.isAuthedAgent = false;
-  const authTimer = setTimeout(() => {
-    if (!ws.isAuthedAgent) ws.close(4401, 'Agent auth timeout');
-  }, 6000);
-
-  ws.on('error', (err) => console.error('[ISP Agent WS] Client error:', err.message));
-  ws.on('close', () => {
-    clearTimeout(authTimer);
-    if (ws.isAuthedAgent) {
-      handleAgentDisconnected({ ipAddress: clientIp, reason: 'Agent socket closed' }).catch(() => {});
-    }
-  });
-  ws.on('message', async (data) => {
-    try {
-      const msg = JSON.parse(String(data || ''));
-      if (!ws.isAuthedAgent) {
-        if (msg?.type === 'agent_auth' && verifyIspAgentToken(msg.token)) {
-          ws.isAuthedAgent = true;
-          clearTimeout(authTimer);
-          await handleAgentConnected({ info: msg.info || {}, ipAddress: clientIp });
-          ws.send(JSON.stringify({ type: 'agent_authed', ok: true }));
-          return;
-        }
-        clearTimeout(authTimer);
-        ws.close(4401, 'Invalid agent token');
-        return;
-      }
-      if (msg?.type === 'telemetry' && msg.payload && typeof msg.payload === 'object') {
-        await ingestAgentTelemetry(msg.payload);
-      }
-    } catch {
-      // ignore malformed frame without crashing server
-    }
-  });
 });
 
 // ISP Live Browser Stream Handler

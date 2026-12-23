@@ -29,14 +29,131 @@ import {
 import { useApp } from '../context/AppContext';
 import { NocAreaChart, NocRingGauge, formatBps, formatBytes, formatDuration } from '../components/IspCharts';
 
-const ROS_SETUP_COMMANDS = `# Run inside MikroTik RB2011 (RouterOS 7.24.6) Terminal
-# 1) Create a strictly READ-ONLY monitoring user & group
-/user group add name=cybershield-ro policy=read,rest-api,api,!write,!policy,!reboot,!sensitive,!password,!winbox
-/user add name=cybershield_ro group=cybershield-ro password="CHANGE_TO_STRONG_PASSWORD"
+const DEFAULT_INTERVAL_SEC = 30;
 
-# 2) Restrict RouterOS REST API strictly to your internal LAN subnet (NEVER open to Internet!)
-/ip service set www disabled=no address=192.168.88.0/24
-/ip service set api disabled=no address=192.168.88.0/24`;
+function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, wan2CapMbps, intervalSec }) {
+  const safeUrl = String(endpointUrl || 'https://cyber-shield-ai-hdd0.onrender.com/api/isp/ingest').trim().replace(/"/g, '');
+  const safeId = String(routerId || 'RB2011-MAIN').trim().replace(/"/g, '');
+  const w1 = String(wan1 || 'ether1').trim().replace(/"/g, '');
+  const w2 = String(wan2 || 'ether2').trim().replace(/"/g, '');
+  const w1Cap = Math.max(1, Number(wan1CapMbps) || 100) * 1000000;
+  const w2Cap = Math.max(1, Number(wan2CapMbps) || 100) * 1000000;
+  const iv = Math.max(10, Number(intervalSec) || 30);
+
+  return `# =====================================================================
+# CYBER SHIELD AI — Direct MikroTik RB2011 Telemetry (RouterOS 7.24.6)
+# Architecture: Outbound HTTPS POST ONLY (NO management ports opened!)
+# Security: Read-Only telemetry + check-certificate=yes + Bearer token
+# =====================================================================
+
+# Step 1 (one-time): Ensure RouterOS 7 trusts public TLS Root CAs
+/certificate/settings set builtin-trust-anchors=trusted
+
+# Step 2: Remove old script/scheduler if re-installing
+/system script remove [find name="cybershield-isp-push"]
+/system scheduler remove [find name="cybershield-isp-sched"]
+
+# Step 3: Create the Read-Only Direct Push Script
+/system script add name="cybershield-isp-push" policy=read,test dont-require-permissions=yes source={
+  :local ingestUrl "${safeUrl}"
+  :local apiToken "PASTE_YOUR_ISP_AGENT_TOKEN"
+  :local routerId "${safeId}"
+  :local wan1Name "${w1}"
+  :local wan2Name "${w2}"
+  :local wan1Cap ${w1Cap}
+  :local wan2Cap ${w2Cap}
+  :local pushInterval ${iv}
+
+  :local res [/system resource get]
+  :local cpuLoad ($res->"cpu-load")
+  :local ramTotal ($res->"total-memory")
+  :local ramFree ($res->"free-memory")
+  :local uptimeStr ($res->"uptime")
+  :local rosVer ($res->"version")
+  :local board ($res->"board-name")
+  :local ident [/system identity get name]
+
+  :local pppActive [/ppp active print count-only]
+  :local pppTotal [/ppp secret print count-only]
+  :local fwConn [/ip firewall connection print count-only]
+
+  # Unique nonce for server-side replay protection
+  :local nowDate [/system clock get date]
+  :local nowTime [/system clock get time]
+  :local rnd [:rndnum from=100000 to=999999]
+  :local nonce ($routerId . "-" . $nowDate . "-" . $nowTime . "-" . $rnd)
+
+  # WAN 1 live traffic & link state
+  :local w1Up false
+  :local w1RxByte 0
+  :local w1TxByte 0
+  :local w1RxBps 0
+  :local w1TxBps 0
+  :local w1Id [/interface find where name=$wan1Name]
+  :if ([:len $w1Id] > 0) do={
+    :set w1Up [/interface get $w1Id running]
+    :set w1RxByte [/interface get $w1Id rx-byte]
+    :set w1TxByte [/interface get $w1Id tx-byte]
+    :do {
+      :local m1 [/interface monitor-traffic $wan1Name once as-value]
+      :set w1RxBps ($m1->"rx-bits-per-second")
+      :set w1TxBps ($m1->"tx-bits-per-second")
+    } on-error={}
+  }
+
+  # WAN 2 live traffic & link state
+  :local w2Up false
+  :local w2RxByte 0
+  :local w2TxByte 0
+  :local w2RxBps 0
+  :local w2TxBps 0
+  :local w2Id [/interface find where name=$wan2Name]
+  :if ([:len $w2Id] > 0) do={
+    :set w2Up [/interface get $w2Id running]
+    :set w2RxByte [/interface get $w2Id rx-byte]
+    :set w2TxByte [/interface get $w2Id tx-byte]
+    :do {
+      :local m2 [/interface monitor-traffic $wan2Name once as-value]
+      :set w2RxBps ($m2->"rx-bits-per-second")
+      :set w2TxBps ($m2->"tx-bits-per-second")
+    } on-error={}
+  }
+
+  # Build compact interface array (physical + WAN links only; skips dynamic <pppoe-*>)
+  :local ifaceJson "["
+  :local first true
+  :local count 0
+  :foreach i in=[/interface find where type="ether" or type="sfp" or type="bridge" or type="pppoe-out"] do={
+    :if ($count < 16) do={
+      :local n [/interface get $i name]
+      :local t [/interface get $i type]
+      :local r [/interface get $i running]
+      :local d [/interface get $i disabled]
+      :local rb [/interface get $i rx-byte]
+      :local tb [/interface get $i tx-byte]
+      :if (!$first) do={ :set ifaceJson ($ifaceJson . ",") }
+      :set first false
+      :set ifaceJson ($ifaceJson . "{\\"name\\":\\"" . $n . "\\",\\"type\\":\\"" . $t . "\\",\\"running\\":" . $r . ",\\"disabled\\":" . $d . ",\\"rxBytes\\":" . $rb . ",\\"txBytes\\":" . $tb . "}")
+      :set count ($count + 1)
+    }
+  }
+  :set ifaceJson ($ifaceJson . "]")
+
+  # Construct JSON payload (strictly Read-Only telemetry)
+  :local json ("{\\"routerId\\":\\"" . $routerId . "\\",\\"nonce\\":\\"" . $nonce . "\\",\\"intervalSeconds\\":" . $pushInterval . ",\\"routerInfo\\":{\\"model\\":\\"MikroTik RB2011\\",\\"boardName\\":\\"" . $board . "\\",\\"routerOsVersion\\":\\"RouterOS " . $rosVer . "\\",\\"identity\\":\\"" . $ident . "\\"},\\"cpuLoad\\":" . $cpuLoad . ",\\"ramTotalBytes\\":" . $ramTotal . ",\\"ramFreeBytes\\":" . $ramFree . ",\\"uptimeText\\":\\"" . $uptimeStr . "\\",\\"pppoeActive\\":" . $pppActive . ",\\"pppoeTotal\\":" . $pppTotal . ",\\"activeConnections\\":" . $fwConn . ",\\"wan1\\":{\\"name\\":\\"" . $wan1Name . "\\",\\"up\\":" . $w1Up . ",\\"rxBytes\\":" . $w1RxByte . ",\\"txBytes\\":" . $w1TxByte . ",\\"rxBps\\":" . $w1RxBps . ",\\"txBps\\":" . $w1TxBps . ",\\"capacityBps\\":" . $wan1Cap . "},\\"wan2\\":{\\"name\\":\\"" . $wan2Name . "\\",\\"up\\":" . $w2Up . ",\\"rxBytes\\":" . $w2RxByte . ",\\"txBytes\\":" . $w2TxByte . ",\\"rxBps\\":" . $w2RxBps . ",\\"txBps\\":" . $w2TxBps . ",\\"capacityBps\\":" . $wan2Cap . "},\\"interfaces\\":" . $ifaceJson . "}")
+
+  # Outbound HTTPS POST with TLS certificate verification (never logs token!)
+  /tool fetch mode=https check-certificate=yes http-method=post \\
+    http-header-field=("Content-Type: application/json,Authorization: Bearer " . $apiToken) \\
+    http-data=$json url=$ingestUrl output=none
+}
+
+# Step 4: Schedule periodic outbound HTTPS push
+/system scheduler add name="cybershield-isp-sched" start-time=startup interval=${iv}s on-event="cybershield-isp-push" comment="CYBER SHIELD ISP Direct HTTPS Push"
+
+# Step 5: Test immediately once
+/system script run cybershield-isp-push`;
+}
 
 export function IspCommandCenterPage() {
   const { lang } = useApp();
@@ -64,12 +181,31 @@ export function IspCommandCenterPage() {
   const [alertFilter, setAlertFilter] = useState('all'); // all | open | resolved
   const [busyMsg, setBusyMsg] = useState('');
 
+  // Direct MikroTik RouterOS 7.24.6 Script Generator state
+  const [cfgUrl, setCfgUrl] = useState(() => `${window.location.origin}/api/isp/ingest`);
+  const [cfgRouterId, setCfgRouterId] = useState('RB2011-MAIN');
+  const [cfgWan1, setCfgWan1] = useState('ether1');
+  const [cfgWan2, setCfgWan2] = useState('ether2');
+  const [cfgWan1Cap, setCfgWan1Cap] = useState(100);
+  const [cfgWan2Cap, setCfgWan2Cap] = useState(100);
+  const [cfgInterval, setCfgInterval] = useState(DEFAULT_INTERVAL_SEC);
+
   // Change password state
   const [curPass, setCurPass] = useState('');
   const [newPass, setNewPass] = useState('');
   const [pwMsg, setPwMsg] = useState({ type: '', text: '' });
   const [pwBusy, setPwBusy] = useState(false);
   const [copiedCmd, setCopiedCmd] = useState(false);
+
+  const generatedScript = buildRouterOsScript({
+    endpointUrl: cfgUrl,
+    routerId: cfgRouterId,
+    wan1: cfgWan1,
+    wan2: cfgWan2,
+    wan1CapMbps: cfgWan1Cap,
+    wan2CapMbps: cfgWan2Cap,
+    intervalSec: cfgInterval
+  });
 
   const wsRef = useRef(null);
   const lastActivityRef = useRef(Date.now());
@@ -209,7 +345,16 @@ export function IspCommandCenterPage() {
               };
             });
           } else if (msg.type === 'isp_status') {
-            setOverview((prev) => prev ? { ...prev, connected: msg.connected, status: msg.connected ? 'connected' : 'disconnected', agentInfo: msg.agentInfo || prev.agentInfo } : prev);
+            setOverview((prev) => prev ? {
+              ...prev,
+              connected: Boolean(msg.connected),
+              status: msg.status || (msg.connected ? 'connected' : 'disconnected'),
+              lastSeen: msg.lastSeen || prev.lastSeen,
+              agentLastSeenAt: msg.lastSeen || prev.agentLastSeenAt,
+              lastAuthFailureAt: msg.lastAuthFailureAt || prev.lastAuthFailureAt,
+              lastAuthFailureReason: msg.authFailureReason || prev.lastAuthFailureReason,
+              agentInfo: msg.agentInfo || prev.agentInfo
+            } : prev);
           } else if (msg.type === 'isp_alert') {
             loadOverview();
           }
@@ -289,12 +434,22 @@ export function IspCommandCenterPage() {
 
   const copyRosCommands = async () => {
     try {
-      await navigator.clipboard.writeText(ROS_SETUP_COMMANDS);
+      await navigator.clipboard.writeText(generatedScript);
       setCopiedCmd(true);
       setTimeout(() => setCopiedCmd(false), 1800);
     } catch {
       // ignore clipboard errors
     }
+  };
+
+  const downloadRosScript = () => {
+    const blob = new Blob([generatedScript], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cybershield-${cfgRouterId || 'rb2011'}.rsc`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   if (authChecking) {
@@ -387,6 +542,8 @@ export function IspCommandCenterPage() {
   }
 
   const connected = Boolean(overview?.connected);
+  const connStatus = overview?.status || (connected ? 'connected' : 'disconnected'); // 'connected' | 'disconnected' | 'auth_failed'
+  const lastSeenIso = overview?.lastSeen || overview?.agentLastSeenAt || null;
   const tel = overview?.telemetry || null;
   const info = overview?.agentInfo || { model: 'MikroTik RB2011', routerOsVersion: 'RouterOS 7.24.6' };
   const alerts = overview?.alerts || [];
@@ -422,12 +579,23 @@ export function IspCommandCenterPage() {
                   ISP COMMAND CENTER
                 </span>
                 <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                  connected
+                  connStatus === 'connected'
                     ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
-                    : 'bg-rose-500/15 border-rose-400/35 text-rose-300'
+                    : connStatus === 'auth_failed'
+                      ? 'bg-rose-500/20 border-rose-400/50 text-rose-200'
+                      : 'bg-amber-500/15 border-amber-400/35 text-amber-200'
                 }`}>
-                  {connected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
-                  <span>{connected ? 'CONNECTED LIVE' : 'DISCONNECTED'}</span>
+                  {connStatus === 'connected' ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
+                  <span>
+                    {connStatus === 'connected'
+                      ? 'CONNECTED LIVE'
+                      : connStatus === 'auth_failed'
+                        ? 'AUTHENTICATION FAILED'
+                        : 'DISCONNECTED'}
+                  </span>
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/10 text-[10px] font-mono text-slate-300">
+                  LAST SEEN: {lastSeenIso ? new Date(lastSeenIso).toLocaleTimeString() : 'Never'}
                 </span>
                 <span className="px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/10 text-[10px] font-mono text-slate-300">
                   {wsLive ? 'WS: LIVE' : 'WS: RECONNECTING'}
@@ -448,8 +616,8 @@ export function IspCommandCenterPage() {
               onClick={() => setTab('settings')}
               className="px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-semibold inline-flex items-center gap-1.5"
             >
-              <Download className="w-3.5 h-3.5 text-cyan-300" />
-              <span>{isAr ? 'تحميل الوكيل' : 'Get Agent'}</span>
+              <Settings className="w-3.5 h-3.5 text-cyan-300" />
+              <span>{isAr ? 'سكربت MikroTik' : 'RouterOS Script'}</span>
             </button>
             <button
               type="button"
@@ -486,28 +654,37 @@ export function IspCommandCenterPage() {
         </div>
       </header>
 
-      {/* Honest Disconnected Banner (ZERO fake live data!) */}
-      {!connected && (
-        <div className="rounded-2xl bg-amber-500/10 border border-amber-400/35 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* Honest Connection State Banner (ZERO fake live data!) */}
+      {connStatus !== 'connected' && (
+        <div className={`rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+          connStatus === 'auth_failed' ? 'bg-rose-500/10 border-rose-400/45' : 'bg-amber-500/10 border-amber-400/35'
+        }`}>
           <div className="flex items-start gap-3">
-            <WifiOff className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
+            {connStatus === 'auth_failed' ? <AlertTriangle className="w-5 h-5 text-rose-300 shrink-0 mt-0.5" /> : <WifiOff className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />}
             <div className="space-y-0.5">
-              <div className="text-sm font-bold text-amber-100">
-                {isAr ? 'حالة الراوتر: غير متصل (Disconnected) — لا توجد بيانات حية حالياً' : 'Router Status: Disconnected — No live telemetry streaming'}
+              <div className={`text-sm font-bold ${connStatus === 'auth_failed' ? 'text-rose-100' : 'text-amber-100'}`}>
+                {connStatus === 'auth_failed'
+                  ? (isAr ? 'AUTHENTICATION FAILED — فشل التحقق من توكن الراوتر' : 'AUTHENTICATION FAILED — Router token or identity rejected')
+                  : (isAr ? 'DISCONNECTED — بانتظار اتصال MikroTik RB2011 المباشر عبر HTTPS POST' : 'DISCONNECTED — Waiting for direct MikroTik RB2011 HTTPS POST')}
               </div>
-              <p className="text-xs text-amber-200/80">
-                {isAr
-                  ? 'لا تعرض المنصة أي أرقام وهمية. شغّل الوكيل المحلي (mikrotik-isp-agent.mjs) داخل شبكتك لربط RB2011 بأمان دون فتح منفذ الإدارة للإنترنت.'
-                  : 'Zero simulated numbers are shown. Run the local outbound agent inside your LAN to connect your RB2011 securely without exposing MikroTik ports.'}
+              <p className={`text-xs ${connStatus === 'auth_failed' ? 'text-rose-200/85' : 'text-amber-200/80'}`}>
+                {connStatus === 'auth_failed'
+                  ? (overview?.lastAuthFailureReason || (isAr ? 'تأكد من تطابق ISP_AGENT_TOKEN بين Render وسكربت RouterOS.' : 'Verify ISP_AGENT_TOKEN matches on Render and RouterOS script.'))
+                  : (isAr
+                    ? 'بدون أي وكيل محلي أو فتح منافذ! انسخ سكربت RouterOS 7.24.6 من تبويب «الربط والأمان» وشغّله داخل الراوتر.'
+                    : 'Zero local agent and zero open ports! Copy the RouterOS 7.24.6 script from Agent & Security tab and run it inside your RB2011.')}
               </p>
+              <div className="text-[11px] font-mono text-slate-300 pt-0.5">
+                LAST SEEN: {lastSeenIso ? new Date(lastSeenIso).toLocaleString() : (isAr ? 'لم يتصل بعد' : 'Never')}
+              </div>
             </div>
           </div>
           <button
             type="button"
             onClick={() => setTab('settings')}
-            className="px-4 py-2 rounded-xl bg-amber-300 text-slate-950 text-xs font-bold shrink-0"
+            className={`px-4 py-2 rounded-xl text-xs font-bold shrink-0 ${connStatus === 'auth_failed' ? 'bg-rose-300 text-slate-950' : 'bg-amber-300 text-slate-950'}`}
           >
-            {isAr ? 'إعداد الوكيل المحلي' : 'Setup Local Agent'}
+            {isAr ? 'إعداد سكربت MikroTik' : 'Configure Script'}
           </button>
         </div>
       )}
@@ -848,52 +1025,93 @@ export function IspCommandCenterPage() {
         </div>
       )}
 
-      {/* ==================== TAB 6: AGENT SETUP & CHANGE PASSWORD ==================== */}
+      {/* ==================== TAB 6: DIRECT ROUTEROS 7.24.6 SCRIPT & SECURITY ==================== */}
       {tab === 'settings' && (
-        <div className="grid lg:grid-cols-2 gap-5">
-          {/* Local MikroTik Agent Downloads + RouterOS 7.24.6 Read-Only Setup */}
-          <div className="rounded-2xl bg-[#0B0E17] border border-white/[0.08] p-6 space-y-4">
+        <div className="grid lg:grid-cols-12 gap-5">
+          {/* Direct MikroTik HTTPS POST Script Generator */}
+          <div className="lg:col-span-8 rounded-2xl bg-[#0B0E17] border border-white/[0.08] p-6 space-y-5">
             <div className="space-y-1">
-              <h2 className="font-display font-bold text-lg text-white">{isAr ? 'ربط MikroTik RB2011 (RouterOS 7.24.6)' : 'Local MikroTik RB2011 Agent'}</h2>
+              <h2 className="font-display font-bold text-lg text-white">
+                {isAr ? 'الربط المباشر مع MikroTik RB2011 (RouterOS 7.24.6)' : 'Direct MikroTik RB2011 HTTPS POST (RouterOS 7.24.6)'}
+              </h2>
               <p className="text-xs text-slate-400 leading-relaxed">
                 {isAr
-                  ? 'يعمل الوكيل داخل شبكتك المحلية ويرسل القراءات إلى Render عبر WebSocket مشفّر صادر (wss://) دون فتح منفذ MikroTik للعامة أبداً.'
-                  : 'Runs inside your LAN and streams read-only metrics outbound over encrypted wss:// — MikroTik ports stay closed to the public Internet.'}
+                  ? 'بدون أي Local Agent أو حاسبة شغّالة! الراوتر نفسه يرسل البيانات مباشرة إلى Render عبر HTTPS POST موثّق بشهادة TLS وتوكن سري — مع بقاء كل منافذ الإدارة مغلقة.'
+                  : 'Zero local agent required! Your RB2011 pushes read-only telemetry directly via outbound HTTPS POST with TLS verification and Bearer token.'}
               </p>
             </div>
 
-            <div className="flex flex-wrap gap-2.5">
-              <a href="/api/isp/agent/download" className="px-4 py-2.5 rounded-xl bg-white text-slate-950 text-xs font-bold inline-flex items-center gap-2">
-                <Download className="w-4 h-4" />
-                <span>mikrotik-isp-agent.mjs</span>
-              </a>
-              <a href="/api/isp/agent/env-template" className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold inline-flex items-center gap-2">
-                <Download className="w-4 h-4" />
-                <span>.env.example</span>
-              </a>
+            {/* Connection Config Inputs */}
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+              <div className="sm:col-span-2 space-y-1">
+                <label className="text-slate-300">{isAr ? 'رابط الاستقبال (HTTPS POST)' : 'HTTPS Ingest Endpoint'}</label>
+                <input dir="ltr" value={cfgUrl} onChange={(e) => setCfgUrl(e.target.value)} className="w-full rounded-xl bg-[#070910] border border-white/15 px-3 py-2 font-mono text-white" />
+              </div>
+              <div className="space-y-1">
+                <label className="text-slate-300">{isAr ? 'هوية الراوتر (Router ID)' : 'Router ID'}</label>
+                <input dir="ltr" value={cfgRouterId} onChange={(e) => setCfgRouterId(e.target.value)} className="w-full rounded-xl bg-[#070910] border border-white/15 px-3 py-2 font-mono text-white" />
+              </div>
+              <div className="space-y-1">
+                <label className="text-slate-300">WAN 1 Interface</label>
+                <input dir="ltr" value={cfgWan1} onChange={(e) => setCfgWan1(e.target.value)} className="w-full rounded-xl bg-[#070910] border border-white/15 px-3 py-2 font-mono text-white" />
+              </div>
+              <div className="space-y-1">
+                <label className="text-slate-300">WAN 2 Interface</label>
+                <input dir="ltr" value={cfgWan2} onChange={(e) => setCfgWan2(e.target.value)} className="w-full rounded-xl bg-[#070910] border border-white/15 px-3 py-2 font-mono text-white" />
+              </div>
+              <div className="space-y-1">
+                <label className="text-slate-300">{isAr ? 'فترة الإرسال (Scheduler)' : 'Push Interval'}</label>
+                <select value={cfgInterval} onChange={(e) => setCfgInterval(Number(e.target.value))} className="w-full rounded-xl bg-[#070910] border border-white/15 px-3 py-2 font-mono text-white">
+                  <option value={10}>10s</option>
+                  <option value={15}>15s</option>
+                  <option value={30}>30s</option>
+                  <option value={60}>60s</option>
+                  <option value={120}>120s</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-slate-300">WAN 1 Cap (Mbps)</label>
+                <input dir="ltr" type="number" min="1" value={cfgWan1Cap} onChange={(e) => setCfgWan1Cap(e.target.value)} className="w-full rounded-xl bg-[#070910] border border-white/15 px-3 py-2 font-mono text-white" />
+              </div>
+              <div className="space-y-1">
+                <label className="text-slate-300">WAN 2 Cap (Mbps)</label>
+                <input dir="ltr" type="number" min="1" value={cfgWan2Cap} onChange={(e) => setCfgWan2Cap(e.target.value)} className="w-full rounded-xl bg-[#070910] border border-white/15 px-3 py-2 font-mono text-white" />
+              </div>
             </div>
 
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs text-slate-300">
-                <span>{isAr ? 'أوامر إنشاء مستخدم قراءة فقط في RouterOS 7.24.6:' : 'RouterOS 7.24.6 Read-Only User Commands:'}</span>
-                <button type="button" onClick={copyRosCommands} className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200">
-                  {copiedCmd ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedCmd ? 'Copied' : 'Copy'}</span>
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-amber-200 font-semibold">
+                  {isAr ? 'استبدل PASTE_YOUR_ISP_AGENT_TOKEN بقيمة ISP_AGENT_TOKEN المضبوطة على Render:' : 'Replace PASTE_YOUR_ISP_AGENT_TOKEN with your Render ISP_AGENT_TOKEN:'}
+                </span>
+                <div className="flex gap-2">
+                  <button type="button" onClick={copyRosCommands} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-slate-950 font-bold">
+                    {copiedCmd ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedCmd ? (isAr ? 'تم النسخ' : 'Copied') : (isAr ? 'نسخ السكربت' : 'Copy Script')}</span>
+                  </button>
+                  <button type="button" onClick={downloadRosScript} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 font-semibold">
+                    <Download className="w-3.5 h-3.5" />
+                    <span>.rsc</span>
+                  </button>
+                </div>
               </div>
-              <pre dir="ltr" className="rounded-xl bg-[#070910] border border-white/10 p-3.5 font-mono text-[11px] text-cyan-100 overflow-x-auto leading-relaxed">
-                {ROS_SETUP_COMMANDS}
+              <pre dir="ltr" className="rounded-xl bg-[#070910] border border-white/10 p-4 font-mono text-[11px] text-cyan-100 overflow-x-auto max-h-[340px] leading-relaxed">
+                {generatedScript}
               </pre>
             </div>
 
-            <div className="text-[11px] text-slate-400 flex items-center gap-2">
-              <Clock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-              <span>{isAr ? 'المتغيرات المطلوبة على Render: ISP_ADMIN_USERNAME, ISP_ADMIN_PASSWORD, ISP_AGENT_TOKEN' : 'Required Render env vars: ISP_ADMIN_USERNAME, ISP_ADMIN_PASSWORD, ISP_AGENT_TOKEN'}</span>
+            <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-2 pt-1">
+              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>
+                {isAr
+                  ? 'المتغيرات على Render: ISP_ADMIN_USERNAME, ISP_ADMIN_PASSWORD, ISP_AGENT_TOKEN (اختياري: ISP_ROUTER_ID لتقييد هوية الراوتر).'
+                  : 'Render env vars: ISP_ADMIN_USERNAME, ISP_ADMIN_PASSWORD, ISP_AGENT_TOKEN (optional: ISP_ROUTER_ID to pin router identity).'}
+              </span>
             </div>
           </div>
 
           {/* Change Password (bcrypt + revoke other sessions) */}
-          <form onSubmit={handleChangePassword} className="rounded-2xl bg-[#0B0E17] border border-white/[0.08] p-6 space-y-4">
+          <form onSubmit={handleChangePassword} className="lg:col-span-4 rounded-2xl bg-[#0B0E17] border border-white/[0.08] p-6 space-y-4 self-start">
             <div className="flex items-center gap-2.5">
               <KeyRound className="w-5 h-5 text-amber-300" />
               <h2 className="font-display font-bold text-lg text-white">{isAr ? 'تغيير كلمة مرور ISP' : 'Change ISP Password'}</h2>

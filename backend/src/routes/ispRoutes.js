@@ -1,18 +1,21 @@
 import express from 'express';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   loginIspUser,
   logoutIspSession,
   changeIspUserPassword,
   requireIspAuth,
+  verifyIspAgentToken,
   getIspIdleTimeoutMinutes
 } from '../services/ispAuth.js';
 import {
   getIspOverview,
   getIspHistory,
-  ackAlert
+  ackAlert,
+  checkIspIngestRateLimit,
+  verifyExpectedRouterId,
+  validateIngestReplayGuard,
+  recordIngestAuthFailure,
+  ingestAgentTelemetry
 } from '../services/ispEngine.js';
 import {
   listIspAuditLogs,
@@ -21,12 +24,77 @@ import {
 } from '../services/ispDb.js';
 
 const router = express.Router();
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const AGENT_FILE = path.resolve(__dirname, '../../agents/mikrotik-isp-agent.mjs');
-const AGENT_ENV_FILE = path.resolve(__dirname, '../../agents/mikrotik-isp-agent.env.example');
 
-// ---------- Public Auth Routes (Independent from Platform Auth) ----------
+// =========================================================================
+// DIRECT MIKROTIK RB2011 (RouterOS 7.24.6) HTTPS POST INGESTION ENDPOINT
+// - Strictly Outbound HTTPS from RouterOS Script + Scheduler.
+// - Auth via Authorization: Bearer <ISP_AGENT_TOKEN> OR X-ISP-Token header
+//   (NEVER accepts tokens in query string so secrets never enter logs!).
+// - Timing-safe SHA-256 token verification, optional ISP_ROUTER_ID check,
+//   replay nonce protection, stale timestamp check & per-IP rate limiting.
+// - Strictly READ-ONLY telemetry intake (never sends router commands).
+// =========================================================================
+router.post('/ingest', async (req, res) => {
+  const clientIp = String(req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress || 'unknown')
+    .split(',')[0]
+    .trim();
+
+  const rl = checkIspIngestRateLimit(clientIp);
+  if (!rl.ok) {
+    res.setHeader('Retry-After', String(rl.retryAfter));
+    return res.status(429).json({ ok: false, error: `Rate limit exceeded. Retry in ${rl.retryAfter}s.` });
+  }
+
+  // Extract token strictly from headers (never URL query params)
+  const authHeader = String(req.headers.authorization || '');
+  const bearerToken = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+  const headerToken = String(req.headers['x-isp-token'] || '').trim();
+  const token = bearerToken || headerToken;
+
+  if (!String(process.env.ISP_AGENT_TOKEN || '').trim()) {
+    await recordIngestAuthFailure({ ipAddress: clientIp, reason: 'ISP_AGENT_TOKEN not configured on server.' });
+    return res.status(503).json({ ok: false, error: 'ISP_AGENT_TOKEN is not configured on the server.' });
+  }
+
+  if (!verifyIspAgentToken(token)) {
+    await recordIngestAuthFailure({ ipAddress: clientIp, reason: 'Invalid or missing ISP_AGENT_TOKEN.' });
+    return res.status(401).json({ ok: false, status: 'AUTHENTICATION FAILED', error: 'Invalid router authentication token.' });
+  }
+
+  const payload = req.body;
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return res.status(400).json({ ok: false, error: 'Valid JSON telemetry object required.' });
+  }
+
+  // Verify router identity when ISP_ROUTER_ID is configured
+  const routerIdCandidate = payload.routerId || payload.routerInfo?.identity || '';
+  const idCheck = verifyExpectedRouterId(routerIdCandidate);
+  if (!idCheck.ok) {
+    await recordIngestAuthFailure({ ipAddress: clientIp, reason: idCheck.reason });
+    return res.status(403).json({ ok: false, status: 'AUTHENTICATION FAILED', error: idCheck.reason });
+  }
+
+  // Replay nonce & stale timestamp protection
+  const replay = validateIngestReplayGuard(payload);
+  if (!replay.ok) {
+    return res.status(409).json({ ok: false, error: replay.reason });
+  }
+
+  try {
+    const { sample, newAlerts } = await ingestAgentTelemetry(payload, { ipAddress: clientIp });
+    return res.json({
+      ok: true,
+      status: 'CONNECTED LIVE',
+      recordedAt: sample.recordedAt,
+      healthScore: sample.healthScore,
+      alertsTriggered: newAlerts.length
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message || 'Failed to ingest router telemetry.' });
+  }
+});
+
+// ---------- Public Operator Auth Routes (Independent from Platform Auth) ----------
 router.post('/auth/login', async (req, res) => {
   const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
   const result = await loginIspUser({
@@ -144,26 +212,6 @@ router.get('/audit-logs', requireIspAuth, async (_req, res) => {
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Failed to load audit logs.' });
   }
-});
-
-router.get('/agent/download', requireIspAuth, (_req, res) => {
-  if (!fs.existsSync(AGENT_FILE)) {
-    return res.status(404).json({ error: 'Agent script not found.' });
-  }
-  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
-  res.setHeader('Content-Disposition', 'attachment; filename="mikrotik-isp-agent.mjs"');
-  res.setHeader('Cache-Control', 'no-store');
-  return res.sendFile(AGENT_FILE);
-});
-
-router.get('/agent/env-template', requireIspAuth, (_req, res) => {
-  if (!fs.existsSync(AGENT_ENV_FILE)) {
-    return res.status(404).json({ error: 'Env template not found.' });
-  }
-  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-  res.setHeader('Content-Disposition', 'attachment; filename="mikrotik-isp-agent.env.example"');
-  res.setHeader('Cache-Control', 'no-store');
-  return res.sendFile(AGENT_ENV_FILE);
 });
 
 export default router;

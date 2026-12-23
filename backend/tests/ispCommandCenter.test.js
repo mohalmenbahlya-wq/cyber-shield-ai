@@ -16,6 +16,10 @@ import {
   getIspHistory,
   handleAgentConnected,
   handleAgentDisconnected,
+  validateIngestReplayGuard,
+  verifyExpectedRouterId,
+  recordIngestAuthFailure,
+  parseRouterOsUptimeSeconds,
   resetIspEngineForTests
 } from '../src/services/ispEngine.js';
 import { resetIspMemoryForTests, findIspUserByUsername, listIspAuditLogs } from '../src/services/ispDb.js';
@@ -162,6 +166,26 @@ test('ISP Agent token uses timing-safe check and engine tracks honest disconnect
 
     await handleAgentDisconnected({ reason: 'Test shutdown' });
     assert.equal((await getIspOverview()).status, 'disconnected');
+
+    // Direct HTTPS POST replay guard, stale timestamp, routerId check & AUTHENTICATION FAILED state
+    assert.equal(parseRouterOsUptimeSeconds('2w3d1h2m10s'), 2 * 604800 + 3 * 86400 + 3600 + 120 + 10);
+    assert.equal(validateIngestReplayGuard({ nonce: 'n-123', sentAt: Math.floor(Date.now() / 1000) }).ok, true);
+    assert.equal(validateIngestReplayGuard({ nonce: 'n-123' }).ok, false); // duplicate replay blocked!
+    assert.equal(validateIngestReplayGuard({ nonce: 'n-old', sentAt: Math.floor(Date.now() / 1000) - 900 }).ok, false); // stale blocked!
+
+    const prevRid = process.env.ISP_ROUTER_ID;
+    process.env.ISP_ROUTER_ID = 'RB2011-MAIN';
+    try {
+      assert.equal(verifyExpectedRouterId('WRONG-ROUTER').ok, false);
+      assert.equal(verifyExpectedRouterId('RB2011-MAIN').ok, true);
+    } finally {
+      if (prevRid === undefined) delete process.env.ISP_ROUTER_ID; else process.env.ISP_ROUTER_ID = prevRid;
+    }
+
+    await recordIngestAuthFailure({ ipAddress: '203.0.113.5', reason: 'Invalid ISP_AGENT_TOKEN' });
+    const afterFail = await getIspOverview();
+    assert.equal(afterFail.status, 'auth_failed');
+    assert.ok(afterFail.lastAuthFailureReason);
   } finally {
     resetIspMemoryForTests();
     resetIspEngineForTests();
