@@ -8,6 +8,7 @@ import { SecurityPillarsSection } from '../components/SecurityPillarsSection';
 import { AuroraCyberBackground } from '../components/AuroraCyberBackground';
 import { GlowingServiceCard } from '../components/GlowingServiceCard';
 import { OmegaFlagshipCard } from '../components/OmegaFlagshipCard';
+import { ModuleCardArtwork } from '../components/ModuleCardArtwork';
 import { FloatingAiChatWidget } from '../components/FloatingAiChatWidget';
 import { CameraModal } from '../components/CameraModal';
 import { LiveThreatRadar } from '../components/LiveThreatRadar';
@@ -104,31 +105,36 @@ export function LandingPage() {
       {/* Security Modules Grid */}
       <section id="modules-grid" className="py-10 px-4 sm:px-6 max-w-7xl mx-auto space-y-8">
         <OmegaFlagshipCard lang={lang} />
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {modules.map((mod, idx) => (
-            <GlowingServiceCard key={mod.id} to={mod.route} index={idx}>
-              <div>
-                <div className="flex items-center justify-between mb-4">
-                  <div className="w-12 h-12 rounded-xl bg-navy-900 dark:bg-navy-800 border border-cyan-400/25 flex items-center justify-center group-hover:shadow-glow transition-shadow">
-                    <ServiceIcon name={mod.icon} className="w-7 h-7" />
-                  </div>
-                  {(mod.id === 'target-links' || mod.id === 'usb-inspector' || mod.id === 'iraq-threat-map' || mod.id === 'osint-engine') && mod.status === 'live' && (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 text-emerald-500 text-[10px] font-bold tracking-wider">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                      <span>LIVE</span>
+            <GlowingServiceCard
+              key={mod.id}
+              to={mod.route}
+              className="!p-0 overflow-hidden"
+            >
+              <ModuleCardArtwork id={mod.id} alt={mod.title[lang]} index={idx} />
+              <div className="flex-1 flex flex-col justify-between p-5 sm:p-6 gap-5">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-mono text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                      {mod.id.replace(/-/g, ' ')}
                     </span>
-                  )}
+                    <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400/90 font-medium">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                      <span>{lang === 'ar' ? 'مباشر' : 'Live'}</span>
+                    </span>
+                  </div>
+                  <h3 className="font-display font-bold text-lg sm:text-[19px] text-slate-900 dark:text-white tracking-tight leading-snug">
+                    {mod.title[lang]}
+                  </h3>
+                  <p className="text-xs sm:text-[13.5px] text-slate-600 dark:text-slate-400 leading-[1.7] line-clamp-2">
+                    {mod.shortDesc[lang]}
+                  </p>
                 </div>
-                <h3 className="font-display font-bold text-lg text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-cyan-300 transition-colors">
-                  {mod.title[lang]}
-                </h3>
-                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-2 leading-relaxed">
-                  {mod.shortDesc[lang]}
-                </p>
-              </div>
-              <div className="mt-5 pt-4 border-t border-slate-200/70 dark:border-white/10 flex items-center justify-between text-xs font-semibold text-blue-600 dark:text-cyan-400">
-                <span>{t.dashboard.openModule}</span>
-                <ArrowIcon className="w-4 h-4 transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1" />
+                <div className="pt-4 border-t border-slate-200/70 dark:border-white/[0.07] flex items-center justify-between text-xs font-semibold text-slate-900 dark:text-white group-hover:text-cyan-600 dark:group-hover:text-cyan-300 transition-colors">
+                  <span>{t.dashboard.openModule}</span>
+                  <ArrowIcon className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-1 rtl:group-hover:-translate-x-1" />
+                </div>
               </div>
             </GlowingServiceCard>
           ))}

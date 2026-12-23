@@ -19,6 +19,7 @@ import { apiGet, apiPost } from '../utils/api';
 import { ServiceIcon } from '../components/ServiceIcon';
 import { GlowingServiceCard } from '../components/GlowingServiceCard';
 import { OmegaFlagshipCard } from '../components/OmegaFlagshipCard';
+import { ModuleCardArtwork } from '../components/ModuleCardArtwork';
 import { SimulatedBadge } from '../components/SimulatedBadge';
 
 const MODULE_GROUPS = {
@@ -169,32 +170,36 @@ export function DashboardPage() {
           </div>
         </div>
 
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredServices.map((svc, idx) => (
-            <GlowingServiceCard key={svc.id} to={svc.route} index={idx}>
-              <div>
-                <div className="flex items-center justify-between mb-3.5">
-                  <div className="w-11 h-11 rounded-xl bg-navy-900 dark:bg-navy-800 border border-cyan-400/25 flex items-center justify-center group-hover:shadow-glow transition-shadow">
-                    <ServiceIcon name={svc.icon} className="w-6 h-6" />
-                  </div>
-                  {svc.status === 'live' ? (
-                    <span className="px-2 py-0.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 text-emerald-500 text-[10px] font-bold">
-                      LIVE
+            <GlowingServiceCard
+              key={svc.id}
+              to={svc.route}
+              className="!p-0 overflow-hidden"
+            >
+              <ModuleCardArtwork id={svc.id} alt={svc.title[lang]} index={idx} />
+              <div className="flex-1 flex flex-col justify-between p-5 gap-4">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-mono text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">
+                      {svc.id.replace(/-/g, ' ')}
                     </span>
-                  ) : (
-                    <SimulatedBadge compact />
-                  )}
+                    <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400/90 font-medium shrink-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                      <span>{lang === 'ar' ? 'مباشر' : 'Live'}</span>
+                    </span>
+                  </div>
+                  <h3 className="font-display font-bold text-base sm:text-lg text-slate-900 dark:text-white tracking-tight leading-snug">
+                    {svc.title[lang]}
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-[1.65] line-clamp-2">
+                    {svc.shortDesc[lang]}
+                  </p>
                 </div>
-                <h3 className="font-display font-bold text-base text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-cyan-300 transition-colors">
-                  {svc.title[lang]}
-                </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed line-clamp-2">
-                  {svc.shortDesc[lang]}
-                </p>
-              </div>
-              <div className="mt-4 pt-3 border-t border-slate-200/70 dark:border-white/10 flex items-center justify-between text-xs font-semibold text-blue-600 dark:text-cyan-400">
-                <span>{t.dashboard.openModule}</span>
-                <ArrowIcon className="w-4 h-4 transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1" />
+                <div className="pt-3.5 border-t border-slate-200/70 dark:border-white/[0.07] flex items-center justify-between text-xs font-semibold text-slate-900 dark:text-white group-hover:text-cyan-600 dark:group-hover:text-cyan-300 transition-colors">
+                  <span>{t.dashboard.openModule}</span>
+                  <ArrowIcon className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-1 rtl:group-hover:-translate-x-1" />
+                </div>
               </div>
             </GlowingServiceCard>
           ))}
