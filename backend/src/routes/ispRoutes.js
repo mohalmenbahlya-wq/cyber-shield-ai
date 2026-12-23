@@ -46,7 +46,7 @@ router.post('/ingest', async (req, res) => {
   }
 
   // Extract token strictly from headers (never URL query params)
-  const authHeader = String(req.headers.authorization || '');
+  const authHeader = String(req.headers.authorization || '').trim();
   const bearerToken = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
   const headerToken = String(req.headers['x-isp-token'] || '').trim();
   const token = bearerToken || headerToken;
@@ -56,8 +56,21 @@ router.post('/ingest', async (req, res) => {
     return res.status(503).json({ ok: false, error: 'ISP_AGENT_TOKEN is not configured on the server.' });
   }
 
+  if (!token) {
+    res.setHeader('WWW-Authenticate', 'Bearer realm="cybershield-isp", error="invalid_request", error_description="Missing Authorization Bearer token"');
+    await recordIngestAuthFailure({ ipAddress: clientIp, reason: 'Missing Authorization Bearer or X-ISP-Token header.' });
+    return res.status(401).json({ ok: false, status: 'AUTHENTICATION FAILED', error: 'Missing Authorization Bearer token.' });
+  }
+
+  if (token === 'PASTE_YOUR_ISP_AGENT_TOKEN') {
+    res.setHeader('WWW-Authenticate', 'Bearer realm="cybershield-isp", error="invalid_token", error_description="Placeholder token was not replaced"');
+    await recordIngestAuthFailure({ ipAddress: clientIp, reason: 'Placeholder token PASTE_YOUR_ISP_AGENT_TOKEN was not replaced in RouterOS script.' });
+    return res.status(401).json({ ok: false, status: 'AUTHENTICATION FAILED', error: 'Placeholder token was not replaced in RouterOS script.' });
+  }
+
   if (!verifyIspAgentToken(token)) {
-    await recordIngestAuthFailure({ ipAddress: clientIp, reason: 'Invalid or missing ISP_AGENT_TOKEN.' });
+    res.setHeader('WWW-Authenticate', 'Bearer realm="cybershield-isp", error="invalid_token", error_description="Invalid router authentication token"');
+    await recordIngestAuthFailure({ ipAddress: clientIp, reason: 'ISP_AGENT_TOKEN mismatch (received token does not match server env).' });
     return res.status(401).json({ ok: false, status: 'AUTHENTICATION FAILED', error: 'Invalid router authentication token.' });
   }
 

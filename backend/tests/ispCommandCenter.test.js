@@ -193,3 +193,82 @@ test('ISP Agent token uses timing-safe check and engine tracks honest disconnect
     if (prevDb !== undefined) process.env.DATABASE_URL = prevDb;
   }
 });
+
+test('POST /api/isp/ingest returns RFC 9110 WWW-Authenticate header on 401 and accepts valid Bearer telemetry', async () => {
+  const expressMod = await import('express');
+  const httpMod = await import('node:http');
+  const { default: ispRouter } = await import('../src/routes/ispRoutes.js');
+
+  const prevTok = process.env.ISP_AGENT_TOKEN;
+  const prevDb = process.env.DATABASE_URL;
+  delete process.env.DATABASE_URL;
+  process.env.ISP_AGENT_TOKEN = 'test_router_bearer_secret_2026';
+  resetIspMemoryForTests();
+  resetIspEngineForTests();
+
+  const app = expressMod.default();
+  app.use(expressMod.default.json());
+  app.use('/api/isp', ispRouter);
+  const srv = httpMod.createServer(app);
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  const { port } = srv.address();
+  const base = `http://127.0.0.1:${port}/api/isp/ingest`;
+
+  try {
+    // 1) Missing token -> 401 + WWW-Authenticate
+    const rMissing = await fetch(base, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ routerId: 'RB2011-MAIN' })
+    });
+    assert.equal(rMissing.status, 401);
+    assert.match(rMissing.headers.get('www-authenticate') || '', /^Bearer /);
+
+    // 2) Placeholder token -> 401 + WWW-Authenticate + clear reason
+    const rPlace = await fetch(base, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer PASTE_YOUR_ISP_AGENT_TOKEN' },
+      body: JSON.stringify({ routerId: 'RB2011-MAIN' })
+    });
+    assert.equal(rPlace.status, 401);
+    assert.match(rPlace.headers.get('www-authenticate') || '', /^Bearer realm="cybershield-isp"/);
+    assert.match((await rPlace.json()).error, /Placeholder/i);
+
+    // 3) Valid Bearer token -> 200 CONNECTED LIVE
+    const rOk = await fetch(base, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test_router_bearer_secret_2026' },
+      body: JSON.stringify({
+        routerId: 'RB2011-MAIN',
+        nonce: 'rb2011-unique-nonce-1',
+        cpuLoad: 18,
+        ramTotalBytes: 134217728,
+        ramFreeBytes: 94371840,
+        uptimeText: '3d2h10m',
+        pppoeActive: 42,
+        pppoeTotal: 50,
+        activeConnections: 820,
+        wan1: { name: 'ether1', up: true, rxBytes: 100000, txBytes: 50000, rxBps: 12000000, txBps: 3000000 },
+        wan2: { name: 'ether2', up: true, rxBytes: 80000, txBytes: 20000, rxBps: 8000000, txBps: 1500000 }
+      })
+    });
+    assert.equal(rOk.status, 200);
+    const okJson = await rOk.json();
+    assert.equal(okJson.ok, true);
+    assert.equal(okJson.status, 'CONNECTED LIVE');
+
+    // 4) Replayed nonce -> 409 Conflict
+    const rReplay = await fetch(base, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer test_router_bearer_secret_2026' },
+      body: JSON.stringify({ routerId: 'RB2011-MAIN', nonce: 'rb2011-unique-nonce-1', cpuLoad: 18 })
+    });
+    assert.equal(rReplay.status, 409);
+  } finally {
+    srv.close();
+    resetIspMemoryForTests();
+    resetIspEngineForTests();
+    if (prevTok === undefined) delete process.env.ISP_AGENT_TOKEN; else process.env.ISP_AGENT_TOKEN = prevTok;
+    if (prevDb !== undefined) process.env.DATABASE_URL = prevDb;
+  }
+});

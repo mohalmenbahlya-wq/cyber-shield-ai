@@ -57,6 +57,10 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
 /system script add name="cybershield-isp-push" policy=read,test dont-require-permissions=yes source={
   :local ingestUrl "${safeUrl}"
   :local apiToken "PASTE_YOUR_ISP_AGENT_TOKEN"
+  :if (($apiToken = "") or ($apiToken = "PASTE_YOUR_ISP_AGENT_TOKEN")) do={
+    :log error "CYBER SHIELD ISP: Replace PASTE_YOUR_ISP_AGENT_TOKEN with your real Render ISP_AGENT_TOKEN!"
+    :error "ISP_AGENT_TOKEN placeholder not replaced"
+  }
   :local routerId "${safeId}"
   :local wan1Name "${w1}"
   :local wan2Name "${w2}"
@@ -131,6 +135,10 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
       :local d [/interface get $i disabled]
       :local rb [/interface get $i rx-byte]
       :local tb [/interface get $i tx-byte]
+      :if ([:len $r] = 0) do={ :set r "false" }
+      :if ([:len $d] = 0) do={ :set d "false" }
+      :if ([:len $rb] = 0) do={ :set rb 0 }
+      :if ([:len $tb] = 0) do={ :set tb 0 }
       :if (!$first) do={ :set ifaceJson ($ifaceJson . ",") }
       :set first false
       :set ifaceJson ($ifaceJson . "{\\"name\\":\\"" . $n . "\\",\\"type\\":\\"" . $t . "\\",\\"running\\":" . $r . ",\\"disabled\\":" . $d . ",\\"rxBytes\\":" . $rb . ",\\"txBytes\\":" . $tb . "}")
@@ -142,10 +150,9 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
   # Construct JSON payload (strictly Read-Only telemetry)
   :local json ("{\\"routerId\\":\\"" . $routerId . "\\",\\"nonce\\":\\"" . $nonce . "\\",\\"intervalSeconds\\":" . $pushInterval . ",\\"routerInfo\\":{\\"model\\":\\"MikroTik RB2011\\",\\"boardName\\":\\"" . $board . "\\",\\"routerOsVersion\\":\\"RouterOS " . $rosVer . "\\",\\"identity\\":\\"" . $ident . "\\"},\\"cpuLoad\\":" . $cpuLoad . ",\\"ramTotalBytes\\":" . $ramTotal . ",\\"ramFreeBytes\\":" . $ramFree . ",\\"uptimeText\\":\\"" . $uptimeStr . "\\",\\"pppoeActive\\":" . $pppActive . ",\\"pppoeTotal\\":" . $pppTotal . ",\\"activeConnections\\":" . $fwConn . ",\\"wan1\\":{\\"name\\":\\"" . $wan1Name . "\\",\\"up\\":" . $w1Up . ",\\"rxBytes\\":" . $w1RxByte . ",\\"txBytes\\":" . $w1TxByte . ",\\"rxBps\\":" . $w1RxBps . ",\\"txBps\\":" . $w1TxBps . ",\\"capacityBps\\":" . $wan1Cap . "},\\"wan2\\":{\\"name\\":\\"" . $wan2Name . "\\",\\"up\\":" . $w2Up . ",\\"rxBytes\\":" . $w2RxByte . ",\\"txBytes\\":" . $w2TxByte . ",\\"rxBps\\":" . $w2RxBps . ",\\"txBps\\":" . $w2TxBps . ",\\"capacityBps\\":" . $wan2Cap . "},\\"interfaces\\":" . $ifaceJson . "}")
 
-  # Outbound HTTPS POST with TLS certificate verification (never logs token!)
-  /tool fetch mode=https check-certificate=yes http-method=post \\
-    http-header-field=("Content-Type: application/json,Authorization: Bearer " . $apiToken) \\
-    http-data=$json url=$ingestUrl output=none
+  # Outbound HTTPS POST (single line, official RouterOS 7.24.6 array header syntax, TLS verified!)
+  :local hdrs {"Content-Type: application/json"; ("Authorization: Bearer " . $apiToken)}
+  /tool fetch mode=https check-certificate=yes http-method=post http-header-field=$hdrs http-data=$json url=$ingestUrl output=none
 }
 
 # Step 4: Schedule periodic outbound HTTPS push
