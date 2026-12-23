@@ -8,14 +8,21 @@ export function OmegaFlagshipCard({ lang = 'ar', compact = false }) {
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
   const availableCount = CYBER_LAB_TOOLS.filter((t) => t.status === 'available').length;
 
+  const handleMouseMove = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+    e.currentTarget.style.setProperty('--my', `${e.clientY - rect.top}px`);
+  };
+
   return (
     <Link
       to="/app/cyber-shield-lab"
       dir={isAr ? 'rtl' : 'ltr'}
-      className="group relative block overflow-hidden rounded-3xl bg-white dark:bg-[#0B0E17] border border-slate-200/80 dark:border-white/[0.09] hover:border-slate-300 dark:hover:border-white/25 transition-all duration-500 hover:-translate-y-0.5 shadow-[0_12px_40px_-24px_rgba(0,0,0,0.22)] dark:shadow-[0_30px_80px_-34px_rgba(0,0,0,0.9)]"
+      onMouseMove={handleMouseMove}
+      className="luxury-hover-card luxury-hover-card-lg group block shadow-[0_12px_40px_-24px_rgba(0,0,0,0.22)] dark:shadow-[0_30px_80px_-34px_rgba(0,0,0,0.9)]"
     >
       <div
-        className={`relative grid lg:grid-cols-12 items-center gap-8 ${
+        className={`luxury-hover-inner bg-white dark:bg-[#0B0E17] grid lg:grid-cols-12 items-center gap-8 ${
           compact ? 'p-6 sm:p-7' : 'p-7 sm:p-10 lg:p-12'
         }`}
       >

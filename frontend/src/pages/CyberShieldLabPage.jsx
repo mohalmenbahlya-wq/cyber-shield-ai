@@ -82,8 +82,14 @@ export function CyberShieldLabPage() {
             <Link
               key={tool.id}
               to={tool.route}
-              className="group flex flex-col rounded-2xl overflow-hidden bg-white dark:bg-[#0B0E17] border border-slate-200/80 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/25 transition-all duration-500 hover:-translate-y-1 shadow-[0_8px_30px_-18px_rgba(0,0,0,0.25)] dark:shadow-[0_24px_60px_-28px_rgba(0,0,0,0.85)]"
+              onMouseMove={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                e.currentTarget.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+                e.currentTarget.style.setProperty('--my', `${e.clientY - rect.top}px`);
+              }}
+              className="luxury-hover-card group block shadow-[0_8px_30px_-18px_rgba(0,0,0,0.25)] dark:shadow-[0_24px_60px_-28px_rgba(0,0,0,0.85)]"
             >
+              <div className="luxury-hover-inner flex flex-col bg-white dark:bg-[#0B0E17]">
               {/* Full-Bleed Real 3D Artwork — Clean, Sharp, Zero Overlay Clutter */}
               <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#070910]">
                 <img
@@ -142,6 +148,7 @@ export function CyberShieldLabPage() {
                     <ArrowIcon className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-1 rtl:group-hover:-translate-x-1" />
                   </span>
                 </div>
+              </div>
               </div>
             </Link>
           );
