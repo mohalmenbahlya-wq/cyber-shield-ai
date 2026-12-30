@@ -117,10 +117,12 @@ export function LandingPage() {
             <GlowingServiceCard
               key={mod.id}
               to={mod.route}
+              moduleId={mod.id}
+              index={idx}
               className="!p-0 overflow-hidden"
             >
               <ModuleCardArtwork id={mod.id} alt={mod.title[lang]} index={idx} />
-              <div className="flex-1 flex flex-col justify-between p-5 sm:p-6 gap-5">
+              <div className="relative z-10 flex-1 flex flex-col justify-between p-5 sm:p-6 gap-5">
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2 text-[11px]">
                     <span className="font-mono text-slate-400 dark:text-slate-500 uppercase tracking-wider">

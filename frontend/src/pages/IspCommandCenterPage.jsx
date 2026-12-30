@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { NocAreaChart, NocRingGauge, formatBps, formatBytes, formatDuration } from '../components/IspCharts';
+import { BorderBeamCard } from '../components/BorderBeamCard';
 
 const DEFAULT_INTERVAL_SEC = 30;
 
@@ -472,8 +473,17 @@ export function IspCommandCenterPage() {
   if (!user) {
     return (
       <div dir={isAr ? 'rtl' : 'ltr'} className="max-w-md mx-auto py-10 px-2">
-        <div className="rounded-3xl bg-[#0B0E17] border border-white/[0.1] p-7 sm:p-8 shadow-2xl space-y-6">
-          <div className="text-center space-y-3">
+        <BorderBeamCard
+          accent="emerald"
+          secondaryAccent="cyan"
+          dual
+          duration={9.5}
+          radius="lg"
+          interactive={false}
+          className="shadow-2xl"
+          surfaceClassName="bg-[#0B0E17] p-7 sm:p-8 space-y-6"
+        >
+          <div className="relative z-10 text-center space-y-3">
             <div className="w-14 h-14 mx-auto rounded-2xl bg-cyan-500/10 border border-cyan-400/35 flex items-center justify-center">
               <Server className="w-7 h-7 text-cyan-300" />
             </div>
@@ -492,7 +502,7 @@ export function IspCommandCenterPage() {
             </div>
           </div>
 
-          <form onSubmit={handleLogin} className="space-y-4">
+          <form onSubmit={handleLogin} className="relative z-10 space-y-4">
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-300">{isAr ? 'اسم المستخدم' : 'Username'}</label>
               <input
@@ -539,11 +549,11 @@ export function IspCommandCenterPage() {
             </button>
           </form>
 
-          <div className="pt-4 border-t border-white/[0.07] text-[11px] text-slate-400 flex items-center justify-center gap-2">
+          <div className="relative z-10 pt-4 border-t border-white/[0.07] text-[11px] text-slate-400 flex items-center justify-center gap-2">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <span>{isAr ? 'صلاحية افتراضية: قراءة ومراقبة فقط (Read-Only)' : 'Default role: Read-Only Monitoring'}</span>
           </div>
-        </div>
+        </BorderBeamCard>
       </div>
     );
   }
@@ -701,56 +711,71 @@ export function IspCommandCenterPage() {
         <div className="space-y-5">
           {/* Top KPI Row */}
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="rounded-2xl bg-[#0B0E17] border border-white/[0.08] p-5">
-              <NocRingGauge
-                value={tel?.healthScore ?? 0}
-                offline={!connected}
-                color={tel?.healthScore >= 80 ? '#34D399' : tel?.healthScore >= 50 ? '#FBBF24' : '#F87171'}
-                label={isAr ? 'صحة الشبكة' : 'Network Health'}
-                sublabel={connected ? `${tel?.healthScore}/100` : 'DISCONNECTED'}
-              />
-            </div>
-            <div className="rounded-2xl bg-[#0B0E17] border border-white/[0.08] p-5">
-              <NocRingGauge
-                value={tel?.cpuLoad ?? 0}
-                offline={!connected}
-                color={tel?.cpuLoad >= 85 ? '#F87171' : tel?.cpuLoad >= 70 ? '#FBBF24' : '#38BDF8'}
-                label={isAr ? 'استهلاك المعالج CPU' : 'Router CPU'}
-                sublabel={connected ? `Uptime: ${tel?.uptimeText}` : 'Offline'}
-              />
-            </div>
-            <div className="rounded-2xl bg-[#0B0E17] border border-white/[0.08] p-5">
-              <NocRingGauge
-                value={tel?.ramTotalBytes ? Math.round((tel.ramUsedBytes / tel.ramTotalBytes) * 100) : 0}
-                offline={!connected}
-                color={tel?.ramFreePct < 15 ? '#F87171' : '#A78BFA'}
-                label={isAr ? 'الذاكرة المستخدمة RAM' : 'Memory Usage'}
-                sublabel={connected ? `${formatBytes(tel.ramUsedBytes)} / ${formatBytes(tel.ramTotalBytes)}` : 'Offline'}
-              />
-            </div>
-            <div className="rounded-2xl bg-[#0B0E17] border border-white/[0.08] p-5 flex flex-col justify-between">
-              <div className="flex items-center justify-between text-xs text-slate-400">
+            <BorderBeamCard accent="emerald" index={0} duration={9} interactive={false} surfaceClassName="bg-[#0B0E17] p-5">
+              <div className="relative z-10">
+                <NocRingGauge
+                  value={tel?.healthScore ?? 0}
+                  offline={!connected}
+                  color={tel?.healthScore >= 80 ? '#34D399' : tel?.healthScore >= 50 ? '#FBBF24' : '#F87171'}
+                  label={isAr ? 'صحة الشبكة' : 'Network Health'}
+                  sublabel={connected ? `${tel?.healthScore}/100` : 'DISCONNECTED'}
+                />
+              </div>
+            </BorderBeamCard>
+            <BorderBeamCard accent="cyan" index={1} duration={9} interactive={false} surfaceClassName="bg-[#0B0E17] p-5">
+              <div className="relative z-10">
+                <NocRingGauge
+                  value={tel?.cpuLoad ?? 0}
+                  offline={!connected}
+                  color={tel?.cpuLoad >= 85 ? '#F87171' : tel?.cpuLoad >= 70 ? '#FBBF24' : '#38BDF8'}
+                  label={isAr ? 'استهلاك المعالج CPU' : 'Router CPU'}
+                  sublabel={connected ? `Uptime: ${tel?.uptimeText}` : 'Offline'}
+                />
+              </div>
+            </BorderBeamCard>
+            <BorderBeamCard accent="violet" index={2} duration={9} interactive={false} surfaceClassName="bg-[#0B0E17] p-5">
+              <div className="relative z-10">
+                <NocRingGauge
+                  value={tel?.ramTotalBytes ? Math.round((tel.ramUsedBytes / tel.ramTotalBytes) * 100) : 0}
+                  offline={!connected}
+                  color={tel?.ramFreePct < 15 ? '#F87171' : '#A78BFA'}
+                  label={isAr ? 'الذاكرة المستخدمة RAM' : 'Memory Usage'}
+                  sublabel={connected ? `${formatBytes(tel.ramUsedBytes)} / ${formatBytes(tel.ramTotalBytes)}` : 'Offline'}
+                />
+              </div>
+            </BorderBeamCard>
+            <BorderBeamCard accent="amber" index={3} duration={9} interactive={false} surfaceClassName="bg-[#0B0E17] p-5 flex flex-col justify-between">
+              <div className="relative z-10 flex items-center justify-between text-xs text-slate-400">
                 <span className="flex items-center gap-1.5"><Users className="w-4 h-4 text-cyan-300" /> {isAr ? 'مشتركو PPPoE' : 'PPPoE Subscribers'}</span>
                 <span className="font-mono text-[10px]">{connected ? `${tel.activeConnections} conn` : '—'}</span>
               </div>
-              <div className="flex items-baseline gap-3 mt-2">
+              <div className="relative z-10 flex items-baseline gap-3 mt-2">
                 <span className="font-display font-black text-3xl text-white">{connected ? tel.pppoeActive : '—'}</span>
                 <span className="text-xs text-emerald-400 font-semibold">{isAr ? 'متصل' : 'online'}</span>
                 {connected && (
                   <span className="text-xs text-slate-400 font-mono ms-auto">{tel.pppoeOffline} {isAr ? 'غير متصل' : 'offline'}</span>
                 )}
               </div>
-            </div>
+            </BorderBeamCard>
           </div>
 
           {/* Live Bandwidth + Dual WAN Mini Summary */}
           <div className="grid lg:grid-cols-12 gap-5">
-            <div className="lg:col-span-8 rounded-2xl bg-[#0B0E17] border border-white/[0.08] p-5 sm:p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <BorderBeamCard
+              accent="cyan"
+              secondaryAccent="amber"
+              dual
+              duration={11}
+              beamLength={280}
+              interactive={false}
+              className="lg:col-span-8"
+              surfaceClassName="bg-[#0B0E17] p-5 sm:p-6 space-y-4"
+            >
+              <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="font-display font-bold text-base text-white">{isAr ? 'حركة البيانات اللحظية (Download / Upload)' : 'Live Aggregate Bandwidth'}</h2>
                   <p className="text-xs text-slate-400 font-mono mt-0.5">
-                    {connected ? `↓ ${formatBps(tel.totalRxBps)}  •  ↑ ${formatBps(tel.totalTxBps)}` : 'Waiting for RB2011 agent telemetry...'}
+                    {connected ? `↓ ${formatBps(tel.totalRxBps)}  •  ↑ ${formatBps(tel.totalTxBps)}` : 'Waiting for RB2011 direct HTTPS telemetry...'}
                   </p>
                 </div>
                 <span className="text-[10px] font-mono text-slate-400 px-2.5 py-1 rounded-full border border-white/10">
@@ -758,24 +783,26 @@ export function IspCommandCenterPage() {
                 </span>
               </div>
 
-              <NocAreaChart
-                points={overview?.recentSeries || []}
-                series={[
-                  { key: 'totalRxBps', label: 'Download', color: '#38BDF8' },
-                  { key: 'totalTxBps', label: 'Upload', color: '#FDE68A' }
-                ]}
-                valueFormatter={formatBps}
-                emptyText={isAr ? 'لا توجد قراءات بعد — شغّل وكيل MikroTik المحلي لعرض المنحنيات الحقيقية.' : 'No live samples yet — start the local MikroTik agent to stream real metrics.'}
-              />
-            </div>
+              <div className="relative z-10">
+                <NocAreaChart
+                  points={overview?.recentSeries || []}
+                  series={[
+                    { key: 'totalRxBps', label: 'Download', color: '#38BDF8' },
+                    { key: 'totalTxBps', label: 'Upload', color: '#FDE68A' }
+                  ]}
+                  valueFormatter={formatBps}
+                  emptyText={isAr ? 'لا توجد قراءات بعد — شغّل سكربت MikroTik لعرض المنحنيات الحقيقية.' : 'No live samples yet — run the MikroTik script to stream real metrics.'}
+                />
+              </div>
+            </BorderBeamCard>
 
             <div className="lg:col-span-4 space-y-4">
               {[
-                { name: tel?.wan1Name || 'WAN 1', up: tel?.wan1Up, rx: tel?.wan1RxBps, tx: tel?.wan1TxBps, util: tel?.wan1UtilizationPct },
-                { name: tel?.wan2Name || 'WAN 2', up: tel?.wan2Up, rx: tel?.wan2RxBps, tx: tel?.wan2TxBps, util: tel?.wan2UtilizationPct }
-              ].map((w) => (
-                <div key={w.name} className="rounded-2xl bg-[#0B0E17] border border-white/[0.08] p-5 space-y-3">
-                  <div className="flex items-center justify-between">
+                { name: tel?.wan1Name || 'WAN 1', up: tel?.wan1Up, rx: tel?.wan1RxBps, tx: tel?.wan1TxBps, util: tel?.wan1UtilizationPct, accent: 'cyan' },
+                { name: tel?.wan2Name || 'WAN 2', up: tel?.wan2Up, rx: tel?.wan2RxBps, tx: tel?.wan2TxBps, util: tel?.wan2UtilizationPct, accent: 'amber' }
+              ].map((w, idx) => (
+                <BorderBeamCard key={w.name} accent={w.accent} index={idx + 1} duration={8.5} interactive={false} surfaceClassName="bg-[#0B0E17] p-5 space-y-3">
+                  <div className="relative z-10 flex items-center justify-between">
                     <span className="font-display font-bold text-sm text-white">{w.name}</span>
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                       !connected ? 'bg-slate-500/15 text-slate-400'
@@ -785,7 +812,7 @@ export function IspCommandCenterPage() {
                       {!connected ? 'NO SIGNAL' : w.up ? 'UP' : 'DOWN'}
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 gap-2 font-mono text-xs">
+                  <div className="relative z-10 grid grid-cols-2 gap-2 font-mono text-xs">
                     <div className="rounded-xl bg-[#070910] p-2.5 flex items-center gap-1.5 text-sky-300">
                       <ArrowDown className="w-3.5 h-3.5" /> {connected ? formatBps(w.rx) : '—'}
                     </div>
@@ -793,10 +820,10 @@ export function IspCommandCenterPage() {
                       <ArrowUp className="w-3.5 h-3.5" /> {connected ? formatBps(w.tx) : '—'}
                     </div>
                   </div>
-                  <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                  <div className="relative z-10 h-1.5 rounded-full bg-white/10 overflow-hidden">
                     <div className="h-full bg-gradient-to-r from-sky-300 to-amber-200 transition-all duration-500" style={{ width: `${connected ? (w.util || 0) : 0}%` }} />
                   </div>
-                </div>
+                </BorderBeamCard>
               ))}
             </div>
           </div>
@@ -850,19 +877,21 @@ export function IspCommandCenterPage() {
       {/* ==================== TAB 2: DUAL WAN INTELLIGENCE ==================== */}
       {tab === 'dual-wan' && (
         <div className="space-y-5">
-          <div className="rounded-2xl bg-[#0B0E17] border border-white/[0.08] p-6 space-y-4">
-            <h2 className="font-display font-bold text-lg text-white">{isAr ? 'مقارنة أداء الخط الأول بالخط الثاني (WAN 1 vs WAN 2)' : 'Dual WAN Download Comparison'}</h2>
-            <NocAreaChart
-              points={overview?.recentSeries || []}
-              height={240}
-              series={[
-                { key: 'wan1RxBps', label: 'WAN 1 Rx', color: '#38BDF8' },
-                { key: 'wan2RxBps', label: 'WAN 2 Rx', color: '#A78BFA' }
-              ]}
-              valueFormatter={formatBps}
-              emptyText={isAr ? 'بانتظار قراءات الخطين من وكيل MikroTik المحلي.' : 'Waiting for Dual WAN samples from your local agent.'}
-            />
-          </div>
+          <BorderBeamCard accent="cyan" secondaryAccent="violet" dual duration={10} interactive={false} surfaceClassName="bg-[#0B0E17] p-6 space-y-4">
+            <h2 className="relative z-10 font-display font-bold text-lg text-white">{isAr ? 'مقارنة أداء الخط الأول بالخط الثاني (WAN 1 vs WAN 2)' : 'Dual WAN Download Comparison'}</h2>
+            <div className="relative z-10">
+              <NocAreaChart
+                points={overview?.recentSeries || []}
+                height={240}
+                series={[
+                  { key: 'wan1RxBps', label: 'WAN 1 Rx', color: '#38BDF8' },
+                  { key: 'wan2RxBps', label: 'WAN 2 Rx', color: '#A78BFA' }
+                ]}
+                valueFormatter={formatBps}
+                emptyText={isAr ? 'بانتظار قراءات الخطين من سكربت MikroTik المباشر.' : 'Waiting for Dual WAN samples from your direct MikroTik push.'}
+              />
+            </div>
+          </BorderBeamCard>
 
           <div className="rounded-2xl bg-[#0B0E17] border border-white/[0.08] overflow-hidden">
             <div className="px-5 py-4 border-b border-white/[0.07] font-display font-bold text-sm text-white">

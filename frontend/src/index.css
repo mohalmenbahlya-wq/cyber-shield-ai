@@ -46,7 +46,21 @@
   @apply text-slate-100 border border-cyan-400/20 shadow-xl shadow-blue-950/30;
 }
 
-/* Animated Glowing Border / Light Beam for Service Cards */
+/* =====================================================================
+   PRECISION GPU BORDER BEAM (Comet Perimeter Tracer + Synced LED Bloom)
+   - Uniform velocity around straight sides & rounded corners via CSS Motion Path
+   - Zero filter:blur() overhead (pure layered radial/linear gradients)
+   - Auto-pauses offscreen cards via [data-beam-active="false"] for locked 60fps
+   ===================================================================== */
+@keyframes borderBeamOrbit {
+  0% {
+    offset-distance: 100%;
+  }
+  100% {
+    offset-distance: 0%;
+  }
+}
+
 @keyframes lightBeamSpin {
   0% {
     transform: translate(-50%, -50%) rotate(0deg);
@@ -56,126 +70,74 @@
   }
 }
 
-.glow-card-shell {
-  position: relative;
-  border-radius: 1rem;
-  padding: 1.5px;
-  overflow: hidden;
-  transition: transform 0.3s ease, box-shadow 0.35s ease;
-  box-shadow: 0 0 22px -8px var(--beam-glow, rgba(34, 211, 238, 0.45));
-}
-
-.glow-card-shell:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 0 34px -4px var(--beam-glow, rgba(34, 211, 238, 0.72));
-}
-
-.glow-card-beam {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 240%;
-  height: 240%;
-  pointer-events: none;
-  will-change: transform;
-  animation: lightBeamSpin 6s linear infinite;
-  animation-delay: var(--beam-delay, 0s);
-  background: conic-gradient(
-    from 0deg,
-    transparent 0deg 265deg,
-    var(--beam-tail, rgba(16, 185, 129, 0.18)) 305deg,
-    var(--beam-core, #10b981) 344deg,
-    var(--beam-peak, #a7f3d0) 354deg,
-    transparent 360deg
-  );
-}
-
-.glow-card-beam-halo {
-  filter: blur(7px);
-  opacity: 0.75;
-}
-
-.glow-card-inner {
-  position: relative;
-  z-index: 1;
-  border-radius: calc(1rem - 1.5px);
-  box-shadow: inset 0 0 22px -13px var(--beam-glow, rgba(34, 211, 238, 0.45));
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .glow-card-beam {
-    animation-duration: 18s;
-  }
-}
-
-/* Luxury Hover-Only Beam + Cursor Spotlight (Royal Champagne / Platinum / Ice-Blue) */
-.luxury-hover-card {
-  --card-radius: 1rem;
+.beam-card {
+  --beam-radius: 16px;
+  --beam-duration: 9s;
+  --beam-delay: 0s;
+  --beam-delay-2: -4.5s;
+  --beam-len: 250px;
   --mx: 50%;
   --my: 50%;
   position: relative;
-  border-radius: var(--card-radius);
-  padding: 1.5px;
-  overflow: hidden;
-  background: rgba(148, 163, 184, 0.22);
-  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.4s ease, background-color 0.35s ease;
+  display: block;
+  border-radius: var(--beam-radius);
+  isolation: isolate;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.4s ease;
 }
 
-.dark .luxury-hover-card {
-  background: rgba(255, 255, 255, 0.09);
+.beam-card-lg {
+  --beam-radius: 24px;
 }
 
-.luxury-hover-card-lg {
-  --card-radius: 1.5rem;
-}
-
-.luxury-hover-card:hover,
-.luxury-hover-card:focus-visible {
+.beam-card-interactive:hover,
+.beam-card-interactive:focus-visible {
   transform: translateY(-3px);
-  box-shadow: 0 22px 60px -24px rgba(186, 230, 253, 0.28), 0 0 28px -12px rgba(253, 230, 138, 0.35);
+  box-shadow:
+    0 22px 52px -24px rgba(0, 0, 0, 0.55),
+    0 0 34px -10px var(--beam-hover-shadow, rgba(56, 189, 248, 0.34));
 }
 
-.luxury-hover-card::before {
+/* Base Clipped Surface with Signature Tinted Border & Subtle Corner Ambient Wash */
+.beam-card-surface {
+  position: relative;
+  z-index: 1;
+  border-radius: var(--beam-radius);
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--beam-border-light, rgba(148, 163, 184, 0.28));
+  transition: border-color 0.35s ease;
+}
+
+.dark .beam-card-surface {
+  border-color: var(--beam-border-dark, rgba(255, 255, 255, 0.1));
+}
+
+/* Subtle OLED Corner Ambient Tint (like premium dark ISP/Fintech cards) */
+.dark .beam-card-surface::before {
   content: '';
   position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 240%;
-  height: 240%;
+  inset: 0;
   pointer-events: none;
-  opacity: 0;
-  display: none;
-  transition: opacity 0.4s ease;
-  background: conic-gradient(
-    from 0deg,
-    transparent 0deg 235deg,
-    rgba(186, 230, 253, 0.16) 270deg,
-    rgba(186, 230, 253, 0.85) 312deg,
-    rgba(254, 243, 199, 0.95) 336deg,
-    rgba(255, 255, 255, 0.98) 348deg,
-    transparent 360deg
+  z-index: 0;
+  background: radial-gradient(
+    320px circle at 100% 0%,
+    var(--beam-tint, rgba(56, 189, 248, 0.085)),
+    transparent 68%
+  );
+  opacity: 0.9;
+}
+
+[dir='ltr'] .dark .beam-card-surface::before {
+  background: radial-gradient(
+    320px circle at 0% 0%,
+    var(--beam-tint, rgba(56, 189, 248, 0.085)),
+    transparent 68%
   );
 }
 
-.luxury-hover-card:hover::before,
-.luxury-hover-card:focus-visible::before {
-  display: block;
-  opacity: 1;
-  will-change: transform;
-  animation: lightBeamSpin 5.2s linear infinite;
-}
-
-.luxury-hover-inner {
-  position: relative;
-  z-index: 1;
-  border-radius: calc(var(--card-radius) - 1.5px);
-  overflow: hidden;
-  height: 100%;
-  width: 100%;
-  contain: layout paint;
-}
-
-.luxury-hover-inner::after {
+/* Cursor Spotlight on Interactive Hover */
+.beam-card-interactive .beam-card-surface::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -183,31 +145,166 @@
   opacity: 0;
   transition: opacity 0.35s ease;
   background: radial-gradient(
-    360px circle at var(--mx) var(--my),
-    rgba(186, 230, 253, 0.12),
-    rgba(253, 230, 138, 0.05) 38%,
+    340px circle at var(--mx) var(--my),
+    var(--beam-spot, rgba(56, 189, 248, 0.12)),
     transparent 70%
   );
   z-index: 2;
 }
 
-.luxury-hover-card:hover .luxury-hover-inner::after {
+.beam-card-interactive:hover .beam-card-surface::after {
   opacity: 1;
 }
 
-@media (hover: none) {
-  .luxury-hover-card:active::before,
-  .luxury-hover-card:active .luxury-hover-inner::after {
-    opacity: 0.75;
-    animation-play-state: running;
+/* Layer 1: Precision 1.75px Border-Only Ring Mask */
+.beam-ring-track {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: var(--beam-radius);
+  padding: 1.75px;
+  pointer-events: none;
+  overflow: hidden;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+/* Layer 2: Synchronized Soft LED Pinpoint + Ambient Halo (No blur() GPU hit!) */
+.beam-bloom-track {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: var(--beam-radius);
+  pointer-events: none;
+  overflow: visible;
+}
+
+/* Modern Browsers (Chrome 116+, Safari 17.2+, Firefox 122+, Edge 116+): Exact Perimeter Path */
+@supports (offset-path: inset(0 round 16px)) {
+  .beam-comet {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--beam-len, 280px);
+    height: 112px;
+    offset-path: inset(0 round var(--beam-radius));
+    offset-rotate: auto 180deg;
+    background:
+      radial-gradient(ellipse 20px 20px at 50% 50%, #ffffff 0%, var(--beam-peak, #cffafe) 44%, transparent 82%),
+      radial-gradient(
+        ellipse 48% 46% at 32% 50%,
+        var(--beam-peak, #cffafe) 0%,
+        var(--beam-color, #06b6d4) 38%,
+        var(--beam-tail, rgba(6, 182, 212, 0.24)) 72%,
+        transparent 100%
+      );
+    animation: borderBeamOrbit var(--beam-duration, 9s) linear infinite;
+    animation-delay: var(--beam-delay, 0s);
+    will-change: offset-distance;
+  }
+
+  .beam-comet-2 {
+    background:
+      radial-gradient(ellipse 20px 20px at 50% 50%, #ffffff 0%, var(--beam2-peak, #fef9c3) 44%, transparent 82%),
+      radial-gradient(
+        ellipse 48% 46% at 32% 50%,
+        var(--beam2-peak, #fef9c3) 0%,
+        var(--beam2-color, #eab308) 38%,
+        var(--beam2-tail, rgba(234, 179, 8, 0.24)) 72%,
+        transparent 100%
+      );
+    animation-delay: var(--beam-delay-2, -4.5s);
+  }
+
+  .beam-bloom-orb {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 68px;
+    height: 28px;
+    offset-path: inset(0 round var(--beam-radius));
+    offset-rotate: auto 180deg;
+    background:
+      radial-gradient(circle 4.5px at 50% 50%, rgba(255, 255, 255, 0.98) 0%, var(--beam-peak, #cffafe) 50%, transparent 100%),
+      radial-gradient(ellipse 28px 13px at 42% 50%, var(--beam-glow, rgba(56, 189, 248, 0.72)) 0%, var(--beam-glow-soft, rgba(6, 182, 212, 0.26)) 46%, transparent 78%);
+    opacity: 0.42;
+    animation: borderBeamOrbit var(--beam-duration, 9s) linear infinite;
+    animation-delay: var(--beam-delay, 0s);
+    will-change: offset-distance;
+    transition: opacity 0.3s ease;
+  }
+
+  .dark .beam-bloom-orb {
+    mix-blend-mode: screen;
+    opacity: 0.92;
+  }
+
+  .beam-bloom-orb-2 {
+    background:
+      radial-gradient(circle 4.5px at 50% 50%, rgba(255, 255, 255, 0.98) 0%, var(--beam2-peak, #fef9c3) 50%, transparent 100%),
+      radial-gradient(ellipse 28px 13px at 42% 50%, var(--beam2-glow, rgba(250, 204, 21, 0.76)) 0%, var(--beam2-glow-soft, rgba(234, 179, 8, 0.26)) 46%, transparent 78%);
+    animation-delay: var(--beam-delay-2, -4.5s);
+  }
+
+  .beam-card-interactive:hover .beam-bloom-orb {
+    opacity: 0.65;
+  }
+
+  .dark .beam-card-interactive:hover .beam-bloom-orb {
+    opacity: 1;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .luxury-hover-card::before {
-    animation: none;
-    background: linear-gradient(135deg, rgba(186, 230, 253, 0.65), rgba(254, 243, 199, 0.65));
+/* Graceful Fallback for Older Browsers without CSS Motion Path inset() */
+@supports not (offset-path: inset(0 round 16px)) {
+  .beam-comet {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 240%;
+    height: 240%;
+    background: conic-gradient(
+      from 0deg,
+      transparent 0deg 260deg,
+      var(--beam-tail, rgba(6, 182, 212, 0.22)) 295deg,
+      var(--beam-color, #06b6d4) 336deg,
+      var(--beam-peak, #cffafe) 352deg,
+      transparent 360deg
+    );
+    animation: lightBeamSpin var(--beam-duration, 9s) linear infinite reverse;
+    animation-delay: var(--beam-delay, 0s);
+    will-change: transform;
   }
+
+  .beam-bloom-track {
+    display: none;
+  }
+}
+
+/* Auto-pause offscreen animations for buttery-smooth mobile scrolling */
+.beam-card[data-beam-active='false'] .beam-comet,
+.beam-card[data-beam-active='false'] .beam-bloom-orb {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .beam-comet,
+  .beam-bloom-orb {
+    animation-duration: 28s;
+  }
+}
+
+/* Legacy alias kept safe if referenced anywhere */
+.luxury-hover-card {
+  position: relative;
+  border-radius: 1rem;
+  overflow: hidden;
 }
 
 /* Smooth Cinematic Page Entrance */

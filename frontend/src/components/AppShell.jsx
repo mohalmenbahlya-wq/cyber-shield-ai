@@ -195,7 +195,7 @@ export function AppShell() {
   );
 
   return (
-    <div className="relative min-h-screen flex bg-slate-50 dark:bg-[#03030A]">
+    <div className="relative min-h-screen flex overflow-x-clip bg-slate-50 dark:bg-[#03030A]">
       <ScrollProgressAndTop />
       <AuroraCyberBackground />
       {/* Desktop Sidebar */}

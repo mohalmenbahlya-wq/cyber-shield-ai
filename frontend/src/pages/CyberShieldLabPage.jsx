@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { CYBER_LAB_TOOLS } from '../data/cyberLabTools';
+import { BorderBeamCard } from '../components/BorderBeamCard';
 
 export function CyberShieldLabPage() {
   const { lang, isRTL } = useApp();
@@ -79,17 +79,16 @@ export function CyberShieldLabPage() {
           const num = String(index + 1).padStart(2, '0');
 
           return (
-            <Link
+            <BorderBeamCard
               key={tool.id}
               to={tool.route}
-              onMouseMove={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                e.currentTarget.style.setProperty('--mx', `${e.clientX - rect.left}px`);
-                e.currentTarget.style.setProperty('--my', `${e.clientY - rect.top}px`);
-              }}
-              className="luxury-hover-card group block shadow-[0_8px_30px_-18px_rgba(0,0,0,0.25)] dark:shadow-[0_24px_60px_-28px_rgba(0,0,0,0.85)]"
+              moduleId={tool.id}
+              index={index}
+              duration={9}
+              radius="md"
+              className="shadow-[0_8px_30px_-18px_rgba(0,0,0,0.25)] dark:shadow-[0_24px_60px_-28px_rgba(0,0,0,0.85)]"
+              surfaceClassName="flex flex-col bg-white dark:bg-[#0B0E17]"
             >
-              <div className="luxury-hover-inner flex flex-col bg-white dark:bg-[#0B0E17]">
               {/* Full-Bleed Real 3D Artwork — Clean, Sharp, Zero Overlay Clutter */}
               <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#070910]">
                 <img
@@ -116,7 +115,7 @@ export function CyberShieldLabPage() {
               </div>
 
               {/* Generous, Quiet Typography Area */}
-              <div className="flex-1 flex flex-col justify-between p-6 pt-5 gap-6">
+              <div className="relative z-10 flex-1 flex flex-col justify-between p-6 pt-5 gap-6">
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2 text-[11px]">
                     <span className="font-medium text-slate-500 dark:text-slate-400">
@@ -152,8 +151,7 @@ export function CyberShieldLabPage() {
                   </span>
                 </div>
               </div>
-              </div>
-            </Link>
+            </BorderBeamCard>
           );
         })}
       </section>
