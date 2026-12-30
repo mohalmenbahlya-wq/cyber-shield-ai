@@ -84,7 +84,7 @@ export function CyberShieldLabPage() {
               to={tool.route}
               moduleId={tool.id}
               index={index}
-              duration={9}
+              duration={8}
               radius="md"
               className="shadow-[0_8px_30px_-18px_rgba(0,0,0,0.25)] dark:shadow-[0_24px_60px_-28px_rgba(0,0,0,0.85)]"
               surfaceClassName="flex flex-col bg-white dark:bg-[#0B0E17]"

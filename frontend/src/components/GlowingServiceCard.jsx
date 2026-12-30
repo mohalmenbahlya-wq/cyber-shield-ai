@@ -6,7 +6,7 @@ export function GlowingServiceCard({
   moduleId,
   accent,
   index = 0,
-  duration = 9,
+  duration = 8,
   className = '',
   children
 }) {

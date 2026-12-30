@@ -15,8 +15,8 @@ export function OmegaFlagshipCard({ lang = 'ar', compact = false }) {
       accent="cyan"
       secondaryAccent="gold"
       dual
-      duration={10.5}
-      beamLength={300}
+      wide
+      duration={9.5}
       radius="lg"
       className="shadow-[0_12px_40px_-24px_rgba(0,0,0,0.22)] dark:shadow-[0_30px_80px_-34px_rgba(0,0,0,0.9)]"
       surfaceClassName={`bg-white dark:bg-[#0B0E17] grid lg:grid-cols-12 items-center gap-8 ${

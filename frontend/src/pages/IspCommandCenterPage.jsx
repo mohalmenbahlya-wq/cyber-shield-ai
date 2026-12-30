@@ -765,8 +765,8 @@ export function IspCommandCenterPage() {
               accent="cyan"
               secondaryAccent="amber"
               dual
-              duration={11}
-              beamLength={280}
+              wide
+              duration={10}
               interactive={false}
               className="lg:col-span-8"
               surfaceClassName="bg-[#0B0E17] p-5 sm:p-6 space-y-4"
@@ -877,7 +877,7 @@ export function IspCommandCenterPage() {
       {/* ==================== TAB 2: DUAL WAN INTELLIGENCE ==================== */}
       {tab === 'dual-wan' && (
         <div className="space-y-5">
-          <BorderBeamCard accent="cyan" secondaryAccent="violet" dual duration={10} interactive={false} surfaceClassName="bg-[#0B0E17] p-6 space-y-4">
+          <BorderBeamCard accent="cyan" secondaryAccent="violet" dual wide duration={10} interactive={false} surfaceClassName="bg-[#0B0E17] p-6 space-y-4">
             <h2 className="relative z-10 font-display font-bold text-lg text-white">{isAr ? 'مقارنة أداء الخط الأول بالخط الثاني (WAN 1 vs WAN 2)' : 'Dual WAN Download Comparison'}</h2>
             <div className="relative z-10">
               <NocAreaChart
