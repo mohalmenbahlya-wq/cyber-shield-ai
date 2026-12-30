@@ -14,6 +14,7 @@ import { playLuxuryToggleTone } from '../utils/luxuryUiSound';
 import { FloatingAiChatWidget } from '../components/FloatingAiChatWidget';
 import { CameraModal } from '../components/CameraModal';
 import { LiveThreatRadar } from '../components/LiveThreatRadar';
+import { LiquidChromeHero } from '../components/LiquidChromeHero';
 import { ServiceIcon } from '../components/ServiceIcon';
 import { SimulatedBadge } from '../components/SimulatedBadge';
 import { useApp } from '../context/AppContext';
@@ -49,25 +50,42 @@ export function LandingPage() {
   }, []);
 
   return (
-    <div className="relative min-h-screen bg-slate-50 dark:bg-[#03030A] text-slate-900 dark:text-slate-100 overflow-x-hidden page-enter-luxury">
+    <div className="relative min-h-screen bg-slate-50 dark:bg-[#060608] text-slate-900 dark:text-slate-100 overflow-x-clip page-enter-luxury">
       <ScrollProgressAndTop />
       <AuroraCyberBackground />
       <div className="relative z-10">
-        {/* Top Navbar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/70 dark:border-cyan-400/15 bg-white/80 dark:bg-[#040B1D]/80 backdrop-blur-xl">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 min-h-16 py-2 flex items-center justify-between gap-2 sm:gap-3">
+        {/* Top Architectural Monolith Navbar */}
+      <header className="sticky top-0 z-30 border-b border-slate-200/70 dark:border-white/[0.08] bg-white/85 dark:bg-[#060608]/85 backdrop-blur-xl">
+        <div className="max-w-[1380px] mx-auto px-3 sm:px-6 lg:px-10 min-h-16 py-2 flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2 sm:gap-4 min-w-0 shrink">
-            <BrandLogo size={46} />
-            <div className="hidden md:block h-7 w-px bg-slate-300/70 dark:bg-cyan-400/20" />
+            <BrandLogo size={44} />
+            <div className="hidden md:block h-7 w-px bg-slate-300/70 dark:bg-white/15" />
             <AcademicLogos size="sm" className="hidden md:inline-flex" />
           </div>
-          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
-            <div className="hidden lg:block">
+
+          {/* Center Minimal Monolith Nav Links */}
+          <nav className="hidden xl:flex items-center gap-6 font-mono text-[11px] uppercase tracking-[0.16em] text-slate-400 whitespace-nowrap">
+            <a href="#modules-grid" className="hover:text-slate-900 dark:hover:text-white transition-colors">
+              {lang === 'ar' ? 'الوحدات' : 'MESH'}
+            </a>
+            <Link to="/app/isp-command-center" className="hover:text-slate-900 dark:hover:text-white transition-colors">
+              {lang === 'ar' ? 'قيادة ISP' : 'TELEMETRY'}
+            </Link>
+            <Link to="/app/cyber-shield-lab" className="hover:text-slate-900 dark:hover:text-white transition-colors">
+              {lang === 'ar' ? 'المختبر' : 'PROTOCOL 04'}
+            </Link>
+            <Link to="/app/osint-engine" className="hover:text-slate-900 dark:hover:text-white transition-colors">
+              OSINT
+            </Link>
+          </nav>
+
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            <div className="hidden 2xl:block">
               <SecurityPostureButton compact />
             </div>
             <Link
               to="/app/ai-analyst"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-purple-400/40 bg-purple-600/20 text-purple-700 dark:text-purple-200 hover:border-cyan-400 transition-colors whitespace-nowrap"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-slate-300 dark:border-white/15 bg-slate-100/80 dark:bg-white/[0.04] text-slate-800 dark:text-slate-200 hover:border-cyan-400/60 transition-colors whitespace-nowrap"
             >
               <Bot className="w-3.5 h-3.5 text-cyan-500 dark:text-cyan-300" />
               <span>{lang === 'ar' ? 'شات AI' : 'AI Chat'}</span>
@@ -75,36 +93,34 @@ export function LandingPage() {
             <button
               type="button"
               onClick={() => { playLuxuryToggleTone(); toggleLang(); }}
-              className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] hover:border-amber-200/50 transition-colors"
+              className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold border border-slate-200 dark:border-white/12 bg-white/70 dark:bg-white/[0.04] hover:border-cyan-400/50 transition-colors"
             >
-              <Languages className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-blue-500 dark:text-cyan-400" />
+              <Languages className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-blue-500 dark:text-cyan-300" />
               <span>{lang === 'en' ? 'العربية' : 'EN'}</span>
             </button>
             <UiSoundToggleButton className="hidden sm:inline-flex" />
             <button
               type="button"
               onClick={() => { playLuxuryToggleTone(); toggleTheme(); }}
-              className="p-1.5 sm:p-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] text-slate-700 dark:text-slate-200 hover:border-amber-200/50 transition-colors"
+              className="p-1.5 sm:p-2 rounded-full border border-slate-200 dark:border-white/12 bg-white/70 dark:bg-white/[0.04] text-slate-700 dark:text-slate-200 hover:border-cyan-400/50 transition-colors"
               aria-label="Toggle theme"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
             <Link
               to="/app"
-              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-glow-blue hover:brightness-110 transition-all whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-full text-[11px] sm:text-xs font-mono font-bold tracking-wider bg-slate-950 text-white dark:bg-white/[0.08] dark:text-white border border-slate-800 dark:border-white/20 hover:border-cyan-400/70 hover:bg-slate-900 dark:hover:bg-white/[0.14] transition-all whitespace-nowrap"
             >
-              <span className="hidden sm:inline">{t.nav.launchPlatform}</span>
-              <span className="sm:hidden">{lang === 'ar' ? 'الدخول' : 'Open'}</span>
-              <ArrowIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <span className="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_10px_#00E5FF]" />
+              <span className="hidden sm:inline">{lang === 'ar' ? 'دخول المنظومة // 01' : 'ENTER ARCHITECTURE // 01'}</span>
+              <span className="sm:hidden">{lang === 'ar' ? 'دخول' : 'OPEN'}</span>
             </Link>
           </div>
         </div>
       </header>
 
-      {/* Full-Screen SOC Threat Intelligence Command Display */}
-      <section className="relative w-full">
-        <LiveThreatRadar lang={lang} />
-      </section>
+      {/* Architecture #2 Showstopper: Liquid Chrome & Molten Titanium Monolith Hero */}
+      <LiquidChromeHero lang={lang} moduleCount={modules.length} />
 
       {/* Futuristic Digital Safety Pillars Showcase */}
       <SecurityPillarsSection lang={lang} />
@@ -148,6 +164,11 @@ export function LandingPage() {
             </GlowingServiceCard>
           ))}
         </div>
+      </section>
+
+      {/* Live SOC Threat Intelligence Command Display (Preserved Full-Width Showcase) */}
+      <section className="relative w-full border-y border-slate-200/70 dark:border-white/[0.08]">
+        <LiveThreatRadar lang={lang} />
       </section>
 
       {/* Hybrid Visual & Full-Stack Architecture Highlight */}

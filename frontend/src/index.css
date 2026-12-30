@@ -259,6 +259,113 @@
   overflow: hidden;
 }
 
+/* =====================================================================
+   LIQUID CHROME & MOLTEN TITANIUM MONOLITH HERO (Architecture #2)
+   - Volcanic matte #060608 + precision micro-dot grid
+   - Machined brushed-titanium radial dials + diagonal 3D glass blades
+   - Pure GPU transform animations (60/120fps)
+   ===================================================================== */
+@keyframes chromeShieldFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+.liquid-monolith-stage {
+  background-color: #060608;
+}
+
+.liquid-dot-matrix {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1px);
+  background-size: 24px 24px;
+  -webkit-mask-image: radial-gradient(ellipse 85% 78% at 50% 48%, #000 35%, transparent 100%);
+  mask-image: radial-gradient(ellipse 85% 78% at 50% 48%, #000 35%, transparent 100%);
+  opacity: 0.65;
+}
+
+.liquid-parallax-layer {
+  transform-style: preserve-3d;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.chrome-shield-float {
+  animation: chromeShieldFloat 5.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Machined Brushed-Titanium 3D Radial Dial */
+.titanium-dial {
+  background:
+    radial-gradient(circle at 50% 50%, #090A0F 57%, transparent 58%),
+    conic-gradient(
+      from 140deg,
+      #1a1d24 0deg,
+      #64748b 45deg,
+      #e2e8f0 78deg,
+      #334155 125deg,
+      #0f1218 190deg,
+      #94a3b8 250deg,
+      #f8fafc 285deg,
+      #1e293b 330deg,
+      #1a1d24 360deg
+    );
+  box-shadow:
+    0 22px 48px -18px rgba(0, 0, 0, 0.92),
+    inset 0 1px 2px rgba(255, 255, 255, 0.45),
+    0 0 28px -10px rgba(0, 229, 255, 0.32);
+}
+
+.titanium-dial-lava {
+  box-shadow:
+    0 22px 48px -18px rgba(0, 0, 0, 0.92),
+    inset 0 1px 2px rgba(255, 255, 255, 0.45),
+    0 0 32px -10px rgba(255, 61, 0, 0.38);
+}
+
+/* Diagonal 3D Frosted Glass Telemetry Blades */
+.liquid-glass-blade {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.085) 0%,
+    rgba(15, 20, 32, 0.56) 45%,
+    rgba(6, 8, 14, 0.78) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(18px);
+  box-shadow:
+    0 26px 54px -22px rgba(0, 0, 0, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 0 24px -14px rgba(0, 229, 255, 0.35);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.3s ease;
+}
+
+.liquid-glass-blade:hover {
+  border-color: rgba(0, 229, 255, 0.45);
+}
+
+.liquid-blade-tr {
+  transform: perspective(900px) rotateZ(-9deg) rotateY(-14deg) rotateX(6deg);
+}
+
+.liquid-blade-bl {
+  transform: perspective(900px) rotateZ(-8deg) rotateY(12deg) rotateX(-5deg);
+}
+
+.liquid-blade-bl-front {
+  transform: perspective(900px) rotateZ(-6deg) rotateY(15deg) translateZ(26px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chrome-shield-float {
+    animation: none;
+  }
+}
+
 /* Smooth Cinematic Page Entrance */
 @keyframes pageEnterLuxury {
   from {
