@@ -420,6 +420,55 @@
   will-change: transform, opacity;
 }
 
+@keyframes circuitWingBreathe {
+  0%, 100% {
+    opacity: 0.86;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.018);
+  }
+}
+
+@keyframes circuitTraceFlow {
+  0% {
+    stroke-dashoffset: 380;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes circuitNodePulse {
+  0%, 100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.circuit-wings-breathe {
+  transform-origin: 600px 230px;
+  animation: circuitWingBreathe 5.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.circuit-trace-flow {
+  stroke-dasharray: 42 338;
+  animation: circuitTraceFlow 3.4s linear infinite;
+}
+
+.circuit-trace-flow-slow {
+  stroke-dasharray: 56 324;
+  animation: circuitTraceFlow 4.6s linear infinite;
+}
+
+.circuit-node-pulse {
+  animation: circuitNodePulse 2.8s ease-in-out infinite;
+}
+
 /* Machined Brushed-Titanium 3D Radial Dial */
 .titanium-dial {
   background:
