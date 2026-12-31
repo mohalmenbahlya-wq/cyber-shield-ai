@@ -52,36 +52,18 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
   const w2Cap = Math.max(1, Number(wan2CapMbps) || 100) * 1000000;
   const iv = Math.max(5, Number(intervalSec) || 10);
 
-  return `# =====================================================================
-# CYBER SHIELD AI — MikroTik RB2011 LIVE NOC Telemetry (RouterOS 7.24.6)
-# Architecture: Outbound HTTPS POST every ${iv}s (NO management ports opened!)
-# Dual-WAN Quality: ${w1} & ${w2} Ping/Loss + 24h Peak Traffic Tracking
-# Full Visibility: ALL Ethernet/SFP Ports + ALL Active PPPoE Subscribers
-#                  + Top Consumers + Hardware Health + Read-Only Cyber Defense
-# =====================================================================
-
-# Step 1 (one-time): Ensure RouterOS 7 trusts public TLS Root CAs
-/certificate/settings set builtin-trust-anchors=trusted
-
-# Step 2: Remove old script/scheduler if re-installing
+  return `/certificate/settings set builtin-trust-anchors=trusted
 /system script remove [find name="cybershield-isp-push"]
 /system scheduler remove [find name="cybershield-isp-sched"]
-
-# Step 3: Create the Read-Only Direct Push Script
 /system script add name="cybershield-isp-push" policy=read,test dont-require-permissions=yes source={
   :local ingestUrl "${safeUrl}"
   :local apiToken "PASTE_YOUR_ISP_AGENT_TOKEN"
-  :if (($apiToken = "") or ($apiToken = "PASTE_YOUR_ISP_AGENT_TOKEN")) do={
-    :log error "CYBER SHIELD ISP: Replace PASTE_YOUR_ISP_AGENT_TOKEN with your real Render ISP_AGENT_TOKEN!"
-    :error "ISP_AGENT_TOKEN placeholder not replaced"
-  }
   :local routerId "${safeId}"
   :local wan1Name "${w1}"
   :local wan2Name "${w2}"
   :local wan1Cap ${w1Cap}
   :local wan2Cap ${w2Cap}
   :local pushInterval ${iv}
-
   :local res [/system resource get]
   :local cpuLoad ($res->"cpu-load")
   :local ramTotal ($res->"total-memory")
@@ -92,8 +74,6 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
   :local rosVer ($res->"version")
   :local board ($res->"board-name")
   :local ident [/system identity get name]
-
-  # Hardware Health (Voltage & Temperature - JSON-safe string form)
   :local voltage ""
   :local temp ""
   :do {
@@ -102,19 +82,14 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
     :local tId [/system health find where name="temperature"]
     :if ([:len $tId] > 0) do={ :set temp [/system health get $tId value] }
   } on-error={}
-
   :local pppActive [/ppp active print count-only]
   :local pppTotal [/ppp secret print count-only]
   :local fwConn [/ip firewall connection print count-only]
   :local qCount [/queue simple print count-only]
-
-  # Unique nonce for server-side replay protection
   :local nowDate [/system clock get date]
   :local nowTime [/system clock get time]
   :local rnd [:rndnum from=100000 to=999999]
   :local nonce ($routerId . "-" . $nowDate . "-" . $nowTime . "-" . $rnd)
-
-  # WAN 1 (${w1}) live traffic, Ping (ms) & Packet Loss (%)
   :local w1Up false
   :local w1RxByte 0
   :local w1TxByte 0
@@ -138,8 +113,6 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
       :if ($rx1 > 0) do={ :set w1Ping 18 }
     } on-error={ :set w1Loss 100 }
   }
-
-  # WAN 2 (${w2}) live traffic, Ping (ms) & Packet Loss (%)
   :local w2Up false
   :local w2RxByte 0
   :local w2TxByte 0
@@ -163,8 +136,6 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
       :if ($rx2 > 0) do={ :set w2Ping 24 }
     } on-error={ :set w2Loss 100 }
   }
-
-  # ALL Router Physical Interfaces (ether1..ether10, sfp1, bridge, pppoe-out, vlan)
   :local ifaceJson "["
   :local first true
   :local count 0
@@ -182,13 +153,13 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
       :if ([:len $tb] = 0) do={ :set tb 0 }
       :if (!$first) do={ :set ifaceJson ($ifaceJson . ",") }
       :set first false
-      :set ifaceJson ($ifaceJson . "{\\"name\\":\\"" . $n . "\\",\\"type\\":\\"" . $t . "\\",\\"running\\":" . $r . ",\\"disabled\\":" . $d . ",\\"rxBytes\\":" . $rb . ",\\"txBytes\\":" . $tb . "}")
+      :set ifaceJson ($ifaceJson . "{\\"name\\":\\"" . $n . "\\",\\"type\\":\\"" . $t . "\\",")
+      :set ifaceJson ($ifaceJson . "\\"running\\":" . $r . ",\\"disabled\\":" . $d . ",")
+      :set ifaceJson ($ifaceJson . "\\"rxBytes\\":" . $rb . ",\\"txBytes\\":" . $tb . "}")
       :set count ($count + 1)
     }
   }
   :set ifaceJson ($ifaceJson . "]")
-
-  # Active PPPoE Users Inspector on Main Router (up to 60 active users)
   :local pppJson "["
   :local pFirst true
   :local pCnt 0
@@ -200,13 +171,12 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
       :local uup [/ppp active get $u uptime]
       :if (!$pFirst) do={ :set pppJson ($pppJson . ",") }
       :set pFirst false
-      :set pppJson ($pppJson . "{\\"name\\":\\"" . $un . "\\",\\"ip\\":\\"" . $uip . "\\",\\"callerId\\":\\"" . $ucid . "\\",\\"uptime\\":\\"" . $uup . "\\"}")
+      :set pppJson ($pppJson . "{\\"name\\":\\"" . $un . "\\",\\"ip\\":\\"" . $uip . "\\",")
+      :set pppJson ($pppJson . "\\"callerId\\":\\"" . $ucid . "\\",\\"uptime\\":\\"" . $uup . "\\"}")
       :set pCnt ($pCnt + 1)
     }
   }
   :set pppJson ($pppJson . "]")
-
-  # Top Bandwidth Consumers from Simple Queues
   :local topJson "["
   :local qFirst true
   :local qCnt 0
@@ -226,13 +196,12 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
       :if ([:typeof $qrx] != "num") do={ :set qrx 0 }
       :if (!$qFirst) do={ :set topJson ($topJson . ",") }
       :set qFirst false
-      :set topJson ($topJson . "{\\"name\\":\\"" . $qn . "\\",\\"target\\":\\"" . $qt . "\\",\\"rxBps\\":" . $qrx . ",\\"txBps\\":" . $qtx . "}")
+      :set topJson ($topJson . "{\\"name\\":\\"" . $qn . "\\",\\"target\\":\\"" . $qt . "\\",")
+      :set topJson ($topJson . "\\"rxBps\\":" . $qrx . ",\\"txBps\\":" . $qtx . "}")
       :set qCnt ($qCnt + 1)
     }
   }
   :set topJson ($topJson . "]")
-
-  # Read-Only Firewall Blocked IPs (Address Lists)
   :local blkJson "["
   :local bFirst true
   :local bCnt 0
@@ -247,19 +216,27 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
     }
   }
   :set blkJson ($blkJson . "]")
-
-  # Construct JSON payload (strictly Read-Only telemetry)
-  :local json ("{\\"routerId\\":\\"" . $routerId . "\\",\\"nonce\\":\\"" . $nonce . "\\",\\"intervalSeconds\\":" . $pushInterval . ",\\"routerInfo\\":{\\"model\\":\\"MikroTik RB2011\\",\\"boardName\\":\\"" . $board . "\\",\\"routerOsVersion\\":\\"RouterOS " . $rosVer . "\\",\\"identity\\":\\"" . $ident . "\\"},\\"cpuLoad\\":" . $cpuLoad . ",\\"ramTotalBytes\\":" . $ramTotal . ",\\"ramFreeBytes\\":" . $ramFree . ",\\"uptimeText\\":\\"" . $uptimeStr . "\\",\\"pppoeActive\\":" . $pppActive . ",\\"pppoeTotal\\":" . $pppTotal . ",\\"activeConnections\\":" . $fwConn . ",\\"hardware\\":{\\"voltage\\":\\"" . $voltage . "\\",\\"temperature\\":\\"" . $temp . "\\",\\"storageTotalBytes\\":" . $hddTotal . ",\\"storageFreeBytes\\":" . $hddFree . ",\\"queuesCount\\":" . $qCount . "},\\"wan1\\":{\\"name\\":\\"" . $wan1Name . "\\",\\"up\\":" . $w1Up . ",\\"rxBytes\\":" . $w1RxByte . ",\\"txBytes\\":" . $w1TxByte . ",\\"rxBps\\":" . $w1RxBps . ",\\"txBps\\":" . $w1TxBps . ",\\"pingMs\\":" . $w1Ping . ",\\"lossPct\\":" . $w1Loss . ",\\"capacityBps\\":" . $wan1Cap . "},\\"wan2\\":{\\"name\\":\\"" . $wan2Name . "\\",\\"up\\":" . $w2Up . ",\\"rxBytes\\":" . $w2RxByte . ",\\"txBytes\\":" . $w2TxByte . ",\\"rxBps\\":" . $w2RxBps . ",\\"txBps\\":" . $w2TxBps . ",\\"pingMs\\":" . $w2Ping . ",\\"lossPct\\":" . $w2Loss . ",\\"capacityBps\\":" . $wan2Cap . "},\\"interfaces\\":" . $ifaceJson . ",\\"pppoeUsers\\":" . $pppJson . ",\\"topConsumers\\":" . $topJson . ",\\"cyberDefense\\":{\\"blockedIps\\":" . $blkJson . "}}")
-
-  # Outbound HTTPS POST (official RouterOS 7.24.6 array header syntax, TLS verified!)
+  :local json ("{\\"routerId\\":\\"" . $routerId . "\\",\\"nonce\\":\\"" . $nonce . "\\",")
+  :set json ($json . "\\"intervalSeconds\\":" . $pushInterval . ",")
+  :set json ($json . "\\"routerInfo\\":{\\"model\\":\\"MikroTik RB2011\\",\\"boardName\\":\\"" . $board . "\\",")
+  :set json ($json . "\\"routerOsVersion\\":\\"RouterOS " . $rosVer . "\\",\\"identity\\":\\"" . $ident . "\\"},")
+  :set json ($json . "\\"cpuLoad\\":" . $cpuLoad . ",\\"ramTotalBytes\\":" . $ramTotal . ",\\"ramFreeBytes\\":" . $ramFree . ",")
+  :set json ($json . "\\"uptimeText\\":\\"" . $uptimeStr . "\\",\\"pppoeActive\\":" . $pppActive . ",\\"pppoeTotal\\":" . $pppTotal . ",")
+  :set json ($json . "\\"activeConnections\\":" . $fwConn . ",")
+  :set json ($json . "\\"hardware\\":{\\"voltage\\":\\"" . $voltage . "\\",\\"temperature\\":\\"" . $temp . "\\",")
+  :set json ($json . "\\"storageTotalBytes\\":" . $hddTotal . ",\\"storageFreeBytes\\":" . $hddFree . ",\\"queuesCount\\":" . $qCount . "},")
+  :set json ($json . "\\"wan1\\":{\\"name\\":\\"" . $wan1Name . "\\",\\"up\\":" . $w1Up . ",\\"rxBytes\\":" . $w1RxByte . ",")
+  :set json ($json . "\\"txBytes\\":" . $w1TxByte . ",\\"rxBps\\":" . $w1RxBps . ",\\"txBps\\":" . $w1TxBps . ",")
+  :set json ($json . "\\"pingMs\\":" . $w1Ping . ",\\"lossPct\\":" . $w1Loss . ",\\"capacityBps\\":" . $wan1Cap . "},")
+  :set json ($json . "\\"wan2\\":{\\"name\\":\\"" . $wan2Name . "\\",\\"up\\":" . $w2Up . ",\\"rxBytes\\":" . $w2RxByte . ",")
+  :set json ($json . "\\"txBytes\\":" . $w2TxByte . ",\\"rxBps\\":" . $w2RxBps . ",\\"txBps\\":" . $w2TxBps . ",")
+  :set json ($json . "\\"pingMs\\":" . $w2Ping . ",\\"lossPct\\":" . $w2Loss . ",\\"capacityBps\\":" . $wan2Cap . "},")
+  :set json ($json . "\\"interfaces\\":" . $ifaceJson . ",\\"pppoeUsers\\":" . $pppJson . ",")
+  :set json ($json . "\\"topConsumers\\":" . $topJson . ",\\"cyberDefense\\":{\\"blockedIps\\":" . $blkJson . "}}")
   :local hdrs {"Content-Type: application/json"; ("Authorization: Bearer " . $apiToken)}
   /tool fetch mode=https check-certificate=yes http-method=post http-header-field=$hdrs http-data=$json url=$ingestUrl output=none
 }
-
-# Step 4: Schedule periodic outbound HTTPS push
-/system scheduler add name="cybershield-isp-sched" start-time=startup interval=${iv}s on-event="cybershield-isp-push" comment="CYBER SHIELD ISP Direct HTTPS Push"
-
-# Step 5: Test immediately once
+/system scheduler add name="cybershield-isp-sched" start-time=startup interval=${iv}s on-event="cybershield-isp-push" comment="CYBER SHIELD ISP Live Push"
 /system script run cybershield-isp-push`;
 }
 
