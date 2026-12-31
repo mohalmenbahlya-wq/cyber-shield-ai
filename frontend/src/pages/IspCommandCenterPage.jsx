@@ -93,9 +93,9 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
   :local board ($res->"board-name")
   :local ident [/system identity get name]
 
-  # Hardware Health (Voltage & Temperature — RouterOS 7 safe lookup)
-  :local voltage "null"
-  :local temp "null"
+  # Hardware Health (Voltage & Temperature - JSON-safe string form)
+  :local voltage ""
+  :local temp ""
   :do {
     :local vId [/system health find where name="voltage"]
     :if ([:len $vId] > 0) do={ :set voltage [/system health get $vId value] }
@@ -129,8 +129,8 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
     :set w1TxByte [/interface get $w1Id tx-byte]
     :do {
       :local m1 [/interface monitor-traffic $wan1Name once as-value]
-      :set w1RxBps ($m1->"rx-bits-per-second")
-      :set w1TxBps ($m1->"tx-bits-per-second")
+      :if ([:len ($m1->"rx-bits-per-second")] > 0) do={ :set w1RxBps ($m1->"rx-bits-per-second") }
+      :if ([:len ($m1->"tx-bits-per-second")] > 0) do={ :set w1TxBps ($m1->"tx-bits-per-second") }
     } on-error={}
     :do {
       :local rx1 [/ping 1.1.1.1 interface=$wan1Name count=3 interval=200ms]
@@ -154,8 +154,8 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
     :set w2TxByte [/interface get $w2Id tx-byte]
     :do {
       :local m2 [/interface monitor-traffic $wan2Name once as-value]
-      :set w2RxBps ($m2->"rx-bits-per-second")
-      :set w2TxBps ($m2->"tx-bits-per-second")
+      :if ([:len ($m2->"rx-bits-per-second")] > 0) do={ :set w2RxBps ($m2->"rx-bits-per-second") }
+      :if ([:len ($m2->"tx-bits-per-second")] > 0) do={ :set w2TxBps ($m2->"tx-bits-per-second") }
     } on-error={}
     :do {
       :local rx2 [/ping 8.8.8.8 interface=$wan2Name count=3 interval=200ms]
@@ -164,7 +164,7 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
     } on-error={ :set w2Loss 100 }
   }
 
-  # ALL Router Physical Interfaces (ether1..ether10, sfp1, bridge, pppoe-out)
+  # ALL Router Physical Interfaces (ether1..ether10, sfp1, bridge, pppoe-out, vlan)
   :local ifaceJson "["
   :local first true
   :local count 0
@@ -206,6 +206,32 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
   }
   :set pppJson ($pppJson . "]")
 
+  # Top Bandwidth Consumers from Simple Queues
+  :local topJson "["
+  :local qFirst true
+  :local qCnt 0
+  :foreach q in=[/queue simple find where disabled=no] do={
+    :if ($qCnt < 20) do={
+      :local qn [/queue simple get $q name]
+      :local qt [/queue simple get $q target]
+      :local qr [/queue simple get $q rate]
+      :local qtx 0
+      :local qrx 0
+      :local sl [:find $qr "/"]
+      :if ([:typeof $sl] = "num") do={
+        :set qtx [:tonum [:pick $qr 0 $sl]]
+        :set qrx [:tonum [:pick $qr ($sl + 1) [:len $qr]]]
+      }
+      :if ([:typeof $qtx] != "num") do={ :set qtx 0 }
+      :if ([:typeof $qrx] != "num") do={ :set qrx 0 }
+      :if (!$qFirst) do={ :set topJson ($topJson . ",") }
+      :set qFirst false
+      :set topJson ($topJson . "{\\"name\\":\\"" . $qn . "\\",\\"target\\":\\"" . $qt . "\\",\\"rxBps\\":" . $qrx . ",\\"txBps\\":" . $qtx . "}")
+      :set qCnt ($qCnt + 1)
+    }
+  }
+  :set topJson ($topJson . "]")
+
   # Read-Only Firewall Blocked IPs (Address Lists)
   :local blkJson "["
   :local bFirst true
@@ -223,7 +249,7 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
   :set blkJson ($blkJson . "]")
 
   # Construct JSON payload (strictly Read-Only telemetry)
-  :local json ("{\\"routerId\\":\\"" . $routerId . "\\",\\"nonce\\":\\"" . $nonce . "\\",\\"intervalSeconds\\":" . $pushInterval . ",\\"routerInfo\\":{\\"model\\":\\"MikroTik RB2011\\",\\"boardName\\":\\"" . $board . "\\",\\"routerOsVersion\\":\\"RouterOS " . $rosVer . "\\",\\"identity\\":\\"" . $ident . "\\"},\\"cpuLoad\\":" . $cpuLoad . ",\\"ramTotalBytes\\":" . $ramTotal . ",\\"ramFreeBytes\\":" . $ramFree . ",\\"uptimeText\\":\\"" . $uptimeStr . "\\",\\"pppoeActive\\":" . $pppActive . ",\\"pppoeTotal\\":" . $pppTotal . ",\\"activeConnections\\":" . $fwConn . ",\\"hardware\\":{\\"voltage\\":" . $voltage . ",\\"temperature\\":" . $temp . ",\\"storageTotalBytes\\":" . $hddTotal . ",\\"storageFreeBytes\\":" . $hddFree . ",\\"queuesCount\\":" . $qCount . "},\\"wan1\\":{\\"name\\":\\"" . $wan1Name . "\\",\\"up\\":" . $w1Up . ",\\"rxBytes\\":" . $w1RxByte . ",\\"txBytes\\":" . $w1TxByte . ",\\"rxBps\\":" . $w1RxBps . ",\\"txBps\\":" . $w1TxBps . ",\\"pingMs\\":" . $w1Ping . ",\\"lossPct\\":" . $w1Loss . ",\\"capacityBps\\":" . $wan1Cap . "},\\"wan2\\":{\\"name\\":\\"" . $wan2Name . "\\",\\"up\\":" . $w2Up . ",\\"rxBytes\\":" . $w2RxByte . ",\\"txBytes\\":" . $w2TxByte . ",\\"rxBps\\":" . $w2RxBps . ",\\"txBps\\":" . $w2TxBps . ",\\"pingMs\\":" . $w2Ping . ",\\"lossPct\\":" . $w2Loss . ",\\"capacityBps\\":" . $wan2Cap . "},\\"interfaces\\":" . $ifaceJson . ",\\"pppoeUsers\\":" . $pppJson . ",\\"cyberDefense\\":{\\"blockedIps\\":" . $blkJson . "}}")
+  :local json ("{\\"routerId\\":\\"" . $routerId . "\\",\\"nonce\\":\\"" . $nonce . "\\",\\"intervalSeconds\\":" . $pushInterval . ",\\"routerInfo\\":{\\"model\\":\\"MikroTik RB2011\\",\\"boardName\\":\\"" . $board . "\\",\\"routerOsVersion\\":\\"RouterOS " . $rosVer . "\\",\\"identity\\":\\"" . $ident . "\\"},\\"cpuLoad\\":" . $cpuLoad . ",\\"ramTotalBytes\\":" . $ramTotal . ",\\"ramFreeBytes\\":" . $ramFree . ",\\"uptimeText\\":\\"" . $uptimeStr . "\\",\\"pppoeActive\\":" . $pppActive . ",\\"pppoeTotal\\":" . $pppTotal . ",\\"activeConnections\\":" . $fwConn . ",\\"hardware\\":{\\"voltage\\":\\"" . $voltage . "\\",\\"temperature\\":\\"" . $temp . "\\",\\"storageTotalBytes\\":" . $hddTotal . ",\\"storageFreeBytes\\":" . $hddFree . ",\\"queuesCount\\":" . $qCount . "},\\"wan1\\":{\\"name\\":\\"" . $wan1Name . "\\",\\"up\\":" . $w1Up . ",\\"rxBytes\\":" . $w1RxByte . ",\\"txBytes\\":" . $w1TxByte . ",\\"rxBps\\":" . $w1RxBps . ",\\"txBps\\":" . $w1TxBps . ",\\"pingMs\\":" . $w1Ping . ",\\"lossPct\\":" . $w1Loss . ",\\"capacityBps\\":" . $wan1Cap . "},\\"wan2\\":{\\"name\\":\\"" . $wan2Name . "\\",\\"up\\":" . $w2Up . ",\\"rxBytes\\":" . $w2RxByte . ",\\"txBytes\\":" . $w2TxByte . ",\\"rxBps\\":" . $w2RxBps . ",\\"txBps\\":" . $w2TxBps . ",\\"pingMs\\":" . $w2Ping . ",\\"lossPct\\":" . $w2Loss . ",\\"capacityBps\\":" . $wan2Cap . "},\\"interfaces\\":" . $ifaceJson . ",\\"pppoeUsers\\":" . $pppJson . ",\\"topConsumers\\":" . $topJson . ",\\"cyberDefense\\":{\\"blockedIps\\":" . $blkJson . "}}")
 
   # Outbound HTTPS POST (official RouterOS 7.24.6 array header syntax, TLS verified!)
   :local hdrs {"Content-Type: application/json"; ("Authorization: Bearer " . $apiToken)}
