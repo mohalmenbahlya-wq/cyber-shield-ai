@@ -621,6 +621,21 @@ export function IspCommandCenterPage() {
     }
   };
 
+  const handleRequestSpectrumScan = async (sectorId) => {
+    setActionBusy(true);
+    try {
+      const res = await ispFetch(`/api/isp/sectors/${encodeURIComponent(sectorId)}/scan-request`, { method: 'POST' });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Scan request failed');
+      flashToast(isAr ? `✓ تمت جدولة فحص الطيف للسكتر (${json.command})` : `✓ Spectrum scan queued: ${json.command}`);
+      await loadAudit();
+    } catch (err) {
+      flashToast(err.message);
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   const handleTestTelegram = async () => {
     setTgTesting(true);
     setTgFeedback('');
@@ -1177,6 +1192,7 @@ export function IspCommandCenterPage() {
           onApplyAction={handleApplySectorAction}
           onManualRollback={handleManualRollback}
           onRemoveBlacklist={handleRemoveBlacklist}
+          onRequestSpectrumScan={handleRequestSpectrumScan}
           actionBusy={actionBusy}
         />
       )}

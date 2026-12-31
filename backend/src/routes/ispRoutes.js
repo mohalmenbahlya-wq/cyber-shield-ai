@@ -24,6 +24,7 @@ import {
   rollbackSectorChangeById,
   pollPendingSectorCommands,
   recordSpectrumScan,
+  requestSpectrumScan,
   upsertIspSector,
   deleteIspSector,
   removeSectorBlacklistFreq
@@ -318,6 +319,18 @@ router.post('/sectors/:id/spectrum', requireIspAuth, async (req, res) => {
     return res.json({ ok: true, scan: entry });
   } catch (err) {
     return res.status(400).json({ error: err.message || 'Failed to record spectrum scan.' });
+  }
+});
+
+router.post('/sectors/:id/scan-request', requireIspAuth, async (req, res) => {
+  try {
+    const result = await requestSpectrumScan(
+      req.params.id,
+      req.ispSession?.user?.username || 'isp_admin'
+    );
+    return res.json({ ok: true, ...result });
+  } catch (err) {
+    return res.status(400).json({ error: err.message || 'Failed to queue spectrum scan.' });
   }
 });
 

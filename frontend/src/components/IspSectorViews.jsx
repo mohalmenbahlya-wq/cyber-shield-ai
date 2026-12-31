@@ -23,7 +23,11 @@ import {
   Waves,
   Copy,
   Check,
-  Terminal
+  Terminal,
+  Search,
+  Sparkles,
+  Wifi,
+  RefreshCw
 } from 'lucide-react';
 import {
   NocAreaChart,
@@ -52,6 +56,7 @@ export function IspSectorHealthView({
   const [vendorFilter, setVendorFilter] = useState('all'); // all | mikrotik | ubnt
   const [statusFilter, setStatusFilter] = useState('all'); // all | needs_fix | healthy | offline
   const [towerFilter, setTowerFilter] = useState('all');
+  const [sectorSearch, setSectorSearch] = useState('');
   const [showAdd, setShowAdd] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formErr, setFormErr] = useState('');
@@ -72,8 +77,17 @@ export function IspSectorHealthView({
     if (statusFilter === 'needs_fix' && !(s.online && (s.tier === 'poor' || s.tier === 'acceptable'))) return false;
     if (statusFilter === 'healthy' && s.tier !== 'excellent') return false;
     if (statusFilter === 'offline' && s.online) return false;
+    const q = sectorSearch.trim().toLowerCase();
+    if (q) {
+      const hay = `${s.name} ${s.towerName} ${s.ipAddress} ${s.ssid || ''} ${s.frequencyMhz}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
     return true;
   });
+
+  const needsFixCount = sectors.filter((s) => s.online && (s.tier === 'poor' || s.tier === 'acceptable')).length;
+  const offlineCount = sectors.filter((s) => !s.online).length;
+  const healthyCount = sectors.filter((s) => s.tier === 'excellent').length;
 
   // Group filtered sectors by tower
   const byTower = filtered.reduce((acc, s) => {
@@ -196,30 +210,44 @@ export function IspSectorHealthView({
           </div>
         </div>
 
-        {/* Status & Tower Filter Chips */}
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          {[
-            { id: 'all', ar: 'الكل', en: 'All' },
-            { id: 'needs_fix', ar: 'تحتاج إصلاحاً', en: 'Needs Fix' },
-            { id: 'healthy', ar: 'سليمة', en: 'Healthy' },
-            { id: 'offline', ar: 'لا ترد / غير متصلة', en: 'Offline' }
-          ].map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setStatusFilter(f.id)}
-              className={`px-3 py-1.5 rounded-full border font-semibold ${
-                statusFilter === f.id
-                  ? 'bg-white text-slate-950 border-white'
-                  : 'bg-[#071019] border-white/10 text-slate-300 hover:border-white/25'
-              }`}
-            >
-              {isAr ? f.ar : f.en}
-            </button>
-          ))}
+        {/* Search Bar + 4 Big Status Counter Tiles (matching reference dashboard) */}
+        <div className="space-y-3">
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3.5" />
+            <input
+              value={sectorSearch}
+              onChange={(e) => setSectorSearch(e.target.value)}
+              placeholder={isAr ? 'ابحث باسم السكتر أو البرج أو IP أو SSID أو التردد...' : 'Search sector, tower, IP, SSID, or frequency...'}
+              className="w-full rounded-xl bg-[#071019] border border-white/15 ps-10 pe-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#38D9FF]"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {[
+              { id: 'all', count: summary.total || 0, ar: 'الكل', en: 'All', color: 'text-[#38D9FF]' },
+              { id: 'needs_fix', count: needsFixCount, ar: 'تحتاج إصلاحاً', en: 'Needs Fix', color: 'text-[#D97845]' },
+              { id: 'offline', count: offlineCount, ar: 'لا ترد', en: 'Offline', color: 'text-slate-300' },
+              { id: 'healthy', count: healthyCount, ar: 'سليمة', en: 'Healthy', color: 'text-emerald-300' }
+            ].map((tile) => (
+              <button
+                key={tile.id}
+                type="button"
+                onClick={() => setStatusFilter(tile.id)}
+                className={`rounded-2xl p-3 text-center border transition-all ${
+                  statusFilter === tile.id
+                    ? 'bg-[#38D9FF]/15 border-[#38D9FF] shadow-[0_0_18px_-8px_rgba(56,217,255,0.7)]'
+                    : 'bg-[#071019] border-white/[0.08] hover:border-white/25'
+                }`}
+              >
+                <div className={`font-exo font-black text-2xl ${tile.color}`}>{tile.count}</div>
+                <div className="text-[11px] font-bold text-[#C9D6DF] mt-0.5">{isAr ? tile.ar : tile.en}</div>
+              </button>
+            ))}
+          </div>
+
+          {/* Tower Filter Chips */}
           {towers.length > 0 && (
-            <>
-              <span className="text-slate-600 mx-1">|</span>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
               <button
                 type="button"
                 onClick={() => setTowerFilter('all')}
@@ -227,7 +255,7 @@ export function IspSectorHealthView({
                   towerFilter === 'all' ? 'bg-[#38D9FF]/20 border-[#38D9FF] text-[#38D9FF]' : 'bg-[#071019] border-white/10 text-slate-300'
                 }`}
               >
-                {isAr ? 'كل الأبراج' : 'All Towers'}
+                {isAr ? `كل الأبراج (${towers.length})` : `All Towers (${towers.length})`}
               </button>
               {towers.map((t) => (
                 <button
@@ -241,7 +269,7 @@ export function IspSectorHealthView({
                   {t}
                 </button>
               ))}
-            </>
+            </div>
           )}
         </div>
 
@@ -510,6 +538,8 @@ function buildSectorPushScript(sector, rosVersion = 'v6') {
   :local ccq 100
   :local noise -102
   :local ani "none"
+  :local ssid ""
+  :local hwRet 7
   :local rosVer [/system resource get version]
   :local board [/system resource get board-name]
 
@@ -518,6 +548,8 @@ function buildSectorPushScript(sector, rosVersion = 'v6') {
     :if ([:len $wId] > 0) do={
       :set freq [/interface wireless get $wId frequency]
       :set ani [/interface wireless get $wId adaptive-noise-immunity]
+      :set ssid [/interface wireless get $wId ssid]
+      :set hwRet [/interface wireless get $wId hw-retries]
       :local mon [/interface wireless monitor $wId once as-value]
       :if ([:len ($mon->"overall-tx-ccq")] > 0) do={ :set ccq ($mon->"overall-tx-ccq") }
       :if ([:len ($mon->"noise-floor")] > 0) do={ :set noise ($mon->"noise-floor") }
@@ -558,7 +590,7 @@ function buildSectorPushScript(sector, rosVersion = 'v6') {
   }
   :set cliJson ($cliJson . "]")
 
-  :local json ("{\\"id\\":\\"" . $secId . "\\",\\"name\\":\\"" . $secName . "\\",\\"towerName\\":\\"" . $towerName . "\\",\\"vendor\\":\\"mikrotik\\",\\"ipAddress\\":\\"" . $secIp . "\\",\\"interfaceName\\":\\"" . $iface . "\\",\\"model\\":\\"" . $board . "\\",\\"firmware\\":\\"RouterOS " . $rosVer . "\\",\\"frequencyMhz\\":" . $freq . ",\\"channelWidthMhz\\":" . $width . ",\\"aniMode\\":\\"" . $ani . "\\",\\"ccq\\":" . $ccq . ",\\"noiseFloor\\":" . $noise . ",\\"clients\\":" . $cliJson . "}")
+  :local json ("{\\"id\\":\\"" . $secId . "\\",\\"name\\":\\"" . $secName . "\\",\\"towerName\\":\\"" . $towerName . "\\",\\"vendor\\":\\"mikrotik\\",\\"ipAddress\\":\\"" . $secIp . "\\",\\"interfaceName\\":\\"" . $iface . "\\",\\"model\\":\\"" . $board . "\\",\\"firmware\\":\\"RouterOS " . $rosVer . "\\",\\"ssid\\":\\"" . $ssid . "\\",\\"hwRetries\\":" . $hwRet . ",\\"frequencyMhz\\":" . $freq . ",\\"channelWidthMhz\\":" . $width . ",\\"aniMode\\":\\"" . $ani . "\\",\\"ccq\\":" . $ccq . ",\\"noiseFloor\\":" . $noise . ",\\"clients\\":" . $cliJson . "}")
 
 ${fetchLine}
 }
@@ -581,6 +613,7 @@ export function IspDiagnosisClientsView({
 }) {
   const sectors = sectorsData?.sectors || [];
   const sector = sectors.find((s) => s.id === selectedSectorId) || sectors[0] || null;
+  const [subTab, setSubTab] = useState('diagnosis'); // diagnosis | clients | before-after
   const [showScript, setShowScript] = useState(false);
   const [rosVer, setRosVer] = useState('v6');
   const [copiedSec, setCopiedSec] = useState(false);
@@ -594,25 +627,35 @@ export function IspDiagnosisClientsView({
     );
   }
 
+  const tierLabelAr = !sector.online ? 'غير متصل' : sector.tier === 'excellent' ? 'ممتازة' : sector.tier === 'acceptable' ? 'مقبولة' : 'ضعيفة';
+  const tierColor = !sector.online ? 'text-slate-400' : sector.tier === 'excellent' ? 'text-emerald-300' : sector.tier === 'acceptable' ? 'text-amber-300' : 'text-rose-400';
+  const headerTone = !sector.online
+    ? 'border-white/15'
+    : sector.tier === 'excellent'
+      ? 'border-emerald-400/35 bg-gradient-to-br from-emerald-500/[0.08] via-[#0B1726] to-[#071019]'
+      : sector.tier === 'acceptable'
+        ? 'border-[#D97845]/40 bg-gradient-to-br from-[#D97845]/[0.08] via-[#0B1726] to-[#071019]'
+        : 'border-rose-500/40 bg-gradient-to-br from-rose-500/[0.10] via-[#0B1726] to-[#071019]';
+
   return (
     <div className="space-y-5">
-      {/* Sector Selector + Header Banner */}
-      <div className="isp-noc-surface rounded-3xl p-5 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <SectorHealthRing score={sector.healthScore} offline={!sector.online} size={68} />
+      {/* Sector Hero Card matching reference photo-9 (Health Ring + 4 KPI tiles + SSID/802.11/20MHz pills) */}
+      <div className={`rounded-3xl border p-5 sm:p-6 space-y-4 ${headerTone}`}>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <SectorHealthRing score={sector.healthScore} offline={!sector.online} size={74} />
             <div>
+              <div className="text-[11px] text-slate-400">{isAr ? 'صحة السكتر' : 'Sector Health'}</div>
               <div className="flex flex-wrap items-center gap-2">
+                <span className={`font-exo font-black text-2xl ${tierColor}`}>{tierLabelAr}</span>
+                <span className="text-slate-500">•</span>
                 <h2 className="font-exo font-bold text-xl text-white">{sector.name}</h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#38D9FF]/15 text-[#38D9FF] border border-[#38D9FF]/30">
-                  {sector.vendor.toUpperCase()} • {sector.frequencyMhz} MHz / {sector.channelWidthMhz}MHz
-                </span>
-                <span className="text-[11px] font-mono text-slate-400">
-                  {isAr ? `قراءات آخر 3 دقائق (${sector.samplesInWindow || 0} عينة)` : `3-min avg (${sector.samplesInWindow || 0} samples)`}
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${sector.online ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/35' : 'bg-slate-600/20 text-slate-400'}`}>
+                  {sector.online ? (isAr ? '● مباشر' : '● LIVE') : 'OFFLINE'}
                 </span>
               </div>
-              <div className="text-xs text-slate-400 font-mono mt-0.5">
-                {sector.towerName} • {sector.ipAddress || 'LAN'} • {sector.model} • CCQ {sector.online ? `${sector.ccq}%` : '—'} • Noise {sector.online ? `${sector.noiseFloor} dBm` : '—'}
+              <div dir="ltr" className="text-xs text-slate-400 font-mono mt-0.5">
+                {sector.model} • {sector.firmware || sector.vendor.toUpperCase()} • {sector.towerName} • {sector.ipAddress || 'LAN'}
               </div>
             </div>
           </div>
@@ -630,96 +673,280 @@ export function IspDiagnosisClientsView({
           </select>
         </div>
 
-        {/* ROOT CAUSE CARD ("لا تخمّن.. ابدأ من هنا") + ORDERED ACTION STEPS */}
-        <div className="grid lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-5 rounded-2xl bg-[#071019] border border-rose-500/30 p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-rose-300 inline-flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4" />
-                {isAr ? 'السبب الأرجح (ابدأ من هنا)' : 'Most Likely Root Cause'}
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full bg-[#38D9FF]/15 text-[#38D9FF] text-[10px] font-mono font-bold">
-                {isAr ? `الثقة: ${sector.rootCause?.confidencePct || 85}%` : `Confidence ${sector.rootCause?.confidencePct || 85}%`}
-              </span>
+        {/* 4 Bold Metric Tiles: CCQ | Noise | Clients | Frequency */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="rounded-2xl bg-[#071019]/90 border border-white/[0.08] p-3.5 text-center">
+            <div className="text-[11px] text-slate-400">CCQ</div>
+            <div className={`font-exo font-black text-2xl mt-0.5 ${sector.ccq >= 85 ? 'text-emerald-300' : sector.ccq >= 70 ? 'text-amber-300' : 'text-rose-400'}`}>
+              {sector.online ? `${sector.ccq}%` : '—'}
             </div>
-            <div className="font-exo font-bold text-base text-white leading-snug">
-              {isAr ? sector.rootCause?.ar : sector.rootCause?.en}
+          </div>
+          <div className="rounded-2xl bg-[#071019]/90 border border-white/[0.08] p-3.5 text-center">
+            <div className="text-[11px] text-slate-400">{isAr ? 'الضجيج' : 'Noise Floor'}</div>
+            <div dir="ltr" className="font-exo font-black text-2xl text-white mt-0.5">
+              {sector.online ? `${sector.noiseFloor}` : '—'} <span className="text-xs font-mono text-slate-400">dBm</span>
             </div>
-            {!sector.online && (
-              <div className="rounded-xl bg-[#38D9FF]/10 border border-[#38D9FF]/30 p-3 space-y-2 text-xs text-slate-200">
-                <div className="text-[11px] text-slate-300 leading-relaxed">
-                  {isAr
-                    ? `لأن عنوان ${sector.ipAddress || 'السكتر'} داخلي بشبكتك، السيرفر السحابي ما يگدر يدخل عليه مباشرة — انسخ سكربت الربط التالي وشغّله داخل السكتر (New Terminal) حتى يبث قراءاته الحقيقية فوراً:`
-                    : `Because ${sector.ipAddress || 'this sector'} is on your private LAN, paste the push script into this sector's MikroTik Terminal to stream real telemetry:`}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowScript((v) => !v)}
-                  className="px-3 py-1.5 rounded-xl bg-[#38D9FF] hover:bg-cyan-300 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5"
-                >
-                  <Terminal className="w-3.5 h-3.5" />
-                  <span>{showScript ? (isAr ? 'إخفاء سكربت ربط السكتر' : 'Hide Sector Script') : (isAr ? 'عرض سكربت ربط هذا السكتر' : 'Show Sector Connect Script')}</span>
-                </button>
-              </div>
-            )}
-            {sector.towerConflicts?.length > 0 && (
-              <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-2.5 text-xs text-rose-200 space-y-1">
-                {sector.towerConflicts.map((c) => (
-                  <div key={c.sectorId} className="flex items-center justify-between font-mono text-[11px]">
-                    <span>⚠ {c.sectorName} ({c.vendor})</span>
-                    <span>{c.frequencyMhz} MHz (gap {c.edgeGapMhz} MHz)</span>
-                  </div>
-                ))}
-              </div>
+          </div>
+          <div className="rounded-2xl bg-[#071019]/90 border border-white/[0.08] p-3.5 text-center">
+            <div className="text-[11px] text-slate-400">{isAr ? 'المشتركون' : 'Clients'}</div>
+            <div className="font-exo font-black text-2xl text-white mt-0.5">{sector.clients?.length || 0}</div>
+          </div>
+          <div className="rounded-2xl bg-[#071019]/90 border border-white/[0.08] p-3.5 text-center">
+            <div className="text-[11px] text-slate-400">{isAr ? 'التردد' : 'Frequency'}</div>
+            <div dir="ltr" className="font-exo font-black text-2xl text-[#38D9FF] mt-0.5">
+              {sector.frequencyMhz || '—'}
+            </div>
+          </div>
+        </div>
+
+        {/* Protocol, Width & SSID Pills (like photo-9) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-3 py-1 rounded-full bg-[#38D9FF]/10 border border-[#38D9FF]/30 text-[#38D9FF] font-bold">
+              {sector.protocol || '802.11'}
+            </span>
+            <span className="px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-400/30 text-emerald-300 font-bold">
+              {sector.channelWidthMhz || 20} MHz
+            </span>
+            {sector.ssid && (
+              <span className="px-3 py-1 rounded-full bg-white/[0.06] border border-white/15 text-[#C9D6DF] inline-flex items-center gap-1.5">
+                <Wifi className="w-3.5 h-3.5 text-[#38D9FF]" />
+                <span>{sector.ssid}</span>
+              </span>
             )}
           </div>
+          <span className="text-[11px] text-slate-400">
+            {isAr ? `متوسط آخر 3 دقائق (${sector.samplesInWindow || 0} عينة)` : `3-min Moving Avg (${sector.samplesInWindow || 0} samples)`}
+          </span>
+        </div>
 
-          <div className="lg:col-span-7 rounded-2xl bg-[#071019] border border-white/[0.08] p-4 space-y-2.5">
-            <div className="text-xs font-bold text-[#C9D6DF]">
-              {isAr ? 'خطوات الحل المرتّبة بالأولوية' : 'Prioritized Remediation Steps'}
-            </div>
-            {sector.actions?.length > 0 ? (
-              sector.actions.map((act, idx) => (
-                <div key={idx} className="rounded-xl bg-[#0B1726]/80 border border-white/[0.08] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <div className="flex items-start gap-2.5">
-                    <span className="w-6 h-6 rounded-full bg-[#38D9FF]/15 text-[#38D9FF] font-mono font-bold text-xs flex items-center justify-center shrink-0">
-                      {act.priority}
-                    </span>
-                    <div>
-                      <div className="text-xs font-bold text-white">{isAr ? act.titleAr : act.titleEn}</div>
-                      <div className="text-[11px] text-slate-400 mt-0.5">{act.detailAr}</div>
-                    </div>
+        {/* Inner Sub-Tabs: التشخيص | المشتركون | قبل وبعد */}
+        <div className="flex flex-wrap gap-2 pt-2 border-t border-white/[0.08]">
+          {[
+            { id: 'diagnosis', ar: `التشخيص (${sector.actions?.length || 0})`, en: `Diagnosis (${sector.actions?.length || 0})` },
+            { id: 'clients', ar: `المشتركون تحت المجهر (${sector.clients?.length || 0})`, en: `Clients (${sector.clients?.length || 0})` },
+            { id: 'before-after', ar: 'قبل وبعد الإصلاح', en: 'Before / After' }
+          ].map((st) => (
+            <button
+              key={st.id}
+              type="button"
+              onClick={() => setSubTab(st.id)}
+              className={`px-4 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                subTab === st.id
+                  ? 'bg-[#38D9FF] text-slate-950 border-[#38D9FF]'
+                  : 'bg-[#071019] border-white/15 text-[#C9D6DF] hover:border-[#38D9FF]/45'
+              }`}
+            >
+              {isAr ? st.ar : st.en}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => onJumpSpectrum(sector.id)}
+            className="px-4 py-1.5 rounded-full text-xs font-bold border bg-[#071019] border-white/15 text-[#C9D6DF] hover:border-emerald-400/50 hover:text-emerald-300"
+          >
+            {isAr ? 'التردد والطيف ←' : 'Frequency & Spectrum →'}
+          </button>
+        </div>
+
+        {/* Prominent "إصلاح الكل (N) بتعديل واحد" CTA button (matching photo-9!) */}
+        {subTab === 'diagnosis' && sector.online && sector.fixableSettingsCount > 0 && (
+          <button
+            type="button"
+            disabled={actionBusy}
+            onClick={() => onApplyAction(sector.id, 'fix_all_settings', 'all', false)}
+            className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#38D9FF] via-sky-400 to-cyan-300 hover:brightness-110 text-slate-950 font-exo font-black text-sm inline-flex items-center justify-center gap-2 shadow-[0_10px_30px_-10px_rgba(56,217,255,0.85)] disabled:opacity-45"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>
+              {isAr
+                ? `إصلاح الكل (${sector.fixableSettingsCount}) بتعديل واحد`
+                : `Fix All (${sector.fixableSettingsCount}) Settings in One Click`}
+            </span>
+          </button>
+        )}
+
+        {/* ROOT CAUSE CARD ("لا تخمّن.. ابدأ من هنا") + DETAILED DIAGNOSTIC WARNING CARDS */}
+        {subTab === 'diagnosis' && (
+          <div className="grid lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-5 rounded-2xl bg-[#071019] border border-rose-500/30 p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-rose-300 inline-flex items-center gap-1.5">
+                  <AlertTriangle className="w-4 h-4" />
+                  {isAr ? 'السبب الأرجح (ابدأ من هنا)' : 'Most Likely Root Cause'}
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#38D9FF]/15 text-[#38D9FF] text-[10px] font-mono font-bold">
+                  {isAr ? `الثقة: ${sector.rootCause?.confidencePct || 85}%` : `Confidence ${sector.rootCause?.confidencePct || 85}%`}
+                </span>
+              </div>
+              <div className="font-exo font-bold text-base text-white leading-snug">
+                {isAr ? sector.rootCause?.ar : sector.rootCause?.en}
+              </div>
+              {!sector.online && (
+                <div className="rounded-xl bg-[#38D9FF]/10 border border-[#38D9FF]/30 p-3 space-y-2 text-xs text-slate-200">
+                  <div className="text-[11px] text-slate-300 leading-relaxed">
+                    {isAr
+                      ? `لأن عنوان ${sector.ipAddress || 'السكتر'} داخلي بشبكتك، السيرفر السحابي ما يگدر يدخل عليه مباشرة — انسخ سكربت الربط التالي وشغّله داخل السكتر (New Terminal) حتى يبث قراءاته الحقيقية فوراً:`
+                      : `Because ${sector.ipAddress || 'this sector'} is on your private LAN, paste the push script into this sector's MikroTik Terminal to stream real telemetry:`}
                   </div>
                   <button
                     type="button"
-                    disabled={actionBusy}
-                    onClick={() => {
-                      if (act.actionType === 'frequency_change') {
-                        onJumpSpectrum(sector.id);
-                      } else if (act.actionType === 'fix_ani') {
-                        onApplyAction(sector.id, 'fix_ani', act.newValue, false);
-                      }
-                    }}
-                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold shrink-0 ${
-                      act.actionType === 'frequency_change'
-                        ? 'bg-[#38D9FF] text-slate-950 hover:bg-cyan-300'
-                        : act.actionType === 'fix_ani'
-                          ? 'bg-emerald-400 text-slate-950 hover:bg-emerald-300'
-                          : 'bg-white/10 text-slate-200'
-                    }`}
+                    onClick={() => setShowScript((v) => !v)}
+                    className="px-3 py-1.5 rounded-xl bg-[#38D9FF] hover:bg-cyan-300 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5"
                   >
-                    {isAr ? act.btnAr : act.btnEn}
+                    <Terminal className="w-3.5 h-3.5" />
+                    <span>{showScript ? (isAr ? 'إخفاء سكربت ربط السكتر' : 'Hide Sector Script') : (isAr ? 'عرض سكربت ربط هذا السكتر' : 'Show Sector Connect Script')}</span>
                   </button>
                 </div>
-              ))
+              )}
+              {sector.towerConflicts?.length > 0 && (
+                <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-2.5 text-xs text-rose-200 space-y-1">
+                  {sector.towerConflicts.map((c) => (
+                    <div key={c.sectorId} className="flex items-center justify-between font-mono text-[11px]">
+                      <span>⚠ {c.sectorName} ({c.vendor})</span>
+                      <span>{c.frequencyMhz} MHz (gap {c.edgeGapMhz} MHz)</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="lg:col-span-7 space-y-3">
+              {sector.actions?.length > 0 ? (
+                sector.actions.map((act, idx) => (
+                  <div key={idx} className="rounded-2xl bg-[#071019] border border-[#D97845]/35 p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="w-6 h-6 rounded-full bg-[#D97845]/20 text-amber-300 flex items-center justify-center shrink-0">
+                          <AlertTriangle className="w-3.5 h-3.5" />
+                        </span>
+                        <span className="font-exo font-bold text-sm text-white">{isAr ? act.titleAr : act.titleEn}</span>
+                      </div>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#D97845]/15 border border-[#D97845]/40 text-amber-200 text-[10px] font-bold">
+                        {isAr ? 'تحذير' : 'WARN'}
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-slate-300 leading-relaxed">{act.detailAr}</p>
+
+                    {act.settingKey && act.oldVal && act.newVal && (
+                      <div dir="ltr" className="rounded-xl bg-[#0B1726] border border-white/[0.07] px-3 py-2 font-mono text-[11px] flex items-center justify-between">
+                        <span className="text-slate-400">{act.settingKey}</span>
+                        <span>
+                          <span className="text-rose-400">{act.oldVal}</span>
+                          <span className="text-slate-500 mx-2">→</span>
+                          <span className="text-emerald-300 font-bold">{act.newVal}</span>
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() => {
+                          if (act.actionType === 'frequency_change') {
+                            onJumpSpectrum(sector.id);
+                          } else if (act.actionType === 'inspect_clients') {
+                            setSubTab('clients');
+                          } else {
+                            onApplyAction(sector.id, act.actionType, act.newValue, false);
+                          }
+                        }}
+                        className="px-4 py-1.5 rounded-xl bg-[#38D9FF] hover:bg-cyan-300 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5"
+                      >
+                        <Wrench className="w-3.5 h-3.5" />
+                        <span>{isAr ? act.btnAr : act.btnEn}</span>
+                      </button>
+                      {act.disconnectsBriefly && (
+                        <span className="text-[11px] text-slate-400">
+                          {isAr ? '⚡ ينقطع المشتركون ثوانٍ ثم يعودون' : '⚡ Brief reconnect (few seconds)'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div className="rounded-2xl bg-[#071019] border border-emerald-500/25 p-5 text-xs text-emerald-300 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>{isAr ? 'لا توجد إجراءات تصحيحية مطلوبة حالياً — إعدادات السكتر سليمة.' : 'No corrective actions required right now.'}</span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* BEFORE & AFTER COMPARISON CARD (matching photo-8: "من ضعيف إلى ممتاز") */}
+        {subTab === 'before-after' && (
+          <div className="space-y-4">
+            {sector.beforeSnapshot ? (
+              <div className="grid md:grid-cols-2 gap-4 items-stretch">
+                {/* BEFORE */}
+                <div className="rounded-2xl bg-rose-500/[0.08] border border-rose-500/40 p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="px-3 py-0.5 rounded-full bg-rose-500/20 text-rose-200 text-xs font-bold">
+                      {isAr ? '● قبل الإصلاح' : '● BEFORE'}
+                    </span>
+                    <SectorHealthRing score={sector.beforeSnapshot.healthScore} size={58} />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-center font-mono text-xs bg-[#071019]/80 rounded-xl p-3">
+                    <div>
+                      <div className="text-[10px] text-slate-400">CCQ</div>
+                      <div className="font-bold text-amber-300">{sector.beforeSnapshot.ccq}%</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-400">{isAr ? 'الضجيج' : 'Noise'}</div>
+                      <div className="font-bold text-white">{sector.beforeSnapshot.noiseFloor} dBm</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-400">{isAr ? 'التردد' : 'Freq'}</div>
+                      <div className="font-bold text-[#38D9FF]">{sector.beforeSnapshot.frequencyMhz} MHz</div>
+                    </div>
+                  </div>
+                  <div className="text-[11px] text-slate-300">
+                    {isAr ? 'الخطوات المنفّذة:' : 'Steps applied:'}{' '}
+                    <strong className="text-[#38D9FF]">{(sector.beforeSnapshot.steps || []).join('  ←  ')}</strong>
+                  </div>
+                </div>
+
+                {/* AFTER (Current Live) */}
+                <div className="rounded-2xl bg-emerald-500/[0.08] border border-emerald-400/40 p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="px-3 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 text-xs font-bold">
+                      {isAr ? '● بعد الإصلاح (مباشر)' : '● AFTER (LIVE)'}
+                    </span>
+                    <SectorHealthRing score={sector.healthScore} offline={!sector.online} size={58} />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-center font-mono text-xs bg-[#071019]/80 rounded-xl p-3">
+                    <div>
+                      <div className="text-[10px] text-slate-400">CCQ</div>
+                      <div className="font-bold text-emerald-300">{sector.ccq}%</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-400">{isAr ? 'الضجيج' : 'Noise'}</div>
+                      <div className="font-bold text-white">{sector.noiseFloor} dBm</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-400">{isAr ? 'التردد' : 'Freq'}</div>
+                      <div className="font-bold text-emerald-300">{sector.frequencyMhz} MHz</div>
+                    </div>
+                  </div>
+                  <div className="text-[11px] text-emerald-200 font-bold">
+                    {isAr
+                      ? `التحسّن الفعلي في الصحة: ${sector.healthScore - sector.beforeSnapshot.healthScore >= 0 ? '+' : ''}${sector.healthScore - sector.beforeSnapshot.healthScore} نقطة`
+                      : `Health delta: ${sector.healthScore - sector.beforeSnapshot.healthScore >= 0 ? '+' : ''}${sector.healthScore - sector.beforeSnapshot.healthScore} pts`}
+                  </div>
+                </div>
+              </div>
             ) : (
-              <div className="text-xs text-emerald-300 flex items-center gap-2 py-4">
-                <CheckCircle2 className="w-4 h-4" />
-                <span>{isAr ? 'لا توجد إجراءات تصحيحية مطلوبة حالياً.' : 'No corrective actions required right now.'}</span>
+              <div className="rounded-2xl bg-[#071019] border border-dashed border-white/15 p-8 text-center text-xs text-slate-400">
+                {isAr
+                  ? 'لم يُطبّق أي إصلاح على هذا السكتر بعد — بمجرد تنفيذ «نقل التردد» أو «إصلاح الإعدادات» يحفظ النظام لقطة حقيقية (قبل) ويقارنها تلقائياً بالنتيجة المباشرة (بعد) بدون أي أرقام وهمية.'
+                  : 'No fixes applied yet — the engine automatically records a real Before snapshot on your first fix and compares it live against After.'}
               </div>
             )}
           </div>
-        </div>
+        )}
         {/* Optional Sector Push Script Drawer (RouterOS 6.49 & RouterOS 7) */}
         {showScript && (
           <div className="rounded-2xl bg-[#071019] border border-[#38D9FF]/35 p-4 space-y-3">
@@ -893,6 +1120,7 @@ export function IspSpectrumRollbackView({
   onApplyAction,
   onManualRollback,
   onRemoveBlacklist,
+  onRequestSpectrumScan,
   actionBusy
 }) {
   const sectors = sectorsData?.sectors || [];
@@ -963,18 +1191,29 @@ export function IspSpectrumRollbackView({
                   : (isAr ? 'بانتظار قراءات spectral-scan من الراوتر' : 'Waiting for spectral-scan push')}
               </p>
             </div>
-            <select
-              value={sector.id}
-              onChange={(e) => {
-                onChangeSector(e.target.value);
-                setTargetFreq('');
-              }}
-              className="rounded-xl bg-[#071019] border border-white/15 px-3 py-1.5 text-xs font-bold text-white"
-            >
-              {sectors.map((s) => (
-                <option key={s.id} value={s.id}>{s.name} ({s.frequencyMhz} MHz)</option>
-              ))}
-            </select>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={actionBusy}
+                onClick={() => onRequestSpectrumScan && onRequestSpectrumScan(sector.id)}
+                className="px-3.5 py-1.5 rounded-xl bg-[#38D9FF]/15 hover:bg-[#38D9FF]/25 border border-[#38D9FF]/40 text-[#38D9FF] text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${actionBusy ? 'animate-spin' : ''}`} />
+                <span>{isAr ? 'فحص طيف جديد' : 'New Scan'}</span>
+              </button>
+              <select
+                value={sector.id}
+                onChange={(e) => {
+                  onChangeSector(e.target.value);
+                  setTargetFreq('');
+                }}
+                className="rounded-xl bg-[#071019] border border-white/15 px-3 py-1.5 text-xs font-bold text-white"
+              >
+                {sectors.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name} ({s.frequencyMhz} MHz)</option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <SpectrumBarChart
@@ -1038,6 +1277,12 @@ export function IspSpectrumRollbackView({
               {previewCmd}
             </pre>
           )}
+
+          {/* Field Technician Warnings (matching photo-4) */}
+          <div className="rounded-xl bg-[#071019]/80 border border-white/[0.07] p-3 space-y-1.5 text-[11px] text-slate-300 leading-relaxed">
+            <div>⚡ {isAr ? 'يعيد الكرت تشغيل البث، فينقطع المشتركون بضع ثوانٍ ثم يعودون وحدهم، وتُتابع عودتهم بعد التطبيق.' : 'Wireless card briefly restarts; clients reconnect automatically while monitored.'}</div>
+            <div>📡 {isAr ? 'تأكد أن أجهزة المشتركين تقبل التردد الجديد: إن كانت قائمة الترددات (Frequency Scan List) محصورة فأضفه إليها أولاً، وإلا لن يعودوا.' : 'Ensure client CPE Frequency Scan Lists allow the target frequency before applying.'}</div>
+          </div>
 
           <label className="flex items-start gap-3 rounded-xl bg-[#071019] border border-white/10 p-3 cursor-pointer">
             <input

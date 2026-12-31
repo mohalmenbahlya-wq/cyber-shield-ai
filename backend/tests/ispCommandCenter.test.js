@@ -34,7 +34,9 @@ import {
   evaluateRollbackMonitor,
   rollbackSectorChangeById,
   pollPendingSectorCommands,
-  upsertIspSector
+  upsertIspSector,
+  isNonStandard5GhzFreq,
+  requestSpectrumScan
 } from '../src/services/ispSectorEngine.js';
 import {
   resetTelegramStateForTests,
@@ -529,7 +531,13 @@ test('Sector Diagnostics & Self-Healing Engine detects tower <10MHz interference
     // Next recommendation must NEVER suggest blacklisted 5320 again — picks 5300!
     assert.equal(northAfter.spectrum.recommended.frequencyMhz, 5300);
 
-    // 6) Safe Apply ANI fix & 1-click manual rollback
+    // 6) Safe Apply ANI fix & 1-click manual rollback + Fix All + Off-Grid Freq + Spectrum Scan Request + Before Snapshot
+    assert.equal(isNonStandard5GhzFreq(5505), true);
+    assert.equal(isNonStandard5GhzFreq(5240), false);
+    const scanReq = await requestSpectrumScan('sec-912-north', 'isp_admin');
+    assert.equal(scanReq.queued, true);
+    assert.match(scanReq.command, /frequency-monitor/);
+
     const aniFix = await applySectorSafeChange({
       sectorId: 'sec-912-north',
       actionType: 'fix_ani',
@@ -541,6 +549,19 @@ test('Sector Diagnostics & Self-Healing Engine detects tower <10MHz interference
     const manualRb = await rollbackSectorChangeById(aniFix.change.id, 'isp_admin');
     assert.equal(manualRb.change.status, 'rolled_back');
     assert.match(manualRb.commandText, /adaptive-noise-immunity=none/);
+
+    const fixAll = await applySectorSafeChange({
+      sectorId: 'sec-912-north',
+      actionType: 'fix_all_settings',
+      newValue: 'all',
+      autoRollback: false,
+      operator: 'isp_admin'
+    });
+    assert.match(fixAll.commandText, /adaptive-noise-immunity=ap-and-client-mode/);
+    const ovFinal = await getSectorsOverview();
+    const northFinal = ovFinal.sectors.find((s) => s.id === 'sec-912-north');
+    assert.ok(northFinal.beforeSnapshot);
+    assert.ok(northFinal.beforeSnapshot.steps.length >= 1);
   } finally {
     resetIspMemoryForTests();
     resetSectorEngineForTests();

@@ -32,9 +32,10 @@ const SAFE_CHANNEL_EDGE_GAP_MHZ = 10;
 
 // In-memory rolling telemetry windows, spectrum scans, command queue & rollback monitors
 const sState = {
-  readings: new Map(),       // sectorId -> [{ tsMs, ccq, noiseFloor, freqMhz, widthMhz, aniMode, clients: [...] }]
-  spectrumScans: new Map(),  // sectorId -> { scannedAt, channels: [{ freqMhz, noiseDbm, busyPct }] }
-  pendingCommands: [],       // queued RouterOS / UBNT safe-apply commands pulled by router/collector
+  readings: new Map(),         // sectorId -> [{ tsMs, ccq, noiseFloor, freqMhz, widthMhz, aniMode, ssid, hwRetries, distanceMode, clients: [...] }]
+  spectrumScans: new Map(),    // sectorId -> { scannedAt, channels: [{ freqMhz, noiseDbm, busyPct }] }
+  beforeSnapshots: new Map(),  // sectorId -> { capturedAt, healthScore, ccq, noiseFloor, frequencyMhz, channelWidthMhz, clientsCount, steps: [] }
+  pendingCommands: [],         // queued RouterOS / UBNT safe-apply commands pulled by router/collector
   rollbackMonitors: new Map(), // sectorId -> { changeId, sectorId, sectorName, interfaceName, oldFreq, newFreq, baselineClients, returnedClients, startedAtMs, deadlineMs }
   broadcaster: null
 };
@@ -42,8 +43,16 @@ const sState = {
 export function resetSectorEngineForTests() {
   sState.readings.clear();
   sState.spectrumScans.clear();
+  sState.beforeSnapshots.clear();
   sState.pendingCommands.length = 0;
   sState.rollbackMonitors.clear();
+}
+
+export function isNonStandard5GhzFreq(freqMhz) {
+  const f = Number(freqMhz) || 0;
+  if (f < 5000 || f > 6000) return false;
+  // Standard 5 GHz 20 MHz channel grid is spaced every 20 MHz starting at 5180 (5180, 5200, 5220, ..., 5880)
+  return (f - 5180) % 20 !== 0;
 }
 
 export function setSectorLiveBroadcaster(fn) {
@@ -255,6 +264,9 @@ function computeSmoothedSectorSnapshot(sectorId, nowMs = Date.now()) {
     frequencyMhz: latest.freqMhz,
     channelWidthMhz: latest.widthMhz,
     aniMode: latest.aniMode,
+    ssid: latest.ssid || '',
+    hwRetries: latest.hwRetries ?? null,
+    distanceMode: latest.distanceMode || '',
     clients: latestClients
   };
 }
@@ -380,6 +392,9 @@ export async function ingestSectorTelemetry(payload = {}) {
       freqMhz: Math.round(clamp(raw.frequencyMhz ?? raw.frequency ?? saved.frequency_mhz ?? 0, 0, 7000, 0)),
       widthMhz: Math.round(clamp(raw.channelWidthMhz ?? raw.channelWidth ?? saved.channel_width_mhz ?? 20, 5, 160, 20)),
       aniMode: String(raw.aniMode || raw.adaptiveNoiseImmunity || saved.ani_mode || 'none').slice(0, 40),
+      ssid: String(raw.ssid || '').trim().slice(0, 80),
+      hwRetries: raw.hwRetries !== undefined ? Math.round(clamp(raw.hwRetries, 1, 15, 7)) : null,
+      distanceMode: String(raw.distanceMode || raw.distance || '').trim().slice(0, 24),
       clients
     };
 
@@ -555,6 +570,32 @@ export async function applySectorSafeChange({
     await markSectorBackupToday(sector.id, today);
   }
 
+  // Capture real "Before" snapshot the first time a fix is applied to this sector
+  if (snap && !sState.beforeSnapshots.has(sector.id)) {
+    const preScore = computeSectorHealthScore({
+      ccq: snap.ccq,
+      noiseFloor: snap.noiseFloor,
+      conflictsCount: 0,
+      totalClients: snap.clients?.length || 0,
+      weakClients: (snap.clients || []).filter((c) => Math.min(c.signalStrength, c.txSignalStrength) < -75).length
+    });
+    sState.beforeSnapshots.set(sector.id, {
+      capturedAt: new Date(nowMs).toISOString(),
+      healthScore: preScore,
+      ccq: snap.ccq,
+      noiseFloor: snap.noiseFloor,
+      frequencyMhz: snap.frequencyMhz || Number(sector.frequency_mhz || 0),
+      channelWidthMhz: snap.channelWidthMhz || Number(sector.channel_width_mhz || 20),
+      clientsCount: snap.clients?.length || 0,
+      steps: []
+    });
+  }
+  const preRef = sState.beforeSnapshots.get(sector.id);
+  if (preRef) {
+    const stepLabel = actionType === 'frequency_change' ? 'نقل التردد' : actionType === 'fix_all_settings' ? 'تصحيح الإعدادات' : 'إصلاح ANI';
+    if (!preRef.steps.includes(stepLabel)) preRef.steps.push(stepLabel);
+  }
+
   let oldValue = '';
   let commandText = '';
   const baselineClients = snap?.clients?.length || 0;
@@ -573,6 +614,12 @@ export async function applySectorSafeChange({
     const targetMode = String(newValue || 'ap-and-client-mode').replace(/[^a-z0-9-]/gi, '');
     commandText = `/interface wireless set ${iface} adaptive-noise-immunity=${targetMode}`;
     await upsertIspSector({ ...sector, aniMode: targetMode });
+  } else if (actionType === 'fix_all_settings') {
+    oldValue = `ani=${snap?.aniMode || sector.ani_mode || 'none'}`;
+    settingKey = 'wireless-settings';
+    newValue = 'ani=ap-and-client-mode,hw-retries=7,distance=dynamic';
+    commandText = `/interface wireless set ${iface} adaptive-noise-immunity=ap-and-client-mode hw-retries=7 distance=dynamic`;
+    await upsertIspSector({ ...sector, aniMode: 'ap-and-client-mode' });
   } else {
     throw new Error('Unsupported sector action type.');
   }
@@ -702,6 +749,31 @@ export async function recordSpectrumScan(sectorId, channels = []) {
   return entry;
 }
 
+export async function requestSpectrumScan(sectorId, operator = 'isp_admin') {
+  const sectors = await listIspSectors();
+  const sector = sectors.find((s) => s.id === sectorId);
+  if (!sector) throw new Error('Sector not found.');
+  const iface = sector.interface_name || 'wlan1';
+  const cmd =
+    sector.vendor === 'ubnt'
+      ? `ubnt-airview-scan ${iface}`
+      : `/interface wireless frequency-monitor ${iface} duration=10s`;
+  sState.pendingCommands.push({
+    id: `scan-${Date.now()}`,
+    sectorId: sector.id,
+    command: cmd,
+    createdAt: new Date().toISOString(),
+    reason: 'spectrum_scan_request'
+  });
+  if (sState.pendingCommands.length > 100) sState.pendingCommands.shift();
+  await appendIspAuditLog({
+    username: operator,
+    action: 'sector_spectrum_scan_requested',
+    detail: `Queued spectrum scan for ${sector.name}: ${cmd}`
+  });
+  return { queued: true, command: cmd, sectorName: sector.name };
+}
+
 /**
  * Full Sector Diagnostics Overview for UI (Health 0-100, Root Cause, Clients, Spectrum, Rollback, Blacklist)
  */
@@ -737,6 +809,9 @@ export async function getSectorsOverview() {
       frequencyMhz: snap?.frequencyMhz || Number(row.frequency_mhz || 0),
       channelWidthMhz: snap?.channelWidthMhz || Number(row.channel_width_mhz || 20),
       aniMode: snap?.aniMode || row.ani_mode || 'none',
+      ssid: snap?.ssid || '',
+      hwRetries: snap?.hwRetries ?? null,
+      distanceMode: snap?.distanceMode || '',
       lastBackupDate: row.last_backup_date || null,
       online,
       lastSeenAt: snap?.lastSeenAt || null,
@@ -828,9 +903,60 @@ export async function getSectorsOverview() {
           priority: actions.length + 1,
           actionType: 'fix_ani',
           newValue: 'ap-and-client-mode',
-          titleAr: 'تفعيل مقاومة الضجيج (ANI → ap-and-client-mode)',
-          titleEn: 'Enable Adaptive Noise Immunity (ap-and-client-mode)',
-          detailAr: 'يجعل الكرت يتأقلم تلقائياً مع الضجيج والتداخل في الأماكن المزدحمة.',
+          titleAr: 'مقاومة الضجيج (ANI) مطفأة',
+          titleEn: 'Adaptive Noise Immunity (ANI) Disabled',
+          detailAr: 'adaptive-noise-immunity=none. تشغيلها يجعل الكرت يتأقلم مع الضجيج والتداخل تلقائياً، وهي أهم إعداد في الأماكن المزدحمة.',
+          settingKey: 'adaptive-noise-immunity',
+          oldVal: 'none',
+          newVal: 'ap-and-client-mode',
+          disconnectsBriefly: true,
+          fixable: true,
+          btnAr: 'إصلاح',
+          btnEn: 'Fix'
+        });
+      }
+
+      if (sec.frequencyMhz > 0 && isNonStandard5GhzFreq(sec.frequencyMhz)) {
+        issues.push({
+          severity: 'warning',
+          ar: `التردد خارج الشبكة القياسية (${sec.frequencyMhz} MHz)`,
+          en: `Non-standard off-grid frequency (${sec.frequencyMhz} MHz)`
+        });
+        actions.push({
+          priority: actions.length + 1,
+          actionType: 'frequency_change',
+          newValue: spectrum?.recommended?.frequencyMhz || Math.round((sec.frequencyMhz - 5180) / 20) * 20 + 5180,
+          titleAr: 'التردد خارج الشبكة القياسية',
+          titleEn: 'Frequency Outside Standard 5 GHz Grid',
+          detailAr: `${sec.frequencyMhz} MHz يتداخل جزئياً مع القنوات القياسية المجاورة، والشبكات التي عليها لا يفهم الجهاز إطاراتها ولا ينسق معها، فتحسب ضجيجاً صافياً. افحص الترددات واختر تردداً قياسياً.`,
+          settingKey: 'frequency',
+          oldVal: `${sec.frequencyMhz} MHz`,
+          newVal: `${spectrum?.recommended?.frequencyMhz || Math.round((sec.frequencyMhz - 5180) / 20) * 20 + 5180} MHz`,
+          disconnectsBriefly: true,
+          fixable: false,
+          btnAr: 'فحص الترددات',
+          btnEn: 'Scan Frequencies'
+        });
+      }
+
+      if (sec.hwRetries !== null && sec.hwRetries < 7) {
+        issues.push({
+          severity: 'warning',
+          ar: `قيمة hw-retries منخفضة (${sec.hwRetries} ← 7)`,
+          en: `Low hw-retries (${sec.hwRetries} → 7)`
+        });
+        actions.push({
+          priority: actions.length + 1,
+          actionType: 'fix_all_settings',
+          newValue: '7',
+          titleAr: 'قيمة إعادة المحاولة (hw-retries) منخفضة',
+          titleEn: 'Low HW Retries Setting',
+          detailAr: `الإعداد الحالي hw-retries=${sec.hwRetries} يسبب فصلاً سريعاً للمشتركين عند وجود تداخل لحظي؛ رفعه إلى 7 يزيد استقرار الاتصال.`,
+          settingKey: 'hw-retries',
+          oldVal: String(sec.hwRetries),
+          newVal: '7',
+          disconnectsBriefly: true,
+          fixable: true,
           btnAr: 'إصلاح',
           btnEn: 'Fix'
         });
@@ -912,7 +1038,9 @@ export async function getSectorsOverview() {
       spectrum: spectrum || { recommended: null, channels: [] },
       spectrumScannedAt: scan?.scannedAt || null,
       blacklist: secBlacklist,
-      rollbackMonitor
+      rollbackMonitor,
+      beforeSnapshot: sState.beforeSnapshots.get(sec.id) || null,
+      fixableSettingsCount: actions.filter((a) => a.fixable).length
     };
   });
 
