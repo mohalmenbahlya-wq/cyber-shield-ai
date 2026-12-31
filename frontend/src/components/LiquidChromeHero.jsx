@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Bot, FlaskConical, Radar, Server, ShieldCheck } from 'lucide-react';
+import { CyberCircuitWingsCanvas } from './CyberCircuitWingsCanvas';
 import { apiGet } from '../utils/api';
 
 export function LiquidChromeHero({ lang = 'ar' }) {
@@ -74,24 +75,13 @@ export function LiquidChromeHero({ lang = 'ar' }) {
             ref={parallaxRef}
             className="liquid-parallax-layer relative w-full flex flex-col items-center justify-center"
           >
-            {/* Locked-Proportion Emblem Stage (Wings & Shield Scale Together Seamlessly from 360px Mobile to 4K!) */}
-            <div className="relative w-full max-w-[1080px] aspect-[16/8.2] flex items-center justify-center">
-              {/* Layer 1: Studio-Rendered Photorealistic Neon PCB Circuit Wings (Cyan Left #00d2ff / Orange Right #ff5e1a) */}
-              <img
-                src="/hero/cyber-circuit-wings-bg.jpg"
-                alt=""
-                aria-hidden="true"
-                loading="eager"
-                decoding="async"
-                className="circuit-wings-img pointer-events-none select-none absolute inset-0 w-full h-full object-contain mix-blend-screen"
-                style={{
-                  WebkitMaskImage: 'radial-gradient(ellipse 88% 86% at 50% 50%, #000 68%, transparent 100%)',
-                  maskImage: 'radial-gradient(ellipse 88% 86% at 50% 50%, #000 68%, transparent 100%)'
-                }}
-              />
+            {/* Locked-Proportion Emblem Stage (Real Transparent 60fps Live Canvas Wings + 3D Shield & Eagle) */}
+            <div className="relative w-full max-w-[1120px] aspect-[12/5.2] flex items-center justify-center">
+              {/* Layer 1: Live 60fps Transparent HTML5 Canvas Neon PCB Circuit Wings (Zero Pasted Image!) */}
+              <CyberCircuitWingsCanvas className="circuit-wings-img absolute inset-0 w-full h-full object-contain" />
 
-              {/* Layer 2: Centered 3D Faceted Brushed-Steel Dual-Tone Shield + Crisp Metallic Eagle (41% width plugs PCB trunks directly behind shield rim!) */}
-              <div className="chrome-shield-float relative z-10 w-[41%] aspect-square flex items-center justify-center shrink-0">
+              {/* Layer 2: Centered 3D Faceted Brushed-Steel Dual-Tone Shield + Crisp Metallic Eagle */}
+              <div className="chrome-shield-float relative z-10 w-[37%] aspect-square flex items-center justify-center shrink-0">
                 {/* Restrained Dual-Tone Shield Aura */}
                 <div
                   aria-hidden="true"
