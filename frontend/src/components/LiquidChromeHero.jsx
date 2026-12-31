@@ -91,17 +91,19 @@ export function LiquidChromeHero({ lang = 'ar' }) {
                   aria-hidden="true"
                 >
                   <defs>
+                    {/* Holographic Slate-Cyan Metallic Bevel Matched to the World Map Palette */}
                     <linearGradient id="cyberShieldMetal" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#94a3b8" />
-                      <stop offset="28%" stopColor="#334155" />
-                      <stop offset="52%" stopColor="#0b111e" />
-                      <stop offset="78%" stopColor="#334155" />
-                      <stop offset="100%" stopColor="#64748b" />
+                      <stop offset="0%" stopColor="#93d5f6" />
+                      <stop offset="28%" stopColor="#2c5d82" />
+                      <stop offset="52%" stopColor="#0c1d31" />
+                      <stop offset="78%" stopColor="#234e70" />
+                      <stop offset="100%" stopColor="#6bbce4" />
                     </linearGradient>
-                    <linearGradient id="cyberShieldCore" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#0b1526" stopOpacity="0.97" />
-                      <stop offset="50%" stopColor="#070a12" stopOpacity="0.99" />
-                      <stop offset="100%" stopColor="#160a10" stopOpacity="0.97" />
+                    {/* Deep World-Map Holographic Navy-Blue Core */}
+                    <linearGradient id="cyberShieldCore" x1="50%" y1="0%" x2="50%" y2="100%">
+                      <stop offset="0%" stopColor="#122a45" stopOpacity="0.96" />
+                      <stop offset="52%" stopColor="#0a192c" stopOpacity="0.98" />
+                      <stop offset="100%" stopColor="#06101e" stopOpacity="0.98" />
                     </linearGradient>
                     <linearGradient id="staticBlueRim" x1="0%" y1="0%" x2="0%" y2="100%">
                       <stop offset="0%" stopColor="#7dd3fc" />
@@ -118,30 +120,23 @@ export function LiquidChromeHero({ lang = 'ar' }) {
                     </clipPath>
                   </defs>
 
-                  {/* Outer Sculpted Dark-Titanium Bevel Shield */}
+                  {/* Outer Sculpted World-Map Blue-Steel Bevel Shield */}
                   <path
                     d="M210 14 L374 72 V220 C374 328 302 406 210 446 C118 406 46 328 46 220 V72 Z"
                     fill="url(#cyberShieldMetal)"
-                    stroke="rgba(255,255,255,0.18)"
+                    stroke="rgba(128,212,248,0.28)"
                     strokeWidth="1.2"
                   />
 
-                  {/* Deep Harmonized Midnight-Obsidian Inner Core with Subtle Static Circuit Etching */}
+                  {/* Deep World-Map Holographic Navy-Blue Inner Core with Subtle Map-Tone Circuit Etching */}
                   <g clipPath="url(#cyberShieldClip)">
                     <path
                       d="M210 22 L366 78 V218 C366 322 298 398 210 436 C122 398 54 322 54 218 V78 Z"
                       fill="url(#cyberShieldCore)"
                     />
-                    {/* Calm Subtle Blue Left Circuits & Red Right Circuits */}
                     <path
-                      d="M210 26 V430 M86 122 L152 162 V282 L210 326 M64 218 H126 L160 250 M114 316 L162 288"
-                      stroke="rgba(0,210,255,0.16)"
-                      strokeWidth="1.15"
-                      fill="none"
-                    />
-                    <path
-                      d="M334 122 L268 162 V282 L210 326 M356 218 H294 L260 250 M306 316 L258 288"
-                      stroke="rgba(255,42,75,0.16)"
+                      d="M210 26 V430 M86 122 L152 162 V282 L210 326 L268 282 V162 L334 122 M64 218 H126 L160 250 M356 218 H294 L260 250 M114 316 L162 288 M306 316 L258 288"
+                      stroke="rgba(128,212,248,0.22)"
                       strokeWidth="1.15"
                       fill="none"
                     />
