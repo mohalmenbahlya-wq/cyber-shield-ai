@@ -28,6 +28,8 @@ import {
 import { useApp } from '../context/AppContext';
 import {
   MikroTikRackHeroCard,
+  DualWanPeaksAndBalanceCard,
+  AllEthernetsLivePanel,
   NocAreaChart,
   formatBps
 } from '../components/IspCharts';
@@ -39,7 +41,7 @@ import {
 } from '../components/IspSectorViews';
 import { BorderBeamCard } from '../components/BorderBeamCard';
 
-const DEFAULT_INTERVAL_SEC = 30;
+const DEFAULT_INTERVAL_SEC = 10;
 
 function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, wan2CapMbps, intervalSec }) {
   const safeUrl = String(endpointUrl || 'https://cyber-shield-ai-hdd0.onrender.com/api/isp/ingest').trim().replace(/"/g, '');
@@ -48,15 +50,14 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
   const w2 = String(wan2 || 'ether3').trim().replace(/"/g, '');
   const w1Cap = Math.max(1, Number(wan1CapMbps) || 100) * 1000000;
   const w2Cap = Math.max(1, Number(wan2CapMbps) || 100) * 1000000;
-  const iv = Math.max(10, Number(intervalSec) || 30);
+  const iv = Math.max(5, Number(intervalSec) || 10);
 
   return `# =====================================================================
-# CYBER SHIELD AI — MikroTik RB2011 Full NOC Telemetry (RouterOS 7.24.6)
-# Architecture: Outbound HTTPS POST ONLY (NO management ports opened!)
-# Interfaces: Monitors ${w1} & ${w2} ONLY (ether2 strictly excluded!)
-# Collects: CPU, RAM, Hardware Health, ${w1}/${w2} Ping & Packet Loss,
-#           Live PPPoE Active List, Top Consumers, Firewall Blocked IPs,
-#           and /log Login Failure Detection (Strictly Read-Only!)
+# CYBER SHIELD AI — MikroTik RB2011 LIVE NOC Telemetry (RouterOS 7.24.6)
+# Architecture: Outbound HTTPS POST every ${iv}s (NO management ports opened!)
+# Dual-WAN Quality: ${w1} & ${w2} Ping/Loss + 24h Peak Traffic Tracking
+# Full Visibility: ALL Ethernet/SFP Ports + ALL Active PPPoE Subscribers
+#                  + Top Consumers + Hardware Health + Read-Only Cyber Defense
 # =====================================================================
 
 # Step 1 (one-time): Ensure RouterOS 7 trusts public TLS Root CAs
@@ -165,12 +166,12 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
     } on-error={ :set w2Loss 100 }
   }
 
-  # Interfaces array (explicitly EXCLUDES ether2!)
+  # ALL Router Physical Interfaces (ether1..ether10, sfp1, bridge, pppoe-out)
   :local ifaceJson "["
   :local first true
   :local count 0
-  :foreach i in=[/interface find where (type="ether" or type="sfp" or type="bridge" or type="pppoe-out") and name!="ether2"] do={
-    :if ($count < 16) do={
+  :foreach i in=[/interface find where type="ether" or type="sfp" or type="bridge" or type="pppoe-out" or type="vlan"] do={
+    :if ($count < 24) do={
       :local n [/interface get $i name]
       :local t [/interface get $i type]
       :local r [/interface get $i running]
@@ -189,12 +190,12 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
   }
   :set ifaceJson ($ifaceJson . "]")
 
-  # Active PPPoE Users Inspector (up to 40 users)
+  # Active PPPoE Users Inspector on Main Router (up to 60 active users)
   :local pppJson "["
   :local pFirst true
   :local pCnt 0
   :foreach u in=[/ppp active find] do={
-    :if ($pCnt < 40) do={
+    :if ($pCnt < 60) do={
       :local un [/ppp active get $u name]
       :local uip [/ppp active get $u address]
       :local ucid [/ppp active get $u caller-id]
@@ -269,6 +270,7 @@ export function IspCommandCenterPage() {
   const [toastMsg, setToastMsg] = useState('');
   const [tgTesting, setTgTesting] = useState(false);
   const [tgFeedback, setTgFeedback] = useState('');
+  const [nowTick, setNowTick] = useState(() => Date.now());
 
   // Direct MikroTik RouterOS 7.24.6 Script Generator state (ether1 & ether3 ONLY — NO ether2!)
   const [cfgUrl, setCfgUrl] = useState(() => `${window.location.origin}/api/isp/ingest`);
@@ -416,6 +418,13 @@ export function IspCommandCenterPage() {
     };
   }, [user, idleTimeoutMin, handleLogout]);
 
+  // 1-second live heartbeat ticker for "updated Xs ago"
+  useEffect(() => {
+    if (!user) return undefined;
+    const t = setInterval(() => setNowTick(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [user]);
+
   // Live authenticated WebSocket stream (/ws/isp-live)
   useEffect(() => {
     if (!user) return undefined;
@@ -448,7 +457,10 @@ export function IspCommandCenterPage() {
                 status: 'connected',
                 agentInfo: msg.agentInfo || base.agentInfo,
                 telemetry: msg.sample,
+                peaks: msg.peaks ?? base.peaks,
+                wanBalance: msg.wanBalance ?? base.wanBalance,
                 pppoeUsers: nextPpp,
+                pppoeEvents: msg.pppoeEvents ?? base.pppoeEvents ?? [],
                 flappingUsers: nextPpp.filter((u) => u.flapping),
                 topConsumers: msg.topConsumers ?? base.topConsumers ?? [],
                 hardware: msg.hardware ?? base.hardware ?? null,
@@ -796,6 +808,30 @@ export function IspCommandCenterPage() {
   const flappingCount = (overview?.flappingUsers || []).length;
   const secSummary = sectorsData?.summary || overview?.sectorsSummary || {};
 
+  const downloadNocReport = () => {
+    const report = {
+      generatedAt: new Date().toISOString(),
+      router: info,
+      status: connStatus,
+      telemetry: tel,
+      peaks: overview?.peaks,
+      wanBalance: overview?.wanBalance,
+      hardware: overview?.hardware,
+      cyberDefense: overview?.cyberDefense,
+      pppoeActiveCount: pppoeUsers.length,
+      flappingCount
+    };
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cybershield-isp-noc-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const secSinceLast = lastSeenIso ? Math.max(0, Math.floor((nowTick - Date.parse(lastSeenIso)) / 1000)) : null;
+
   const tabs = [
     { id: 'overview', icon: Activity, ar: 'لوحة القيادة', en: 'NOC Overview' },
     { id: 'sectors', icon: Radio, ar: `صحة السكترات (${secSummary.total || 0})`, en: `Sectors (${secSummary.total || 0})` },
@@ -836,7 +872,9 @@ export function IspCommandCenterPage() {
                   </span>
                 </span>
                 <span className="px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/10 text-[10px] font-mono text-[#C9D6DF]">
-                  LAST SEEN: {lastSeenIso ? new Date(lastSeenIso).toLocaleTimeString() : 'Never'}
+                  {secSinceLast !== null
+                    ? (isAr ? `تحديث قبل ${secSinceLast}ث` : `Updated ${secSinceLast}s ago`)
+                    : 'LAST SEEN: Never'}
                 </span>
                 <span className="px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/10 text-[10px] font-mono text-slate-300">
                   {wsLive ? 'WS: LIVE' : 'WS: POLLING'}
@@ -852,6 +890,14 @@ export function IspCommandCenterPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={downloadNocReport}
+              className="px-3.5 py-2 rounded-xl bg-[#071019] hover:bg-[#0E2034] border border-white/15 text-xs font-semibold inline-flex items-center gap-1.5 text-[#C9D6DF]"
+            >
+              <Download className="w-3.5 h-3.5 text-emerald-300" />
+              <span>{isAr ? 'تصدير تقرير' : 'Export NOC'}</span>
+            </button>
             <button
               type="button"
               onClick={() => setTab('settings')}
@@ -945,6 +991,22 @@ export function IspCommandCenterPage() {
             agentInfo={info}
             recentSeries={overview?.recentSeries || []}
             flappingCount={flappingCount}
+            isAr={isAr}
+          />
+
+          {/* 24h Peak Traffic for ether1 & ether3 + Dual-WAN Load Balance */}
+          <DualWanPeaksAndBalanceCard
+            connected={connected}
+            telemetry={tel}
+            peaks={overview?.peaks}
+            wanBalance={overview?.wanBalance}
+            isAr={isAr}
+          />
+
+          {/* All Router Ethernet & SFP Ports Live Telemetry */}
+          <AllEthernetsLivePanel
+            connected={connected}
+            interfaces={tel?.interfaces || []}
             isAr={isAr}
           />
 
@@ -1081,6 +1143,44 @@ export function IspCommandCenterPage() {
                 </div>
               )}
             </div>
+          </div>
+
+          {/* Live PPPoE Join / Leave Activity Stream */}
+          <div className="isp-noc-surface rounded-3xl p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="font-exo font-bold text-sm text-white flex items-center gap-2">
+                <Activity className="w-4 h-4 text-emerald-300" />
+                {isAr ? 'بث دخول وخروج المشتركين المباشر (السيرفر الرئيسي)' : 'Live PPPoE Connect / Disconnect Feed'}
+              </h3>
+              <span className="font-mono text-[10px] text-slate-400">
+                {(overview?.pppoeEvents || []).length} {isAr ? 'حدث' : 'events'}
+              </span>
+            </div>
+            {(overview?.pppoeEvents || []).length > 0 ? (
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-44 overflow-y-auto">
+                {(overview?.pppoeEvents || []).slice(0, 12).map((ev, i) => (
+                  <div key={`${ev.name}-${ev.at}-${i}`} className="rounded-xl bg-[#071019] border border-white/[0.07] px-3 py-2 text-xs flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${ev.type === 'disconnected' ? 'bg-rose-400' : 'bg-emerald-400'}`} />
+                        <span className="font-bold text-white truncate">{ev.name}</span>
+                      </div>
+                      <div dir="ltr" className="text-[10px] font-mono text-slate-400">{ev.ip}</div>
+                    </div>
+                    <div className="text-end shrink-0">
+                      <div className={`text-[10px] font-bold ${ev.type === 'disconnected' ? 'text-rose-300' : 'text-emerald-300'}`}>
+                        {ev.type === 'disconnected' ? (isAr ? 'فصل' : 'LEFT') : ev.type === 'reconnected' ? (isAr ? 'أعاد اتصال' : 'RECONN') : (isAr ? 'دخل' : 'JOINED')}
+                      </div>
+                      <div className="text-[10px] font-mono text-slate-500">{new Date(ev.at).toLocaleTimeString()}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-xs text-slate-400 text-center py-4">
+                {isAr ? 'يُعرض هنا فورياً كل مشترك يدخل أو يفصل على السيرفر الرئيسي لحظة بلحظة.' : 'Live subscriber connect/disconnect events appear here in real time.'}
+              </div>
+            )}
           </div>
 
           {/* Historical Trend + Active Smart Alerts Strip */}
@@ -1243,13 +1343,13 @@ export function IspCommandCenterPage() {
                   <input dir="ltr" value={cfgWan2} onChange={(e) => setCfgWan2(e.target.value)} className="w-full rounded-xl bg-[#071019] border border-white/15 px-3 py-2 font-mono text-white" />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-slate-300">{isAr ? 'فترة الإرسال' : 'Push Interval'}</label>
+                  <label className="text-slate-300">{isAr ? 'سرعة البث المباشر' : 'Live Push Interval'}</label>
                   <select value={cfgInterval} onChange={(e) => setCfgInterval(Number(e.target.value))} className="w-full rounded-xl bg-[#071019] border border-white/15 px-3 py-2 font-mono text-white">
-                    <option value={10}>10s</option>
+                    <option value={5}>5s ⚡ (مباشر فائق)</option>
+                    <option value={10}>10s (مباشر سريع)</option>
                     <option value={15}>15s</option>
                     <option value={30}>30s</option>
                     <option value={60}>60s</option>
-                    <option value={120}>120s</option>
                   </select>
                 </div>
                 <div className="space-y-1">

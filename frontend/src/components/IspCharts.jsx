@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowUp, Cpu, Clock, Zap, Thermometer, Radio, WifiOff } from 'lucide-react';
+import { ArrowDown, ArrowUp, Cpu, Clock, Zap, Thermometer, Radio, WifiOff, TrendingUp, Network, Scale } from 'lucide-react';
 
 export function formatBps(bps = 0) {
   const n = Math.max(0, Number(bps) || 0);
@@ -56,8 +56,8 @@ export function MikroTikRackHeroCard({
   const txBps = connected ? (telemetry?.totalTxBps || 0) : 0;
   const rxBps = connected ? (telemetry?.totalRxBps || 0) : 0;
 
-  // Build up to 6 interface/link flow capsules (ether1, ether3 + active tower ports — NEVER ether2!)
-  const rawIfaces = (telemetry?.interfaces || []).filter((i) => !/^ether2$/i.test(i.name || ''));
+  // Build up to 6 interface/link flow capsules (ether1, ether3 + active router ports)
+  const rawIfaces = telemetry?.interfaces || [];
   const w1Name = telemetry?.wan1Name || 'ether1';
   const w2Name = telemetry?.wan2Name || 'ether3';
   const baseNodes = [
@@ -453,6 +453,220 @@ export function MikroTikRackHeroCard({
             {connected ? (telemetry?.activeConnections || 0).toLocaleString() : '—'}
           </span>
         </div>
+      </div>
+    </div>
+  );
+}
+
+// =========================================================================
+// DUAL WAN PEAKS (أعلى ترفك وصل له ether1 و ether3) + LOAD BALANCE RATIO
+// =========================================================================
+export function DualWanPeaksAndBalanceCard({
+  connected = false,
+  telemetry = null,
+  peaks = null,
+  wanBalance = null,
+  isAr = true
+}) {
+  const p = peaks || {};
+  const bal = wanBalance || { wan1SharePct: 0, wan2SharePct: 0, imbalanced: false };
+  const w1Name = telemetry?.wan1Name || 'ether1';
+  const w2Name = telemetry?.wan2Name || 'ether3';
+
+  return (
+    <div className="isp-noc-surface rounded-3xl p-5 sm:p-6 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="text-[10px] font-mono uppercase tracking-[0.22em] text-[#38D9FF]">
+            24H PEAK TRAFFIC TRACKER & DUAL-WAN BALANCE
+          </div>
+          <h2 className="font-exo font-bold text-base sm:text-lg text-white flex items-center gap-2 mt-0.5">
+            <TrendingUp className="w-5 h-5 text-[#38D9FF]" />
+            {isAr ? `أعلى ترفك وصل له ${w1Name} و ${w2Name} + توازن الخطين` : `Peak Traffic (${w1Name} & ${w2Name}) & Load Balance`}
+          </h2>
+        </div>
+        {bal.imbalanced && (
+          <span className="px-3 py-1 rounded-full bg-[#D97845]/20 border border-[#D97845]/50 text-amber-200 text-[11px] font-bold">
+            ⚠ {isAr ? 'عدم توازن بالحمل بين الخطين!' : 'Dual-WAN Load Imbalance'}
+          </span>
+        )}
+      </div>
+
+      <div className="grid md:grid-cols-3 gap-4">
+        {/* Peak ether1 */}
+        <div className="isp-noc-card rounded-2xl p-4 space-y-2 border-[#38D9FF]/30">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-exo font-bold text-[#38D9FF]">{isAr ? `أعلى ترفك وصل له ${w1Name}` : `Peak ${w1Name}`}</span>
+            <span className="font-mono text-[10px] text-slate-400">
+              {p.wan1PeakAt ? new Date(p.wan1PeakAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
+            </span>
+          </div>
+          <div dir="ltr" className="font-exo font-black text-2xl sm:text-3xl text-white">
+            {p.wan1PeakRxBps > 0 ? formatBps(p.wan1PeakRxBps) : '—'}
+          </div>
+          <div dir="ltr" className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+            <span>↓ Now: <strong className="text-emerald-300">{connected ? formatBps(telemetry?.wan1RxBps || 0) : '—'}</strong></span>
+            <span>↑ Peak TX: <strong className="text-[#38D9FF]">{p.wan1PeakTxBps > 0 ? formatBps(p.wan1PeakTxBps) : '—'}</strong></span>
+          </div>
+        </div>
+
+        {/* Peak ether3 */}
+        <div className="isp-noc-card rounded-2xl p-4 space-y-2 border-emerald-400/30">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-exo font-bold text-emerald-300">{isAr ? `أعلى ترفك وصل له ${w2Name}` : `Peak ${w2Name}`}</span>
+            <span className="font-mono text-[10px] text-slate-400">
+              {p.wan2PeakAt ? new Date(p.wan2PeakAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
+            </span>
+          </div>
+          <div dir="ltr" className="font-exo font-black text-2xl sm:text-3xl text-white">
+            {p.wan2PeakRxBps > 0 ? formatBps(p.wan2PeakRxBps) : '—'}
+          </div>
+          <div dir="ltr" className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+            <span>↓ Now: <strong className="text-emerald-300">{connected ? formatBps(telemetry?.wan2RxBps || 0) : '—'}</strong></span>
+            <span>↑ Peak TX: <strong className="text-[#38D9FF]">{p.wan2PeakTxBps > 0 ? formatBps(p.wan2PeakTxBps) : '—'}</strong></span>
+          </div>
+        </div>
+
+        {/* Total Peak + Peak PPPoE */}
+        <div className="isp-noc-card rounded-2xl p-4 space-y-2 border-[#D97845]/30">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-exo font-bold text-[#D97845]">{isAr ? 'أعلى ترفك كلي ومشتركين' : 'Total Peak & Subscribers'}</span>
+            <span className="font-mono text-[10px] text-slate-400">
+              {p.totalPeakAt ? new Date(p.totalPeakAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
+            </span>
+          </div>
+          <div dir="ltr" className="font-exo font-black text-2xl sm:text-3xl text-white">
+            {p.totalPeakRxBps > 0 ? formatBps(p.totalPeakRxBps) : '—'}
+          </div>
+          <div dir="ltr" className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+            <span>Peak PPPoE: <strong className="text-emerald-300">{p.peakPppoeActive || 0}</strong></span>
+            <span>Peak CPU: <strong className="text-amber-300">{p.peakCpuLoad || 0}%</strong></span>
+          </div>
+        </div>
+      </div>
+
+      {/* Dual-WAN Load Balance Split Bar */}
+      <div className="rounded-2xl bg-[#071019] border border-white/[0.08] p-3.5 space-y-2">
+        <div className="flex items-center justify-between text-xs">
+          <span className="inline-flex items-center gap-1.5 font-bold text-[#C9D6DF]">
+            <Scale className="w-3.5 h-3.5 text-[#38D9FF]" />
+            {isAr ? `نسبة توزيع الحمل اللحظي (${w1Name} مقابل ${w2Name})` : `Live Load Distribution (${w1Name} vs ${w2Name})`}
+          </span>
+          <span dir="ltr" className="font-mono text-[11px]">
+            <strong className="text-[#38D9FF]">{w1Name}: {bal.wan1SharePct}%</strong>
+            <span className="text-slate-600 mx-2">|</span>
+            <strong className="text-emerald-300">{w2Name}: {bal.wan2SharePct}%</strong>
+          </span>
+        </div>
+        <div className="h-2.5 rounded-full bg-white/10 overflow-hidden flex">
+          <div className="bg-[#38D9FF] h-full transition-all duration-500" style={{ width: `${bal.wan1SharePct}%` }} />
+          <div className="bg-emerald-400 h-full transition-all duration-500" style={{ width: `${bal.wan2SharePct}%` }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// =========================================================================
+// ALL ETHERNETS / ROUTER PORTS LIVE PANEL (قراءة كل الإيثرات والمنافذ)
+// =========================================================================
+export function AllEthernetsLivePanel({ connected = false, interfaces = [], isAr = true }) {
+  const list = Array.isArray(interfaces) ? interfaces : [];
+  const maxRate = Math.max(1, ...list.map((i) => Math.max(i.rxBps || 0, i.txBps || 0)));
+
+  return (
+    <div className="isp-noc-surface rounded-3xl overflow-hidden">
+      <div className="px-5 py-4 border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-exo font-bold text-base text-white flex items-center gap-2">
+            <Network className="w-4 h-4 text-[#38D9FF]" />
+            {isAr ? 'قراءة كل الإيثرات والمنافذ لحظة بلحظة (All Router Ports)' : 'All Ethernet & Router Ports Live Telemetry'}
+          </h2>
+          <p className="text-[11px] text-slate-400">
+            {isAr ? 'حالة كل منفذ وسرعة التحميل والرفع اللحظية وإجمالي البيانات المنقولة' : 'Real-time RX/TX rates, carrier status, and total transferred data for every port'}
+          </p>
+        </div>
+        <span className="font-mono text-xs text-[#38D9FF] px-3 py-1 rounded-full bg-[#38D9FF]/10 border border-[#38D9FF]/30">
+          {connected ? `${list.filter((i) => i.running && !i.disabled).length} / ${list.length} UP` : 'OFFLINE'}
+        </span>
+      </div>
+
+      {/* Visual Port LED Cards Grid */}
+      {connected && list.length > 0 && (
+        <div className="p-4 border-b border-white/[0.06] grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 gap-2.5">
+          {list.map((iface) => {
+            const active = iface.running && !iface.disabled;
+            const loadPct = Math.min(100, Math.round((Math.max(iface.rxBps || 0, iface.txBps || 0) / maxRate) * 100));
+            return (
+              <div
+                key={iface.name}
+                className={`rounded-2xl p-3 border transition-all ${
+                  active
+                    ? 'bg-[#081523] border-[#38D9FF]/35 shadow-[0_0_16px_-10px_rgba(56,217,255,0.6)]'
+                    : 'bg-[#071019]/70 border-white/[0.07] opacity-70'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-exo font-bold text-xs text-white truncate">{iface.name}</span>
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${iface.disabled ? 'bg-rose-500' : active ? 'bg-emerald-400 animate-pulse' : 'bg-slate-600'}`} />
+                </div>
+                <div dir="ltr" className="mt-2 space-y-0.5 font-mono text-[11px]">
+                  <div className="text-emerald-300 font-bold">↓ {formatBps(iface.rxBps)}</div>
+                  <div className="text-[#38D9FF]">↑ {formatBps(iface.txBps)}</div>
+                </div>
+                <div className="mt-2 h-1 rounded-full bg-white/10 overflow-hidden">
+                  <div className="h-full bg-gradient-to-r from-[#38D9FF] to-emerald-400" style={{ width: `${active ? Math.max(4, loadPct) : 0}%` }} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Detailed Table for All Ports */}
+      <div className="overflow-x-auto max-h-[340px]">
+        <table className="w-full text-xs font-mono">
+          <thead className="bg-[#071019] text-slate-400 text-[10px] uppercase sticky top-0">
+            <tr>
+              <th className="px-5 py-2.5 text-start">Port</th>
+              <th className="px-5 py-2.5 text-start">Type</th>
+              <th className="px-5 py-2.5 text-start">Status</th>
+              <th className="px-5 py-2.5 text-start">Download (RX ↓)</th>
+              <th className="px-5 py-2.5 text-start">Upload (TX ↑)</th>
+              <th className="px-5 py-2.5 text-start">Total RX / TX</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-white/[0.05]">
+            {connected && list.length > 0 ? (
+              list.map((iface) => (
+                <tr key={iface.name} className="hover:bg-white/[0.02]">
+                  <td className="px-5 py-2.5 text-white font-bold">{iface.name}</td>
+                  <td className="px-5 py-2.5 text-slate-400">{iface.type}</td>
+                  <td className="px-5 py-2.5">
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      iface.disabled ? 'bg-rose-500/20 text-rose-300'
+                      : iface.running ? 'bg-emerald-500/15 text-emerald-300'
+                      : 'bg-slate-600/20 text-slate-400'
+                    }`}>
+                      {iface.disabled ? 'DISABLED' : iface.running ? 'RUNNING' : 'IDLE'}
+                    </span>
+                  </td>
+                  <td className="px-5 py-2.5 text-emerald-300 font-bold">{formatBps(iface.rxBps)}</td>
+                  <td className="px-5 py-2.5 text-[#38D9FF] font-bold">{formatBps(iface.txBps)}</td>
+                  <td className="px-5 py-2.5 text-slate-400">
+                    {formatBytes(iface.rxBytes)} / {formatBytes(iface.txBytes)}
+                  </td>
+                </tr>
+              ))
+            ) : (
+              <tr>
+                <td colSpan={6} className="px-5 py-8 text-center text-slate-400 font-sans">
+                  {isAr ? 'بانتظار قراءة الإيثرات الحقيقية من الراوتر الرئيسي.' : 'Awaiting live router Ethernet port telemetry.'}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
       </div>
     </div>
   );

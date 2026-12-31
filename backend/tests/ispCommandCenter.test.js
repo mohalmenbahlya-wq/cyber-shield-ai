@@ -344,12 +344,16 @@ test('ISP NOC engine monitors ether1 & ether3 only (excludes ether2), detects PP
       }
     });
 
-    // ether2 strictly excluded!
-    assert.equal(res1.sample.interfaces.some((i) => i.name === 'ether2'), false);
+    // Dual WAN strictly tracks ether1 & ether3 while ALL router Ethernet ports appear in interfaces
+    assert.equal(res1.sample.interfaces.length, 3);
     assert.equal(res1.sample.wan1Name, 'ether1');
     assert.equal(res1.sample.wan2Name, 'ether3');
     assert.equal(res1.sample.wan1PingMs, 14.2);
     assert.equal(res1.sample.wan1LossPct, 8.5);
+    assert.equal(res1.peaks.wan1PeakRxBps, 180e6);
+    assert.equal(res1.peaks.wan2PeakRxBps, 210e6);
+    assert.ok(res1.peaks.wan1PeakAt);
+    assert.equal(res1.wanBalance.wan1SharePct + res1.wanBalance.wan2SharePct, 100);
 
     // Alerts fired for packet loss, hardware, DDoS flood & brute-force logins
     const cats = new Set(res1.newAlerts.map((a) => a.category));

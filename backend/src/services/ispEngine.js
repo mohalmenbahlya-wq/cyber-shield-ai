@@ -54,11 +54,25 @@ const state = {
   ingestRateMap: new Map(),
   rollingTotalBps: [],
   rollingConnections: [],
-  pppoeSessionTracker: new Map(), // username -> { active, lastUptimeSec, flapEvents: [tsMs] }
+  pppoeSessionTracker: new Map(), // username -> { active, lastUptimeSec, ip, callerId, flapEvents: [tsMs] }
+  pppoeEvents: [],                 // last 40 live connect/disconnect events
   latestPppoeUsers: [],
   latestTopConsumers: [],
   latestHardware: null,
   latestCyberDefense: null,
+  peaks: {
+    wan1PeakRxBps: 0,
+    wan1PeakTxBps: 0,
+    wan1PeakAt: null,
+    wan2PeakRxBps: 0,
+    wan2PeakTxBps: 0,
+    wan2PeakAt: null,
+    totalPeakRxBps: 0,
+    totalPeakTxBps: 0,
+    totalPeakAt: null,
+    peakPppoeActive: 0,
+    peakCpuLoad: 0
+  },
   alertCooldowns: new Map(),
   liveBroadcast: null
 };
@@ -80,10 +94,24 @@ export function resetIspEngineForTests() {
   state.rollingTotalBps = [];
   state.rollingConnections = [];
   state.pppoeSessionTracker.clear();
+  state.pppoeEvents = [];
   state.latestPppoeUsers = [];
   state.latestTopConsumers = [];
   state.latestHardware = null;
   state.latestCyberDefense = null;
+  state.peaks = {
+    wan1PeakRxBps: 0,
+    wan1PeakTxBps: 0,
+    wan1PeakAt: null,
+    wan2PeakRxBps: 0,
+    wan2PeakTxBps: 0,
+    wan2PeakAt: null,
+    totalPeakRxBps: 0,
+    totalPeakTxBps: 0,
+    totalPeakAt: null,
+    peakPppoeActive: 0,
+    peakCpuLoad: 0
+  };
   state.alertCooldowns.clear();
 }
 
@@ -267,22 +295,32 @@ function processPppoeSubscribers(rawList, nowMs) {
   });
 
   const cutoff = nowMs - FLAP_WINDOW_MS;
+  const hadBaseline = state.pppoeSessionTracker.size > 0;
+  const eventIso = new Date(nowMs).toISOString();
+
   for (const user of normalized) {
     activeNames.add(user.name);
     let rec = state.pppoeSessionTracker.get(user.name);
     if (!rec) {
-      rec = { active: true, lastUptimeSec: user.uptimeSeconds, flapEvents: [] };
+      rec = { active: true, lastUptimeSec: user.uptimeSeconds, ip: user.ip, callerId: user.callerId, flapEvents: [] };
       state.pppoeSessionTracker.set(user.name, rec);
+      if (hadBaseline) {
+        state.pppoeEvents.unshift({ type: 'connected', name: user.name, ip: user.ip, callerId: user.callerId, at: eventIso });
+      }
     } else {
       rec.flapEvents = rec.flapEvents.filter((t) => t >= cutoff);
       // Reconnected after being absent OR uptime reset downwards noticeably
       if (!rec.active) {
         rec.flapEvents.push(nowMs);
+        state.pppoeEvents.unshift({ type: 'connected', name: user.name, ip: user.ip, callerId: user.callerId, at: eventIso });
       } else if (rec.lastUptimeSec > 60 && user.uptimeSeconds + 30 < rec.lastUptimeSec) {
         rec.flapEvents.push(nowMs);
+        state.pppoeEvents.unshift({ type: 'reconnected', name: user.name, ip: user.ip, callerId: user.callerId, at: eventIso });
       }
       rec.active = true;
       rec.lastUptimeSec = user.uptimeSeconds;
+      rec.ip = user.ip;
+      rec.callerId = user.callerId;
     }
     const flapCount = user.explicitFlaps !== null ? Math.max(user.explicitFlaps, rec.flapEvents.length) : rec.flapEvents.length;
     user.flaps = flapCount;
@@ -290,17 +328,19 @@ function processPppoeSubscribers(rawList, nowMs) {
     delete user.explicitFlaps;
   }
 
-  // Mark previously active users who vanished as offline (counts as a disconnect flap)
+  // Mark previously active users who vanished as offline (counts as a disconnect flap & emits live leave event)
   for (const [uname, rec] of state.pppoeSessionTracker.entries()) {
     rec.flapEvents = rec.flapEvents.filter((t) => t >= cutoff);
     if (rec.active && !activeNames.has(uname)) {
       rec.active = false;
       rec.flapEvents.push(nowMs);
+      state.pppoeEvents.unshift({ type: 'disconnected', name: uname, ip: rec.ip || '—', callerId: rec.callerId || '—', at: eventIso });
     }
     if (!rec.active && rec.flapEvents.length === 0) {
       state.pppoeSessionTracker.delete(uname);
     }
   }
+  if (state.pppoeEvents.length > 40) state.pppoeEvents.length = 40;
 
   state.latestPppoeUsers = normalized;
   return normalized;
@@ -457,11 +497,11 @@ export function sanitizeAgentTelemetry(raw = {}) {
   const totalRxBps = wan1RxBps + wan2RxBps;
   const totalTxBps = wan1TxBps + wan2TxBps;
 
-  // Strictly exclude ether2 from monitored interfaces
+  // Read ALL physical router interfaces (ether1..ether10, sfp1, bridge, vlan, etc.)
   const interfaces = Array.isArray(raw.interfaces)
     ? raw.interfaces
-        .filter((i) => i && !isExcludedInterface(i.name))
-        .slice(0, 24)
+        .filter((i) => Boolean(i))
+        .slice(0, 32)
         .map((i) => {
           const iName = String(i.name || 'ether').slice(0, 40);
           const rxBytes = Math.round(clampNum(i.rxBytes, 0, 1e16, 0));
@@ -581,6 +621,40 @@ export async function handleAgentDisconnected({ ipAddress = 'lan-agent', reason 
   broadcast({ type: 'isp_status', connected: false, agentInfo: state.agentInfo, at: new Date().toISOString() });
 }
 
+function updatePeaksFromSample(sample) {
+  const p = state.peaks;
+  if (sample.wan1RxBps >= p.wan1PeakRxBps && sample.wan1RxBps > 0) {
+    p.wan1PeakRxBps = sample.wan1RxBps;
+    p.wan1PeakAt = sample.recordedAt;
+  }
+  if (sample.wan1TxBps > p.wan1PeakTxBps) p.wan1PeakTxBps = sample.wan1TxBps;
+  if (sample.wan2RxBps >= p.wan2PeakRxBps && sample.wan2RxBps > 0) {
+    p.wan2PeakRxBps = sample.wan2RxBps;
+    p.wan2PeakAt = sample.recordedAt;
+  }
+  if (sample.wan2TxBps > p.wan2PeakTxBps) p.wan2PeakTxBps = sample.wan2TxBps;
+  if (sample.totalRxBps >= p.totalPeakRxBps && sample.totalRxBps > 0) {
+    p.totalPeakRxBps = sample.totalRxBps;
+    p.totalPeakAt = sample.recordedAt;
+  }
+  if (sample.totalTxBps > p.totalPeakTxBps) p.totalPeakTxBps = sample.totalTxBps;
+  if (sample.pppoeActive > p.peakPppoeActive) p.peakPppoeActive = sample.pppoeActive;
+  if (sample.cpuLoad > p.peakCpuLoad) p.peakCpuLoad = sample.cpuLoad;
+  return { ...p };
+}
+
+function computeWanBalance(sample) {
+  if (!sample) return { wan1SharePct: 50, wan2SharePct: 50, imbalanced: false };
+  const w1 = (sample.wan1RxBps || 0) + (sample.wan1TxBps || 0);
+  const w2 = (sample.wan2RxBps || 0) + (sample.wan2TxBps || 0);
+  const sum = w1 + w2;
+  if (sum <= 0) return { wan1SharePct: 0, wan2SharePct: 0, imbalanced: false };
+  const wan1SharePct = Math.round((w1 / sum) * 100);
+  const wan2SharePct = 100 - wan1SharePct;
+  const imbalanced = Boolean(sample.wan1Up && sample.wan2Up && sum >= 10e6 && (wan1SharePct >= 82 || wan2SharePct >= 82));
+  return { wan1SharePct, wan2SharePct, imbalanced };
+}
+
 export async function ingestAgentTelemetry(rawPayload = {}, meta = {}) {
   const nowMs = Date.now();
   const sample = sanitizeAgentTelemetry(rawPayload);
@@ -588,6 +662,8 @@ export async function ingestAgentTelemetry(rawPayload = {}, meta = {}) {
   state.agentConnected = true;
   state.agentLastSeenAt = sample.recordedAt;
   state.latest = sample;
+  const peaks = updatePeaksFromSample(sample);
+  const wanBalance = computeWanBalance(sample);
 
   const pppoeUsers = processPppoeSubscribers(rawPayload.pppoeUsers, nowMs);
   const topConsumers = processTopConsumers(rawPayload.topConsumers);
@@ -809,15 +885,18 @@ export async function ingestAgentTelemetry(rawPayload = {}, meta = {}) {
     type: 'isp_telemetry',
     sample,
     pppoeUsers,
+    pppoeEvents: state.pppoeEvents.slice(0, 25),
     topConsumers,
     hardware,
     cyberDefense,
+    peaks,
+    wanBalance,
     agentInfo: state.agentInfo,
     connected: true
   });
   for (const a of newAlerts) broadcast({ type: 'isp_alert', alert: a });
 
-  return { sample, newAlerts, pppoeUsers, topConsumers, hardware, cyberDefense };
+  return { sample, newAlerts, pppoeUsers, pppoeEvents: state.pppoeEvents, topConsumers, hardware, cyberDefense, peaks, wanBalance };
 }
 
 export function isAgentActuallyOnline() {
@@ -854,6 +933,28 @@ export async function getIspOverview() {
     : 0;
   const pppoeUsers = connected ? state.latestPppoeUsers : [];
 
+  // Hydrate peaks with 24h database history so highest ether1 / ether3 traffic survives server restarts
+  const mergedPeaks = { ...state.peaks };
+  for (const pt of historyDaily) {
+    if ((pt.wan1RxBps || 0) > mergedPeaks.wan1PeakRxBps) {
+      mergedPeaks.wan1PeakRxBps = pt.wan1RxBps;
+      mergedPeaks.wan1PeakAt = pt.ts;
+    }
+    if ((pt.wan1TxBps || 0) > mergedPeaks.wan1PeakTxBps) mergedPeaks.wan1PeakTxBps = pt.wan1TxBps;
+    if ((pt.wan2RxBps || 0) > mergedPeaks.wan2PeakRxBps) {
+      mergedPeaks.wan2PeakRxBps = pt.wan2RxBps;
+      mergedPeaks.wan2PeakAt = pt.ts;
+    }
+    if ((pt.wan2TxBps || 0) > mergedPeaks.wan2PeakTxBps) mergedPeaks.wan2PeakTxBps = pt.wan2TxBps;
+    if ((pt.totalRxBps || 0) > mergedPeaks.totalPeakRxBps) {
+      mergedPeaks.totalPeakRxBps = pt.totalRxBps;
+      mergedPeaks.totalPeakAt = pt.ts;
+    }
+    if ((pt.totalTxBps || 0) > mergedPeaks.totalPeakTxBps) mergedPeaks.totalPeakTxBps = pt.totalTxBps;
+    if ((pt.pppoeActive || 0) > mergedPeaks.peakPppoeActive) mergedPeaks.peakPppoeActive = pt.pppoeActive;
+    if ((pt.cpuLoad || 0) > mergedPeaks.peakCpuLoad) mergedPeaks.peakCpuLoad = pt.cpuLoad;
+  }
+
   return {
     connected,
     status,
@@ -873,7 +974,10 @@ export async function getIspOverview() {
       boardName: 'RB2011UiAS'
     },
     telemetry: connected ? state.latest : null,
+    peaks: mergedPeaks,
+    wanBalance: computeWanBalance(connected ? state.latest : null),
     pppoeUsers,
+    pppoeEvents: state.pppoeEvents.slice(0, 25),
     flappingUsers: pppoeUsers.filter((u) => u.flapping),
     topConsumers: connected ? state.latestTopConsumers : [],
     hardware: connected ? state.latestHardware : null,
