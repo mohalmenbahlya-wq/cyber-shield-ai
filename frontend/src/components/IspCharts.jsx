@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ArrowDown, ArrowUp, Cpu, Clock, Zap, Thermometer, Radio, WifiOff } from 'lucide-react';
 
 export function formatBps(bps = 0) {
   const n = Math.max(0, Number(bps) || 0);
@@ -6,6 +7,13 @@ export function formatBps(bps = 0) {
   if (n >= 1e6) return `${(n / 1e6).toFixed(2)} Mbps`;
   if (n >= 1e3) return `${(n / 1e3).toFixed(1)} Kbps`;
   return `${Math.round(n)} bps`;
+}
+
+export function formatMbpsNum(bps = 0) {
+  const n = Math.max(0, Number(bps) || 0) / 1e6;
+  if (n >= 100) return String(Math.round(n));
+  if (n >= 10) return n.toFixed(1);
+  return n.toFixed(2);
 }
 
 export function formatBytes(bytes = 0) {
@@ -25,10 +33,573 @@ export function formatDuration(seconds = 0) {
   return `${h}h ${m % 60}m`;
 }
 
+// =========================================================================
+// SCREEN 1 HERO: MIKROTIK RACK ROUTER + GLOWING PPPoE RING + FIBER FLOW TREE
+// (Strictly excludes ether2; zero billing/debts; honest disconnected state)
+// =========================================================================
+export function MikroTikRackHeroCard({
+  connected = false,
+  telemetry = null,
+  hardware = null,
+  agentInfo = null,
+  recentSeries = [],
+  flappingCount = 0,
+  isAr = true
+}) {
+  const pppActive = connected ? (telemetry?.pppoeActive || 0) : 0;
+  const pppTotal = connected ? Math.max(pppActive, telemetry?.pppoeTotal || 0) : 0;
+  const pppRatio = pppTotal > 0 ? Math.min(1, pppActive / pppTotal) : 0;
+  const ringR = 80;
+  const ringCirc = 2 * Math.PI * ringR;
+  const ringDash = ringCirc * (1 - (connected ? Math.max(0.04, pppRatio) : 0));
+
+  const txBps = connected ? (telemetry?.totalTxBps || 0) : 0;
+  const rxBps = connected ? (telemetry?.totalRxBps || 0) : 0;
+
+  // Build up to 6 interface/link flow capsules (ether1, ether3 + active tower ports — NEVER ether2!)
+  const rawIfaces = (telemetry?.interfaces || []).filter((i) => !/^ether2$/i.test(i.name || ''));
+  const w1Name = telemetry?.wan1Name || 'ether1';
+  const w2Name = telemetry?.wan2Name || 'ether3';
+  const baseNodes = [
+    {
+      name: w1Name,
+      sub: 'WAN 1',
+      rateBps: connected ? (telemetry?.wan1RxBps || 0) : 0,
+      up: connected ? Boolean(telemetry?.wan1Up) : false,
+      pingMs: telemetry?.wan1PingMs,
+      lossPct: telemetry?.wan1LossPct,
+      accent: '#38D9FF'
+    },
+    {
+      name: w2Name,
+      sub: 'WAN 2',
+      rateBps: connected ? (telemetry?.wan2RxBps || 0) : 0,
+      up: connected ? Boolean(telemetry?.wan2Up) : false,
+      pingMs: telemetry?.wan2PingMs,
+      lossPct: telemetry?.wan2LossPct,
+      accent: '#34D399'
+    }
+  ];
+
+  const extraNodes = rawIfaces
+    .filter((i) => i.name !== w1Name && i.name !== w2Name)
+    .slice(0, 4)
+    .map((i) => ({
+      name: i.name,
+      sub: i.type || 'link',
+      rateBps: connected ? Math.max(i.rxBps || 0, i.txBps || 0) : 0,
+      up: connected && i.running && !i.disabled,
+      accent: i.running ? '#38D9FF' : '#64748B'
+    }));
+
+  const flowNodes = [...baseNodes, ...extraNodes];
+  while (flowNodes.length < 4) {
+    flowNodes.push({
+      name: `port-${flowNodes.length + 1}`,
+      sub: 'idle',
+      rateBps: 0,
+      up: false,
+      accent: '#475569'
+    });
+  }
+
+  // Mini live TX/RX sparkline SVG path from recentSeries
+  const seriesPts = Array.isArray(recentSeries) && recentSeries.length > 1 ? recentSeries.slice(-24) : [];
+  const sparkW = 300;
+  const sparkH = 92;
+  const maxSpark = Math.max(
+    1,
+    ...seriesPts.map((p) => Math.max(Number(p.totalRxBps || 0), Number(p.totalTxBps || 0)))
+  );
+  const rxPath = seriesPts.length > 1
+    ? seriesPts
+        .map((p, i) => {
+          const x = (i / (seriesPts.length - 1)) * sparkW;
+          const y = sparkH - 10 - ((Number(p.totalRxBps || 0) / maxSpark) * (sparkH - 22));
+          return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+        })
+        .join(' ')
+    : '';
+  const rxArea = rxPath ? `${rxPath} L${sparkW},${sparkH} L0,${sparkH} Z` : '';
+  const txPath = seriesPts.length > 1
+    ? seriesPts
+        .map((p, i) => {
+          const x = (i / (seriesPts.length - 1)) * sparkW;
+          const y = sparkH - 8 - ((Number(p.totalTxBps || 0) / maxSpark) * (sparkH - 26));
+          return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+        })
+        .join(' ')
+    : '';
+
+  const nodeCount = flowNodes.length;
+  const hubX = 480;
+  const hubY = 12;
+
+  return (
+    <div className="isp-noc-surface rounded-3xl p-5 sm:p-7 space-y-6 relative overflow-hidden">
+      {/* Ambient Cyber Shield Cyan + Bronze Glows */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[540px] h-[220px] rounded-full opacity-25 blur-3xl"
+        style={{ background: 'radial-gradient(circle, #38D9FF 0%, rgba(56,217,255,0) 70%)' }}
+      />
+
+      {/* TOP CENTERED 3D MIKROTIK RACK CHASSIS + UPTIME / CPU / VOLTAGE / TEMP */}
+      <div className="relative z-10 flex flex-col items-center gap-2.5">
+        <div className="w-full max-w-[330px]">
+          <svg viewBox="0 0 360 66" className="w-full h-auto drop-shadow-[0_14px_24px_rgba(0,0,0,0.85)]">
+            <defs>
+              <linearGradient id="mtTopPlate" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#E6EEF4" />
+                <stop offset="100%" stopColor="#9FB0BE" />
+              </linearGradient>
+              <linearGradient id="mtFacePlate" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#C9D6DF" />
+                <stop offset="50%" stopColor="#AABAC6" />
+                <stop offset="100%" stopColor="#7C8D9B" />
+              </linearGradient>
+            </defs>
+            {/* Top chassis perspective */}
+            <polygon points="28,6 332,6 346,24 14,24" fill="url(#mtTopPlate)" stroke="#536574" strokeWidth="1" />
+            {/* Rack ears */}
+            <rect x="6" y="24" width="12" height="34" rx="2" fill="#64748B" stroke="#94A3B8" strokeWidth="0.8" />
+            <rect x="342" y="24" width="12" height="34" rx="2" fill="#64748B" stroke="#94A3B8" strokeWidth="0.8" />
+            <circle cx="12" cy="34" r="2.2" fill="#071019" />
+            <circle cx="12" cy="48" r="2.2" fill="#071019" />
+            <circle cx="348" cy="34" r="2.2" fill="#071019" />
+            <circle cx="348" cy="48" r="2.2" fill="#071019" />
+            {/* Front faceplate */}
+            <rect x="18" y="24" width="324" height="34" rx="3" fill="url(#mtFacePlate)" stroke="#475569" strokeWidth="1" />
+            {/* Cooling chevron vents */}
+            <path
+              d="M30 33 L36 28 L42 33 L48 28 L54 33 L60 28 L66 33 L72 28 L78 33 L84 28 L90 33 L96 28 L102 33 L108 28 L114 33 L120 28 L126 33 L132 28 L138 33 L144 28 L150 33 L156 28 L162 33 L168 28 L174 33 L180 28 L186 33 L192 28 L198 33"
+              fill="none"
+              stroke="#1E293B"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            {/* 10 Ethernet ports + SFP cage */}
+            {Array.from({ length: 10 }).map((_, idx) => {
+              const px = 30 + idx * 17;
+              const isActivePort = connected && (idx === 0 || idx === 2 || idx < 6);
+              return (
+                <g key={idx}>
+                  <rect x={px} y="39" width="13" height="12" rx="1.5" fill="#071019" stroke="#334155" strokeWidth="0.8" />
+                  <circle
+                    cx={px + 3.5}
+                    cy="42"
+                    r="1.3"
+                    fill={idx === 1 ? '#334155' : isActivePort ? '#34D399' : '#475569'}
+                  />
+                  <circle
+                    cx={px + 9.5}
+                    cy="42"
+                    r="1.3"
+                    fill={idx === 1 ? '#334155' : isActivePort ? '#38D9FF' : '#334155'}
+                  />
+                </g>
+              );
+            })}
+            {/* SFP cage */}
+            <rect x="206" y="39" width="17" height="12" rx="1.5" fill="#0F172A" stroke="#38D9FF" strokeOpacity={connected ? 0.65 : 0.25} strokeWidth="0.9" />
+            {/* Mini touchscreen LCD */}
+            <rect x="242" y="29" width="44" height="24" rx="2.5" fill="#071019" stroke="#334155" strokeWidth="1" />
+            <path
+              d="M246 47 L253 41 L260 44 L268 35 L276 38 L282 33"
+              fill="none"
+              stroke={connected ? '#38D9FF' : '#D97845'}
+              strokeWidth="1.6"
+              strokeLinecap="round"
+            />
+            {/* Model stamp */}
+            <text x="294" y="39" fontSize="6.5" fontWeight="700" fill="#1E293B" fontFamily="monospace">
+              MikroTik
+            </text>
+            <text x="294" y="48" fontSize="6" fontWeight="600" fill="#334155" fontFamily="monospace">
+              {String(agentInfo?.boardName || 'RB2011').slice(0, 10)}
+            </text>
+          </svg>
+        </div>
+
+        {/* Live Telemetry Strip right below Router Chassis */}
+        <div dir="ltr" className="flex flex-wrap items-center justify-center gap-3 text-xs font-mono text-[#C9D6DF]">
+          <span className="inline-flex items-center gap-1.5">
+            <Clock className="w-3.5 h-3.5 text-emerald-400" />
+            <span className="font-bold text-white">{connected ? (telemetry?.uptimeText || '—') : 'OFFLINE'}</span>
+          </span>
+          <span className="text-slate-600">•</span>
+          <span className="inline-flex items-center gap-1.5">
+            <Cpu className="w-3.5 h-3.5 text-[#38D9FF]" />
+            <span className="font-bold text-white">{connected ? `${telemetry?.cpuLoad ?? 0}%` : '—'}</span>
+          </span>
+          {hardware?.voltage !== null && hardware?.voltage !== undefined && (
+            <>
+              <span className="text-slate-600">•</span>
+              <span className="inline-flex items-center gap-1">
+                <Zap className="w-3.5 h-3.5 text-[#D97845]" />
+                <span className="font-bold text-white">{hardware.voltage}V</span>
+              </span>
+            </>
+          )}
+          {hardware?.temperature !== null && hardware?.temperature !== undefined && (
+            <>
+              <span className="text-slate-600">•</span>
+              <span className="inline-flex items-center gap-1">
+                <Thermometer className="w-3.5 h-3.5 text-amber-300" />
+                <span className="font-bold text-white">{hardware.temperature}°C</span>
+              </span>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* MAIN NOC RING + LIVE TX/RX GRAPH SPLIT */}
+      <div className="relative z-10 grid lg:grid-cols-12 gap-6 items-center">
+        {/* Left/Start: Glowing Circular Connected PPPoE Ring */}
+        <div className="lg:col-span-5 flex flex-col items-center justify-center">
+          <div className="relative w-52 h-52 sm:w-56 sm:h-56 flex items-center justify-center">
+            <svg viewBox="0 0 200 200" className="w-full h-full -rotate-90 drop-shadow-[0_0_24px_rgba(56,217,255,0.28)]">
+              <defs>
+                <linearGradient id="ispPppRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#34D399" />
+                  <stop offset="55%" stopColor="#38D9FF" />
+                  <stop offset="100%" stopColor="#A7F3D0" />
+                </linearGradient>
+              </defs>
+              <circle cx="100" cy="100" r={ringR} fill="none" stroke="rgba(201,214,223,0.10)" strokeWidth="14" />
+              <circle cx="100" cy="100" r={ringR - 13} fill="none" stroke="rgba(56,217,255,0.15)" strokeWidth="1.2" strokeDasharray="3 5" />
+              <circle
+                cx="100"
+                cy="100"
+                r={ringR}
+                fill="none"
+                stroke={connected ? 'url(#ispPppRingGrad)' : '#334155'}
+                strokeWidth="14"
+                strokeLinecap="round"
+                strokeDasharray={ringCirc}
+                strokeDashoffset={ringDash}
+                className="transition-all duration-700"
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-4">
+              {connected ? (
+                <>
+                  <span className="font-exo font-black text-5xl tracking-tight text-emerald-300 leading-none">
+                    {pppActive}
+                  </span>
+                  <span className="text-sm font-bold text-[#C9D6DF] mt-1.5">
+                    {isAr ? 'متصل الآن' : 'Connected'}
+                  </span>
+                  <span dir="ltr" className="text-xs font-mono text-slate-400 mt-1">
+                    {pppActive} / {pppTotal}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <WifiOff className="w-8 h-8 text-amber-300 mb-1" />
+                  <span className="font-exo font-bold text-sm text-amber-200">DISCONNECTED</span>
+                  <span className="text-[11px] text-slate-400 mt-0.5">{isAr ? 'بانتظار الراوتر' : 'Awaiting Push'}</span>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Right/End: Live TX/RX Wave Graph + Split Numeric Readouts */}
+        <div className="lg:col-span-7 space-y-4">
+          <div className="rounded-2xl bg-[#071019]/90 border border-white/[0.08] p-4">
+            <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 mb-2">
+              <span className="inline-flex items-center gap-1.5 text-[#C9D6DF]">
+                <Radio className={`w-3.5 h-3.5 ${connected ? 'text-[#38D9FF] animate-pulse' : 'text-slate-500'}`} />
+                {isAr ? 'تدفق الباندويث اللحظي (ether1 + ether3)' : 'Live Aggregate Throughput (ether1 + ether3)'}
+              </span>
+              <span>{connected ? `${telemetry?.healthScore ?? 0}/100 HEALTH` : 'NO SIGNAL'}</span>
+            </div>
+
+            {seriesPts.length > 1 ? (
+              <svg viewBox={`0 0 ${sparkW} ${sparkH}`} className="w-full h-28 block">
+                <defs>
+                  <linearGradient id="ispHeroRxFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#34D399" stopOpacity="0.42" />
+                    <stop offset="100%" stopColor="#34D399" stopOpacity="0.01" />
+                  </linearGradient>
+                </defs>
+                <line x1="0" y1={sparkH * 0.33} x2={sparkW} y2={sparkH * 0.33} stroke="rgba(201,214,223,0.08)" strokeDasharray="3 3" />
+                <line x1="0" y1={sparkH * 0.66} x2={sparkW} y2={sparkH * 0.66} stroke="rgba(201,214,223,0.08)" strokeDasharray="3 3" />
+                <path d={rxArea} fill="url(#ispHeroRxFill)" />
+                <path d={rxPath} fill="none" stroke="#34D399" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+                <path d={txPath} fill="none" stroke="#38D9FF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            ) : (
+              <div className="h-28 flex items-center justify-center text-xs text-slate-400 border border-dashed border-white/10 rounded-xl">
+                {isAr ? 'بانتظار عينتين على الأقل لرسم الموجة اللحظية الحقيقية' : 'Awaiting live telemetry samples to render real-time wave'}
+              </div>
+            )}
+
+            {/* Split TX ↑ | RX ↓ Big Readout (like user's confirmed design) */}
+            <div dir="ltr" className="grid grid-cols-2 divide-x divide-white/10 pt-3 mt-2 border-t border-white/[0.08] text-center">
+              <div className="px-3">
+                <div className="inline-flex items-center gap-1 text-xs font-mono font-bold text-[#38D9FF]">
+                  <span>TX</span>
+                  <ArrowUp className="w-3.5 h-3.5" />
+                </div>
+                <div className="font-exo font-black text-3xl sm:text-4xl text-white mt-0.5">
+                  {connected ? formatMbpsNum(txBps) : '—'}
+                </div>
+                <div className="text-[11px] font-mono text-slate-400">Mbps Upload</div>
+              </div>
+              <div className="px-3">
+                <div className="inline-flex items-center gap-1 text-xs font-mono font-bold text-emerald-300">
+                  <span>RX</span>
+                  <ArrowDown className="w-3.5 h-3.5" />
+                </div>
+                <div className="font-exo font-black text-3xl sm:text-4xl text-white mt-0.5">
+                  {connected ? formatMbpsNum(rxBps) : '—'}
+                </div>
+                <div className="text-[11px] font-mono text-slate-400">Mbps Download</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* GLOWING CURVED FIBER-OPTIC FLOW-TREE HUB -> INTERFACE CAPSULES */}
+      <div className="relative z-10 space-y-2">
+        <div className="w-full overflow-hidden">
+          <svg viewBox="0 0 960 72" className="w-full h-16 block" preserveAspectRatio="none">
+            <defs>
+              <radialGradient id="ispHubOrb" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="#FFFFFF" />
+                <stop offset="40%" stopColor="#38D9FF" />
+                <stop offset="100%" stopColor="rgba(56,217,255,0)" />
+              </radialGradient>
+            </defs>
+            {flowNodes.map((node, idx) => {
+              const targetX = ((idx + 0.5) / nodeCount) * 960;
+              const d = `M ${hubX} ${hubY} C ${hubX} 48, ${targetX} 26, ${targetX} 70`;
+              const pathId = `ispFlowPath-${idx}`;
+              const activeStroke = node.up ? (idx === 0 ? '#38D9FF' : '#34D399') : 'rgba(148,163,184,0.22)';
+              return (
+                <g key={node.name}>
+                  <path id={pathId} d={d} fill="none" stroke={activeStroke} strokeWidth={node.up ? '2.2' : '1.4'} strokeOpacity={node.up ? 0.55 : 0.4} />
+                  {node.up && (
+                    <>
+                      <path d={d} fill="none" stroke={activeStroke} strokeWidth="2.4" className="isp-fiber-stream" />
+                      <circle r="4.2" fill="#E0F2FE">
+                        <animateMotion dur={`${2.1 + idx * 0.28}s`} repeatCount="indefinite" path={d} />
+                      </circle>
+                    </>
+                  )}
+                </g>
+              );
+            })}
+            {/* Center Glowing Emitter Hub */}
+            <circle cx={hubX} cy={hubY} r="14" fill="url(#ispHubOrb)" className="isp-hub-pulse" />
+            <circle cx={hubX} cy={hubY} r="5.5" fill={connected ? '#34D399' : '#D97845'} stroke="#071019" strokeWidth="2" />
+          </svg>
+        </div>
+
+        {/* Capsules Row (ether1, ether3 & active tower ports — ZERO ether2) */}
+        <div
+          className="grid gap-2.5"
+          style={{ gridTemplateColumns: `repeat(${Math.min(6, Math.max(2, flowNodes.length))}, minmax(0, 1fr))` }}
+        >
+          {flowNodes.map((node) => (
+            <div
+              key={node.name}
+              className={`rounded-2xl border px-3 py-3 text-center transition-colors ${
+                node.up
+                  ? 'bg-[#081523]/95 border-[#38D9FF]/30 shadow-[0_0_20px_-10px_rgba(56,217,255,0.45)]'
+                  : 'bg-[#071019]/75 border-white/[0.08]'
+              }`}
+            >
+              <div className="flex items-center justify-center gap-1.5">
+                <span className={`w-2 h-2 rounded-full ${node.up ? 'bg-emerald-400' : 'bg-slate-600'}`} />
+                <span className="font-exo font-bold text-xs sm:text-sm text-white truncate">{node.name}</span>
+              </div>
+              <div dir="ltr" className={`font-mono font-bold text-sm mt-1 ${node.up ? 'text-emerald-300' : 'text-slate-500'}`}>
+                {node.up ? `${formatMbpsNum(node.rateBps)} ↓` : '0.00 ↓'}
+              </div>
+              <div dir="ltr" className="text-[10px] font-mono text-slate-400 mt-0.5 truncate">
+                {node.pingMs !== undefined && node.pingMs !== null
+                  ? `${node.pingMs}ms • ${node.lossPct ?? 0}% loss`
+                  : node.sub}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* CLEAN NOC STATUS SUMMARY STRIP (Zero billing / debts / expired) */}
+      <div className="relative z-10 grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-white/[0.07] text-xs">
+        <div className="rounded-xl bg-[#071019]/80 border border-white/[0.07] px-3.5 py-2.5 flex items-center justify-between">
+          <span className="text-slate-400">{isAr ? 'مشتركو PPPoE الكلي' : 'Total PPPoE'}</span>
+          <span className="font-mono font-bold text-white">{connected ? pppTotal : '—'}</span>
+        </div>
+        <div className="rounded-xl bg-[#071019]/80 border border-white/[0.07] px-3.5 py-2.5 flex items-center justify-between">
+          <span className="text-slate-400">{isAr ? 'غير متصل حالياً' : 'Offline PPPoE'}</span>
+          <span className="font-mono font-bold text-[#C9D6DF]">{connected ? (telemetry?.pppoeOffline ?? 0) : '—'}</span>
+        </div>
+        <div className="rounded-xl bg-[#071019]/80 border border-white/[0.07] px-3.5 py-2.5 flex items-center justify-between">
+          <span className="text-slate-400">{isAr ? 'تقطيع متكرر (Flapping)' : 'Flapping Alerts'}</span>
+          <span className={`font-mono font-bold ${flappingCount > 0 ? 'text-[#D97845]' : 'text-emerald-300'}`}>
+            {connected ? flappingCount : '—'}
+          </span>
+        </div>
+        <div className="rounded-xl bg-[#071019]/80 border border-white/[0.07] px-3.5 py-2.5 flex items-center justify-between">
+          <span className="text-slate-400">{isAr ? 'الاتصالات النشطة' : 'Active Conns'}</span>
+          <span className="font-mono font-bold text-[#38D9FF]">
+            {connected ? (telemetry?.activeConnections || 0).toLocaleString() : '—'}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// =========================================================================
+// SECTOR HEALTH SCORE 0-100 RADIAL RING
+// =========================================================================
+export function SectorHealthRing({ score = 0, offline = false, size = 62 }) {
+  const pct = offline ? 0 : Math.min(100, Math.max(0, Math.round(score)));
+  const color = offline
+    ? '#475569'
+    : pct >= 80
+      ? '#34D399'
+      : pct >= 55
+        ? '#D97845'
+        : '#FB7185';
+  const r = 24;
+  const circ = 2 * Math.PI * r;
+  const offset = circ * (1 - pct / 100);
+
+  return (
+    <div className="relative shrink-0" style={{ width: size, height: size }}>
+      <svg viewBox="0 0 60 60" className="w-full h-full -rotate-90">
+        <circle cx="30" cy="30" r={r} fill="none" stroke="rgba(201,214,223,0.12)" strokeWidth="5.5" />
+        <circle
+          cx="30"
+          cy="30"
+          r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth="5.5"
+          strokeLinecap="round"
+          strokeDasharray={circ}
+          strokeDashoffset={offset}
+          className="transition-all duration-500"
+        />
+      </svg>
+      <div className="absolute inset-0 flex items-center justify-center font-exo font-black text-sm" style={{ color }}>
+        {offline ? '—' : pct}
+      </div>
+    </div>
+  );
+}
+
+// =========================================================================
+// SPECTRUM SCAN BAR CHART (Current, Cleanest Recommended, Overlap, Blacklist)
+// =========================================================================
+export function SpectrumBarChart({ channels = [], isAr = true, onSelectFreq }) {
+  if (!Array.isArray(channels) || channels.length === 0) {
+    return (
+      <div className="h-56 rounded-2xl border border-dashed border-white/10 bg-[#071019]/70 flex items-center justify-center text-xs text-slate-400 px-4 text-center">
+        {isAr
+          ? 'لا توجد بيانات فحص طيف (spectral-scan) بعد لهذا السكتر — شغّل الفحص أو ادفع القراءات من الراوتر.'
+          : 'No spectral-scan readings yet for this sector.'}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono">
+        <span className="inline-flex items-center gap-1.5 text-[#38D9FF]">
+          <span className="w-2.5 h-2.5 rounded-sm bg-[#38D9FF]" />
+          {isAr ? 'هذا السكتر' : 'Current'}
+        </span>
+        <span className="inline-flex items-center gap-1.5 text-emerald-300">
+          <span className="w-2.5 h-2.5 rounded-sm bg-emerald-400" />
+          {isAr ? 'التردد المقترح الأنظف' : 'Recommended Cleanest'}
+        </span>
+        <span className="inline-flex items-center gap-1.5 text-rose-300">
+          <span className="w-2.5 h-2.5 rounded-sm bg-rose-400" />
+          {isAr ? 'تداخل برج / ازدحام' : 'Tower Overlap / Busy'}
+        </span>
+        <span className="inline-flex items-center gap-1.5 text-[#D97845]">
+          <span className="w-2.5 h-2.5 rounded-sm bg-[#D97845]" />
+          {isAr ? 'قائمة سوداء (فشل سابقاً)' : 'Blacklisted'}
+        </span>
+      </div>
+
+      <div dir="ltr" className="rounded-2xl bg-[#071019] border border-white/[0.08] p-4 overflow-x-auto">
+        <div className="min-w-[460px] flex items-end gap-2.5 h-52 pt-6 pb-2">
+          {channels.map((ch) => {
+            // Map noiseDbm (-110 clean .. -45 loud) -> height 10%..100%
+            const norm = Math.max(8, Math.min(100, Math.round(((ch.noiseDbm + 112) / 65) * 100)));
+            const isRec = ch.isRecommended;
+            const isCur = ch.isCurrent;
+            const isBlk = ch.isBlacklisted;
+            const isOv = ch.overlapsTower;
+
+            const barStyle = isRec
+              ? 'bg-emerald-500/25 border-emerald-400 text-emerald-300'
+              : isCur
+                ? 'bg-[#38D9FF]/20 border-[#38D9FF] text-[#38D9FF]'
+                : isBlk
+                  ? 'bg-[#D97845]/25 border-[#D97845] text-[#D97845]'
+                  : isOv || ch.busyPct >= 25
+                    ? 'bg-rose-500/25 border-rose-400 text-rose-300'
+                    : 'bg-slate-600/20 border-slate-500/50 text-slate-300';
+
+            return (
+              <button
+                key={ch.freqMhz}
+                type="button"
+                onClick={() => onSelectFreq && !isBlk && onSelectFreq(ch.freqMhz)}
+                title={`${ch.freqMhz} MHz | Noise: ${ch.noiseDbm} dBm | Busy: ${ch.busyPct}%`}
+                className="flex-1 flex flex-col items-center justify-end h-full group"
+              >
+                <span className="text-[10px] font-mono text-slate-400 mb-1 opacity-85 group-hover:opacity-100">
+                  {ch.noiseDbm}
+                </span>
+                <div className="w-full flex-1 flex items-end">
+                  <div
+                    className={`w-full rounded-t-lg border-2 transition-all duration-300 relative ${barStyle}`}
+                    style={{ height: `${norm}%` }}
+                  >
+                    {isRec && (
+                      <span className="absolute -top-5 left-1/2 -translate-x-1/2 text-[9px] font-bold bg-emerald-400 text-slate-950 px-1.5 py-0.5 rounded whitespace-nowrap">
+                        BEST
+                      </span>
+                    )}
+                    {isCur && (
+                      <span className="absolute -top-5 left-1/2 -translate-x-1/2 text-[9px] font-bold bg-[#38D9FF] text-slate-950 px-1.5 py-0.5 rounded whitespace-nowrap">
+                        NOW
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="mt-2 text-center">
+                  <div className={`text-[11px] font-mono font-bold ${isRec ? 'text-emerald-300' : isCur ? 'text-[#38D9FF]' : 'text-slate-300'}`}>
+                    {ch.freqMhz}
+                  </div>
+                  <div className="text-[9px] font-mono text-slate-500">{ch.busyPct}%</div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // Clean, zero-dependency interactive multi-series area SVG chart
 export function NocAreaChart({
   points = [],
-  series = [], // [{ key, label, color }]
+  series = [],
   height = 210,
   valueFormatter = (v) => String(Math.round(v)),
   emptyText = 'No telemetry samples recorded yet.'
@@ -38,7 +609,7 @@ export function NocAreaChart({
   if (!Array.isArray(points) || points.length === 0) {
     return (
       <div
-        className="w-full rounded-2xl border border-dashed border-white/10 bg-[#070910]/60 flex items-center justify-center text-xs text-slate-400 px-4 text-center"
+        className="w-full rounded-2xl border border-dashed border-white/10 bg-[#071019]/70 flex items-center justify-center text-xs text-slate-400 px-4 text-center"
         style={{ height }}
       >
         {emptyText}
@@ -118,20 +689,18 @@ export function NocAreaChart({
           ))}
         </defs>
 
-        {/* Horizontal gridlines + Y labels */}
         {gridTicks.map((t) => {
           const y = padT + innerH * (1 - t);
           return (
             <g key={t}>
-              <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="rgba(148,163,184,0.14)" strokeWidth="1" />
+              <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="rgba(201,214,223,0.12)" strokeWidth="1" />
               <text x={padL - 8} y={y + 3} textAnchor="end" fontSize="9.5" fill="#94A3B8" fontFamily="monospace">
-                {valueFormatter(maxVal * t).replace(/\s*(bps|Kbps|Mbps|Gbps)$/i, '')}
+                {valueFormatter(maxVal * t).replace(/\s*(bps|Kbps|Mbps|Gbps|ms|%)$/i, '')}
               </text>
             </g>
           );
         })}
 
-        {/* Areas & Lines */}
         {series.map((s) => (
           <g key={s.key}>
             <path d={makeAreaPath(s.key)} fill={`url(#nocGrad-${s.key})`} />
@@ -139,7 +708,6 @@ export function NocAreaChart({
           </g>
         ))}
 
-        {/* Hover crosshair */}
         {hoverIdx !== null && (
           <g>
             <line
@@ -147,7 +715,7 @@ export function NocAreaChart({
               y1={padT}
               x2={xAt(hoverIdx)}
               y2={padT + innerH}
-              stroke="rgba(253,230,138,0.45)"
+              stroke="rgba(56,217,255,0.45)"
               strokeDasharray="3 3"
               strokeWidth="1"
             />
@@ -158,14 +726,13 @@ export function NocAreaChart({
                 cy={yAt(points[hoverIdx][s.key])}
                 r="4"
                 fill={s.color}
-                stroke="#070910"
+                stroke="#071019"
                 strokeWidth="1.5"
               />
             ))}
           </g>
         )}
 
-        {/* Invisible hover columns */}
         {points.map((p, i) => {
           const bw = innerW / Math.max(1, points.length);
           return (
@@ -181,7 +748,6 @@ export function NocAreaChart({
           );
         })}
 
-        {/* First / Mid / Last timestamps */}
         {[0, Math.floor((points.length - 1) / 2), points.length - 1]
           .filter((v, i, arr) => arr.indexOf(v) === i)
           .map((idx) => (
@@ -203,7 +769,7 @@ export function NocAreaChart({
 }
 
 // Compact circular radial gauge for CPU / RAM / Health
-export function NocRingGauge({ value = 0, label, sublabel, color = '#38BDF8', offline = false }) {
+export function NocRingGauge({ value = 0, label, sublabel, color = '#38D9FF', offline = false }) {
   const pct = offline ? 0 : Math.min(100, Math.max(0, Math.round(value)));
   const r = 34;
   const circ = 2 * Math.PI * r;
@@ -213,7 +779,7 @@ export function NocRingGauge({ value = 0, label, sublabel, color = '#38BDF8', of
     <div className="flex items-center gap-3.5">
       <div className="relative w-20 h-20 shrink-0">
         <svg viewBox="0 0 88 88" className="w-full h-full -rotate-90">
-          <circle cx="44" cy="44" r={r} fill="none" stroke="rgba(148,163,184,0.16)" strokeWidth="7" />
+          <circle cx="44" cy="44" r={r} fill="none" stroke="rgba(201,214,223,0.14)" strokeWidth="7" />
           <circle
             cx="44"
             cy="44"
@@ -227,12 +793,12 @@ export function NocRingGauge({ value = 0, label, sublabel, color = '#38BDF8', of
             className="transition-all duration-500"
           />
         </svg>
-        <div className="absolute inset-0 flex items-center justify-center font-mono font-black text-sm text-white">
+        <div className="absolute inset-0 flex items-center justify-center font-exo font-black text-sm text-white">
           {offline ? '—' : `${pct}%`}
         </div>
       </div>
       <div className="min-w-0">
-        <div className="text-xs font-bold text-slate-200 truncate">{label}</div>
+        <div className="text-xs font-bold text-[#C9D6DF] truncate">{label}</div>
         <div className="text-[11px] font-mono text-slate-400 truncate mt-0.5">{sublabel}</div>
       </div>
     </div>

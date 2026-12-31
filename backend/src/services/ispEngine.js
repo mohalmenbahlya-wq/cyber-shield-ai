@@ -10,24 +10,33 @@ import {
   listIspAlerts,
   appendIspAuditLog
 } from './ispDb.js';
+import { sendTelegramNocAlert, getTelegramStatus } from './ispTelegram.js';
+import { ingestSectorTelemetry, getSectorsOverview } from './ispSectorEngine.js';
 
 // ============================================================
 // ISP COMMAND CENTER — Direct MikroTik RB2011 HTTPS POST Engine
 // (RouterOS 7.24.6 Script + Scheduler -> Outbound HTTPS POST)
 // ZERO Fake Live Data Guarantee:
 // - Status states: 'connected' | 'disconnected' | 'auth_failed'
-// - Tracks exact LAST SEEN timestamp + replay nonce guard +
-//   stale timestamp check + optional ISP_ROUTER_ID verification.
-// - Strictly Read-Only telemetry ingestion (never mutates router).
+// - Monitors ether1 & ether3 ONLY (ether2 strictly excluded!)
+// - Real Ping (ms) & Packet Loss (%) on ether1 / ether3
+// - Live PPPoE Subscribers Inspector + Flapping Detection
+// - Top 10 Bandwidth Consumers Radar
+// - Read-Only Cyber Defense & DDoS Monitor (Connection Flood,
+//   Firewall Address Lists, /log Brute-Force / Login Failures)
+// - Hardware Health (Voltage, Temp, Storage, CPU, RAM, Queues)
+// - Instant Telegram NOC Alerts with Cooldown (env-only secrets)
 // ============================================================
 
 const DEFAULT_PUSH_INTERVAL_SEC = 30;
 const SPIKE_MULTIPLIER = 2.5;
-const SPIKE_MIN_BPS = 25 * 1000 * 1000; // ignore tiny traffic noise (< 25 Mbps)
+const SPIKE_MIN_BPS = 25 * 1000 * 1000;
 const REPLAY_TTL_MS = 15 * 60 * 1000;
 const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
 const INGEST_RATE_WINDOW_MS = 60 * 1000;
 const INGEST_RATE_MAX = 120;
+const FLAP_WINDOW_MS = 30 * 60 * 1000;
+const FLAP_THRESHOLD = 3;
 
 const state = {
   agentConnected: false,
@@ -36,15 +45,21 @@ const state = {
   lastAuthFailureAt: null,
   lastAuthFailureReason: null,
   pushIntervalSec: DEFAULT_PUSH_INTERVAL_SEC,
-  agentInfo: null, // { model, routerOsVersion, boardName, identity, routerId }
-  latest: null,    // last sanitized telemetry sample
+  agentInfo: null,
+  latest: null,
   prevWan1Up: null,
   prevWan2Up: null,
-  prevIfaceCounters: new Map(), // name -> { rxBytes, txBytes, tsMs }
-  seenNonces: new Map(),        // nonce -> expiresAtMs
-  ingestRateMap: new Map(),     // ip -> { start, count }
-  rollingTotalBps: [],          // last 30 samples for spike baseline
-  alertCooldowns: new Map(),    // category -> lastTsMs
+  prevIfaceCounters: new Map(),
+  seenNonces: new Map(),
+  ingestRateMap: new Map(),
+  rollingTotalBps: [],
+  rollingConnections: [],
+  pppoeSessionTracker: new Map(), // username -> { active, lastUptimeSec, flapEvents: [tsMs] }
+  latestPppoeUsers: [],
+  latestTopConsumers: [],
+  latestHardware: null,
+  latestCyberDefense: null,
+  alertCooldowns: new Map(),
   liveBroadcast: null
 };
 
@@ -63,6 +78,12 @@ export function resetIspEngineForTests() {
   state.seenNonces.clear();
   state.ingestRateMap.clear();
   state.rollingTotalBps = [];
+  state.rollingConnections = [];
+  state.pppoeSessionTracker.clear();
+  state.latestPppoeUsers = [];
+  state.latestTopConsumers = [];
+  state.latestHardware = null;
+  state.latestCyberDefense = null;
   state.alertCooldowns.clear();
 }
 
@@ -102,7 +123,6 @@ export function verifyExpectedRouterId(candidateId) {
 }
 
 export function validateIngestReplayGuard(raw = {}, now = Date.now()) {
-  // 1) Nonce replay prevention
   const nonce = String(raw.nonce || '').trim();
   if (nonce) {
     if (state.seenNonces.size > 2000) {
@@ -117,7 +137,6 @@ export function validateIngestReplayGuard(raw = {}, now = Date.now()) {
     state.seenNonces.set(nonce, now + REPLAY_TTL_MS);
   }
 
-  // 2) Stale timestamp check (only when router provides ISO or Unix timestamp)
   if (raw.sentAt !== undefined && raw.sentAt !== null && raw.sentAt !== '') {
     let tsMs = NaN;
     if (typeof raw.sentAt === 'number' || /^\d{9,13}$/.test(String(raw.sentAt).trim())) {
@@ -176,11 +195,22 @@ function clampNum(val, min, max, fallback = 0) {
   return Math.min(max, Math.max(min, n));
 }
 
-function computeHealthScore({ connected, cpuLoad, ramFreePct, wan1Up, wan2Up }) {
+function optionalNum(val, min, max) {
+  if (val === undefined || val === null || val === '') return null;
+  const n = Number(val);
+  if (!Number.isFinite(n)) return null;
+  return Math.min(max, Math.max(min, n));
+}
+
+function computeHealthScore({ connected, cpuLoad, ramFreePct, wan1Up, wan2Up, wan1LossPct, wan2LossPct }) {
   if (!connected) return 0;
   let score = 100;
   if (!wan1Up && !wan2Up) score -= 55;
   else if (!wan1Up || !wan2Up) score -= 25;
+  if (Number(wan1LossPct) >= 10) score -= 12;
+  else if (Number(wan1LossPct) >= 5) score -= 6;
+  if (Number(wan2LossPct) >= 10) score -= 12;
+  else if (Number(wan2LossPct) >= 5) score -= 6;
   if (cpuLoad >= 90) score -= 25;
   else if (cpuLoad >= 75) score -= 12;
   else if (cpuLoad >= 60) score -= 5;
@@ -208,6 +238,186 @@ function computeDeltaRate(key, rxBytes, txBytes, nowMs) {
   };
 }
 
+function isExcludedInterface(name = '') {
+  return /^ether2$/i.test(String(name || '').trim());
+}
+
+/**
+ * Track PPPoE sessions & detect Flapping subscribers (>= 3 drops or uptime resets within 30 min)
+ */
+function processPppoeSubscribers(rawList, nowMs) {
+  if (!Array.isArray(rawList)) return state.latestPppoeUsers;
+  const activeNames = new Set();
+
+  const normalized = rawList.slice(0, 500).map((u) => {
+    const name = String(u.name || u.user || '').trim().slice(0, 64);
+    const uptime = String(u.uptime || '—').slice(0, 40);
+    const uptimeSeconds = Math.round(clampNum(u.uptimeSeconds, 0, 1e9, 0)) || parseRouterOsUptimeSeconds(uptime);
+    return {
+      name: name || 'unknown',
+      ip: String(u.ip || u.address || '—').slice(0, 45),
+      callerId: String(u.callerId || u['caller-id'] || u.mac || '—').slice(0, 48),
+      service: String(u.service || 'pppoe').slice(0, 24),
+      uptime,
+      uptimeSeconds,
+      rxBps: Math.round(clampNum(u.rxBps, 0, 1e11, 0)),
+      txBps: Math.round(clampNum(u.txBps, 0, 1e11, 0)),
+      explicitFlaps: u.flaps !== undefined ? Math.round(clampNum(u.flaps, 0, 500, 0)) : null
+    };
+  });
+
+  const cutoff = nowMs - FLAP_WINDOW_MS;
+  for (const user of normalized) {
+    activeNames.add(user.name);
+    let rec = state.pppoeSessionTracker.get(user.name);
+    if (!rec) {
+      rec = { active: true, lastUptimeSec: user.uptimeSeconds, flapEvents: [] };
+      state.pppoeSessionTracker.set(user.name, rec);
+    } else {
+      rec.flapEvents = rec.flapEvents.filter((t) => t >= cutoff);
+      // Reconnected after being absent OR uptime reset downwards noticeably
+      if (!rec.active) {
+        rec.flapEvents.push(nowMs);
+      } else if (rec.lastUptimeSec > 60 && user.uptimeSeconds + 30 < rec.lastUptimeSec) {
+        rec.flapEvents.push(nowMs);
+      }
+      rec.active = true;
+      rec.lastUptimeSec = user.uptimeSeconds;
+    }
+    const flapCount = user.explicitFlaps !== null ? Math.max(user.explicitFlaps, rec.flapEvents.length) : rec.flapEvents.length;
+    user.flaps = flapCount;
+    user.flapping = flapCount >= FLAP_THRESHOLD;
+    delete user.explicitFlaps;
+  }
+
+  // Mark previously active users who vanished as offline (counts as a disconnect flap)
+  for (const [uname, rec] of state.pppoeSessionTracker.entries()) {
+    rec.flapEvents = rec.flapEvents.filter((t) => t >= cutoff);
+    if (rec.active && !activeNames.has(uname)) {
+      rec.active = false;
+      rec.flapEvents.push(nowMs);
+    }
+    if (!rec.active && rec.flapEvents.length === 0) {
+      state.pppoeSessionTracker.delete(uname);
+    }
+  }
+
+  state.latestPppoeUsers = normalized;
+  return normalized;
+}
+
+function processTopConsumers(rawConsumers) {
+  if (!Array.isArray(rawConsumers)) return state.latestTopConsumers;
+  const cleaned = rawConsumers
+    .filter((c) => c && !isExcludedInterface(c.name))
+    .slice(0, 60)
+    .map((c) => {
+      const rxBps = Math.round(clampNum(c.rxBps ?? c.rx, 0, 1e11, 0));
+      const txBps = Math.round(clampNum(c.txBps ?? c.tx, 0, 1e11, 0));
+      const totalBps = rxBps + txBps;
+      const maxLimitBps = Math.round(clampNum(c.maxLimitBps ?? c.limitBps, 0, 1e11, 0));
+      return {
+        name: String(c.name || c.target || 'subscriber').slice(0, 64),
+        target: String(c.target || c.ip || '').slice(0, 64),
+        rxBps,
+        txBps,
+        totalBps,
+        maxLimitBps
+      };
+    })
+    .sort((a, b) => b.totalBps - a.totalBps)
+    .slice(0, 10);
+
+  const topPeak = Math.max(1, cleaned[0]?.totalBps || 1);
+  const withPct = cleaned.map((c) => ({
+    ...c,
+    pct: c.maxLimitBps > 0
+      ? Math.min(100, Math.round((c.totalBps / c.maxLimitBps) * 100))
+      : Math.min(100, Math.round((c.totalBps / topPeak) * 100))
+  }));
+  state.latestTopConsumers = withPct;
+  return withPct;
+}
+
+function processHardwareHealth(raw = {}) {
+  const hw = raw.hardware && typeof raw.hardware === 'object' ? raw.hardware : {};
+  const voltage = optionalNum(hw.voltage ?? raw.voltage, 0, 120);
+  const temperature = optionalNum(hw.temperature ?? raw.temperature, -30, 140);
+  const storageTotalBytes = Math.round(clampNum(hw.storageTotalBytes ?? raw.hddTotalBytes ?? raw.storageTotalBytes, 0, 1e13, 0));
+  const storageFreeBytes = Math.round(clampNum(hw.storageFreeBytes ?? raw.hddFreeBytes ?? raw.storageFreeBytes, 0, storageTotalBytes || 1e13, 0));
+  const storageUsedBytes = hw.storageUsedBytes !== undefined
+    ? Math.round(clampNum(hw.storageUsedBytes, 0, storageTotalBytes || 1e13, 0))
+    : Math.max(0, storageTotalBytes - storageFreeBytes);
+  const storagePct = storageTotalBytes > 0 ? Math.min(100, Math.round((storageUsedBytes / storageTotalBytes) * 100)) : null;
+  const queuesCount = optionalNum(hw.queuesCount ?? raw.queuesCount, 0, 100000);
+
+  const result = {
+    voltage: voltage !== null ? Number(voltage.toFixed(1)) : null,
+    temperature: temperature !== null ? Math.round(temperature) : null,
+    storageUsedBytes,
+    storageTotalBytes,
+    storagePct,
+    queuesCount: queuesCount !== null ? Math.round(queuesCount) : null
+  };
+  state.latestHardware = result;
+  return result;
+}
+
+function processCyberDefense(raw = {}, activeConnections = 0) {
+  const cd = raw.cyberDefense && typeof raw.cyberDefense === 'object' ? raw.cyberDefense : {};
+  const rawBlocked = Array.isArray(cd.blockedIps)
+    ? cd.blockedIps
+    : Array.isArray(raw.blockedIps)
+      ? raw.blockedIps
+      : null;
+  const rawFailed = Array.isArray(cd.failedLogins)
+    ? cd.failedLogins
+    : Array.isArray(raw.failedLogins)
+      ? raw.failedLogins
+      : null;
+
+  const blockedIps = rawBlocked !== null
+    ? rawBlocked.slice(0, 120).map((b) => ({
+        ip: String(b.ip || b.address || '').slice(0, 64),
+        list: String(b.list || 'blacklist').slice(0, 48),
+        timeout: String(b.timeout || 'permanent').slice(0, 32),
+        comment: String(b.comment || '').slice(0, 120),
+        createdAt: String(b.createdAt || b.creationTime || '').slice(0, 48)
+      })).filter((b) => b.ip)
+    : state.latestCyberDefense?.blockedIps || [];
+
+  const failedLogins = rawFailed !== null
+    ? rawFailed.slice(0, 100).map((f) => ({
+        time: String(f.time || new Date().toISOString()).slice(0, 48),
+        service: String(f.service || f.topics || 'winbox/ssh').slice(0, 40),
+        srcIp: String(f.srcIp || f.ip || 'unknown').slice(0, 64),
+        username: String(f.username || f.user || '').slice(0, 48),
+        message: String(f.message || 'Login failure').slice(0, 180)
+      }))
+    : state.latestCyberDefense?.failedLogins || [];
+
+  const baseline = state.rollingConnections.length >= 5
+    ? Math.round(state.rollingConnections.reduce((s, v) => s + v, 0) / state.rollingConnections.length)
+    : activeConnections;
+  const ratio = baseline > 0 ? Number((activeConnections / baseline).toFixed(2)) : 1;
+  const ddosSuspected = activeConnections >= 12000 || (baseline >= 200 && activeConnections >= 3000 && ratio >= 2.5);
+
+  state.rollingConnections.push(activeConnections);
+  if (state.rollingConnections.length > 30) state.rollingConnections.shift();
+
+  const result = {
+    readOnly: true,
+    ddosSuspected,
+    ddosRatio: ratio,
+    connectionBaseline: baseline,
+    activeConnections,
+    blockedIps,
+    failedLogins
+  };
+  state.latestCyberDefense = result;
+  return result;
+}
+
 export function sanitizeAgentTelemetry(raw = {}) {
   const nowMs = Date.now();
   const recordedAt = new Date(nowMs).toISOString();
@@ -220,6 +430,8 @@ export function sanitizeAgentTelemetry(raw = {}) {
 
   const wan1 = raw.wan1 || {};
   const wan2 = raw.wan2 || {};
+  const wan1Name = isExcludedInterface(wan1.name) ? 'ether1' : String(wan1.name || 'ether1').slice(0, 32);
+  const wan2Name = isExcludedInterface(wan2.name) ? 'ether3' : String(wan2.name || 'ether3').slice(0, 32);
   const wan1Up = wan1.up === true || String(wan1.up).toLowerCase() === 'true';
   const wan2Up = wan2.up === true || String(wan2.up).toLowerCase() === 'true';
   const wan1RxBytes = Math.round(clampNum(wan1.rxBytes, 0, 1e16, 0));
@@ -227,8 +439,13 @@ export function sanitizeAgentTelemetry(raw = {}) {
   const wan2RxBytes = Math.round(clampNum(wan2.rxBytes, 0, 1e16, 0));
   const wan2TxBytes = Math.round(clampNum(wan2.txBytes, 0, 1e16, 0));
 
-  const w1Delta = computeDeltaRate(`wan1:${wan1.name || 'WAN1'}`, wan1RxBytes, wan1TxBytes, nowMs);
-  const w2Delta = computeDeltaRate(`wan2:${wan2.name || 'WAN2'}`, wan2RxBytes, wan2TxBytes, nowMs);
+  const wan1PingMs = optionalNum(wan1.pingMs ?? wan1.ping, 0, 5000);
+  const wan1LossPct = optionalNum(wan1.lossPct ?? wan1.packetLossPct ?? wan1.loss, 0, 100);
+  const wan2PingMs = optionalNum(wan2.pingMs ?? wan2.ping, 0, 5000);
+  const wan2LossPct = optionalNum(wan2.lossPct ?? wan2.packetLossPct ?? wan2.loss, 0, 100);
+
+  const w1Delta = computeDeltaRate(`wan1:${wan1Name}`, wan1RxBytes, wan1TxBytes, nowMs);
+  const w2Delta = computeDeltaRate(`wan2:${wan2Name}`, wan2RxBytes, wan2TxBytes, nowMs);
 
   const wan1RxBps = Math.round(clampNum(wan1.rxBps, 0, 1e11, 0)) || w1Delta.rxBps;
   const wan1TxBps = Math.round(clampNum(wan1.txBps, 0, 1e11, 0)) || w1Delta.txBps;
@@ -240,23 +457,27 @@ export function sanitizeAgentTelemetry(raw = {}) {
   const totalRxBps = wan1RxBps + wan2RxBps;
   const totalTxBps = wan1TxBps + wan2TxBps;
 
+  // Strictly exclude ether2 from monitored interfaces
   const interfaces = Array.isArray(raw.interfaces)
-    ? raw.interfaces.slice(0, 24).map((i) => {
-        const iName = String(i.name || 'ether').slice(0, 40);
-        const rxBytes = Math.round(clampNum(i.rxBytes, 0, 1e16, 0));
-        const txBytes = Math.round(clampNum(i.txBytes, 0, 1e16, 0));
-        const iDelta = computeDeltaRate(`iface:${iName}`, rxBytes, txBytes, nowMs);
-        return {
-          name: iName,
-          type: String(i.type || 'ether').slice(0, 24),
-          running: i.running === true || String(i.running).toLowerCase() === 'true',
-          disabled: i.disabled === true || String(i.disabled).toLowerCase() === 'true',
-          rxBps: Math.round(clampNum(i.rxBps, 0, 1e11, 0)) || iDelta.rxBps,
-          txBps: Math.round(clampNum(i.txBps, 0, 1e11, 0)) || iDelta.txBps,
-          rxBytes,
-          txBytes
-        };
-      })
+    ? raw.interfaces
+        .filter((i) => i && !isExcludedInterface(i.name))
+        .slice(0, 24)
+        .map((i) => {
+          const iName = String(i.name || 'ether').slice(0, 40);
+          const rxBytes = Math.round(clampNum(i.rxBytes, 0, 1e16, 0));
+          const txBytes = Math.round(clampNum(i.txBytes, 0, 1e16, 0));
+          const iDelta = computeDeltaRate(`iface:${iName}`, rxBytes, txBytes, nowMs);
+          return {
+            name: iName,
+            type: String(i.type || 'ether').slice(0, 24),
+            running: i.running === true || String(i.running).toLowerCase() === 'true',
+            disabled: i.disabled === true || String(i.disabled).toLowerCase() === 'true',
+            rxBps: Math.round(clampNum(i.rxBps, 0, 1e11, 0)) || iDelta.rxBps,
+            txBps: Math.round(clampNum(i.txBps, 0, 1e11, 0)) || iDelta.txBps,
+            rxBytes,
+            txBytes
+          };
+        })
     : [];
 
   const pppoeActive = Math.round(clampNum(raw.pppoeActive, 0, 50000, 0));
@@ -270,7 +491,9 @@ export function sanitizeAgentTelemetry(raw = {}) {
     cpuLoad,
     ramFreePct,
     wan1Up,
-    wan2Up
+    wan2Up,
+    wan1LossPct,
+    wan2LossPct
   });
 
   return {
@@ -285,21 +508,32 @@ export function sanitizeAgentTelemetry(raw = {}) {
     pppoeActive,
     pppoeTotal,
     pppoeOffline: Math.max(0, pppoeTotal - pppoeActive),
-    wan1Name: String(wan1.name || 'WAN 1').slice(0, 32),
+    wan1Name,
     wan1Up,
     wan1RxBps,
     wan1TxBps,
+    wan1PingMs: wan1PingMs !== null ? Number(wan1PingMs.toFixed(1)) : null,
+    wan1LossPct: wan1LossPct !== null ? Number(wan1LossPct.toFixed(1)) : null,
     wan1UtilizationPct: Math.min(100, Math.round((Math.max(wan1RxBps, wan1TxBps) / wan1CapBps) * 100)),
-    wan2Name: String(wan2.name || 'WAN 2').slice(0, 32),
+    wan2Name,
     wan2Up,
     wan2RxBps,
     wan2TxBps,
+    wan2PingMs: wan2PingMs !== null ? Number(wan2PingMs.toFixed(1)) : null,
+    wan2LossPct: wan2LossPct !== null ? Number(wan2LossPct.toFixed(1)) : null,
     wan2UtilizationPct: Math.min(100, Math.round((Math.max(wan2RxBps, wan2TxBps) / wan2CapBps) * 100)),
     totalRxBps,
     totalTxBps,
     healthScore,
     interfaces
   };
+}
+
+async function emitAlertWithTelegram(newAlerts, alertSpec) {
+  const alert = await insertIspAlert(alertSpec);
+  newAlerts.push(alert);
+  sendTelegramNocAlert(alertSpec).catch(() => {});
+  return alert;
 }
 
 export async function handleAgentConnected({ info = {}, ipAddress = 'lan-agent' } = {}) {
@@ -326,14 +560,16 @@ export async function handleAgentDisconnected({ ipAddress = 'lan-agent', reason 
   const wasConnected = state.agentConnected;
   state.agentConnected = false;
   if (wasConnected) {
-    const alert = await insertIspAlert({
+    const spec = {
       severity: 'critical',
       category: 'router_offline',
-      titleEn: 'MikroTik Agent Disconnected',
-      titleAr: 'انقطع اتصال وكيل MikroTik بالخادم',
+      titleEn: 'MikroTik Router Disconnected',
+      titleAr: 'انقطع اتصال راوتر MikroTik بالخادم',
       detail: reason,
       metricValue: 'OFFLINE'
-    });
+    };
+    const alert = await insertIspAlert(spec);
+    sendTelegramNocAlert(spec).catch(() => {});
     await appendIspAuditLog({
       username: 'mikrotik-agent',
       action: 'agent_disconnected',
@@ -346,11 +582,23 @@ export async function handleAgentDisconnected({ ipAddress = 'lan-agent', reason 
 }
 
 export async function ingestAgentTelemetry(rawPayload = {}, meta = {}) {
+  const nowMs = Date.now();
   const sample = sanitizeAgentTelemetry(rawPayload);
   const wasOnline = isAgentActuallyOnline();
   state.agentConnected = true;
   state.agentLastSeenAt = sample.recordedAt;
   state.latest = sample;
+
+  const pppoeUsers = processPppoeSubscribers(rawPayload.pppoeUsers, nowMs);
+  const topConsumers = processTopConsumers(rawPayload.topConsumers);
+  const hardware = processHardwareHealth(rawPayload);
+  const cyberDefense = processCyberDefense(rawPayload, sample.activeConnections);
+
+  // Optional embedded sector telemetry pushed alongside router telemetry
+  if (Array.isArray(rawPayload.sectors) && rawPayload.sectors.length > 0) {
+    await ingestSectorTelemetry(rawPayload);
+  }
+
   if (!state.agentConnectedAt || !wasOnline) {
     state.agentConnectedAt = sample.recordedAt;
     await resolveOpenAlertsByCategory('router_offline');
@@ -388,11 +636,11 @@ export async function ingestAgentTelemetry(rawPayload = {}, meta = {}) {
   await insertIspTelemetry(sample);
   const newAlerts = [];
 
-  // 1) Dual WAN outage transition detection
+  // 1) Dual WAN (ether1 / ether3) outage transition detection
   if (state.prevWan1Up !== null && state.prevWan1Up !== sample.wan1Up) {
     if (!sample.wan1Up) {
-      await recordWanOutageStart({ wanName: sample.wan1Name, reason: 'WAN 1 link down' });
-      const a = await insertIspAlert({
+      await recordWanOutageStart({ wanName: sample.wan1Name, reason: `${sample.wan1Name} link down` });
+      await emitAlertWithTelegram(newAlerts, {
         severity: 'critical',
         category: 'wan1_down',
         titleEn: `${sample.wan1Name} Link Down`,
@@ -400,7 +648,6 @@ export async function ingestAgentTelemetry(rawPayload = {}, meta = {}) {
         detail: 'Interface stopped reporting active carrier link.',
         metricValue: 'DOWN'
       });
-      newAlerts.push(a);
     } else {
       await closeOpenWanOutage({ wanName: sample.wan1Name });
       await resolveOpenAlertsByCategory('wan1_down');
@@ -410,8 +657,8 @@ export async function ingestAgentTelemetry(rawPayload = {}, meta = {}) {
 
   if (state.prevWan2Up !== null && state.prevWan2Up !== sample.wan2Up) {
     if (!sample.wan2Up) {
-      await recordWanOutageStart({ wanName: sample.wan2Name, reason: 'WAN 2 link down' });
-      const a = await insertIspAlert({
+      await recordWanOutageStart({ wanName: sample.wan2Name, reason: `${sample.wan2Name} link down` });
+      await emitAlertWithTelegram(newAlerts, {
         severity: 'critical',
         category: 'wan2_down',
         titleEn: `${sample.wan2Name} Link Down`,
@@ -419,7 +666,6 @@ export async function ingestAgentTelemetry(rawPayload = {}, meta = {}) {
         detail: 'Interface stopped reporting active carrier link.',
         metricValue: 'DOWN'
       });
-      newAlerts.push(a);
     } else {
       await closeOpenWanOutage({ wanName: sample.wan2Name });
       await resolveOpenAlertsByCategory('wan2_down');
@@ -427,57 +673,151 @@ export async function ingestAgentTelemetry(rawPayload = {}, meta = {}) {
   }
   state.prevWan2Up = sample.wan2Up;
 
-  // 2) High CPU alert
+  // 2) Real Ping & Packet Loss Alerts for ether1 & ether3
+  if (sample.wan1LossPct !== null && sample.wan1LossPct >= 5 && canEmitCooldownAlert('wan1_loss', 4 * 60 * 1000)) {
+    await emitAlertWithTelegram(newAlerts, {
+      severity: sample.wan1LossPct >= 15 ? 'critical' : 'warning',
+      category: 'wan1_loss',
+      titleEn: `Packet Loss on ${sample.wan1Name} (${sample.wan1LossPct}%)`,
+      titleAr: `ارتفاع فقدان الحزم على ${sample.wan1Name} (${sample.wan1LossPct}%)`,
+      detail: `Measured ping ${sample.wan1PingMs ?? '—'} ms with ${sample.wan1LossPct}% loss.`,
+      metricValue: `${sample.wan1LossPct}% Loss`
+    });
+  } else if (sample.wan1LossPct !== null && sample.wan1LossPct < 2) {
+    await resolveOpenAlertsByCategory('wan1_loss');
+  }
+
+  if (sample.wan2LossPct !== null && sample.wan2LossPct >= 5 && canEmitCooldownAlert('wan2_loss', 4 * 60 * 1000)) {
+    await emitAlertWithTelegram(newAlerts, {
+      severity: sample.wan2LossPct >= 15 ? 'critical' : 'warning',
+      category: 'wan2_loss',
+      titleEn: `Packet Loss on ${sample.wan2Name} (${sample.wan2LossPct}%)`,
+      titleAr: `ارتفاع فقدان الحزم على ${sample.wan2Name} (${sample.wan2LossPct}%)`,
+      detail: `Measured ping ${sample.wan2PingMs ?? '—'} ms with ${sample.wan2LossPct}% loss.`,
+      metricValue: `${sample.wan2LossPct}% Loss`
+    });
+  } else if (sample.wan2LossPct !== null && sample.wan2LossPct < 2) {
+    await resolveOpenAlertsByCategory('wan2_loss');
+  }
+
+  // 3) High CPU alert
   if (sample.cpuLoad >= 80 && canEmitCooldownAlert('high_cpu')) {
-    newAlerts.push(await insertIspAlert({
+    await emitAlertWithTelegram(newAlerts, {
       severity: sample.cpuLoad >= 90 ? 'critical' : 'warning',
       category: 'high_cpu',
       titleEn: `High Router CPU (${sample.cpuLoad}%)`,
       titleAr: `ارتفاع استهلاك المعالج CPU (${sample.cpuLoad}%)`,
       detail: 'Sustained high CPU can increase PPPoE latency.',
       metricValue: `${sample.cpuLoad}%`
-    }));
+    });
   } else if (sample.cpuLoad < 65) {
     await resolveOpenAlertsByCategory('high_cpu');
   }
 
-  // 3) Low Free RAM alert
+  // 4) Low Free RAM alert
   if (sample.ramTotalBytes > 0 && sample.ramFreePct < 20 && canEmitCooldownAlert('low_ram')) {
-    newAlerts.push(await insertIspAlert({
+    await emitAlertWithTelegram(newAlerts, {
       severity: sample.ramFreePct < 10 ? 'critical' : 'warning',
       category: 'low_ram',
       titleEn: `Low Free Memory (${sample.ramFreePct}%)`,
       titleAr: `انخفاض الذاكرة المتاحة RAM (${sample.ramFreePct}%)`,
       detail: 'Available router memory fell below safe threshold.',
       metricValue: `${sample.ramFreePct}% free`
-    }));
+    });
   } else if (sample.ramFreePct >= 28) {
     await resolveOpenAlertsByCategory('low_ram');
   }
 
-  // 4) Abnormal Bandwidth Spike Detection (> 2.5x rolling baseline)
+  // 5) Hardware Health proactive alerts (Voltage, Temperature, Storage)
+  if (hardware.voltage !== null && (hardware.voltage < 11 || hardware.voltage > 30) && canEmitCooldownAlert('hw_voltage')) {
+    await emitAlertWithTelegram(newAlerts, {
+      severity: 'critical',
+      category: 'hw_voltage',
+      titleEn: `Abnormal Router Voltage (${hardware.voltage}V)`,
+      titleAr: `انحراف فولتية الطاقة للراوتر (${hardware.voltage}V)`,
+      detail: 'Inspect UPS/PoE power supply before router brownout.',
+      metricValue: `${hardware.voltage}V`
+    });
+  }
+  if (hardware.temperature !== null && hardware.temperature >= 65 && canEmitCooldownAlert('hw_temp')) {
+    await emitAlertWithTelegram(newAlerts, {
+      severity: hardware.temperature >= 75 ? 'critical' : 'warning',
+      category: 'hw_temp',
+      titleEn: `High Router Temperature (${hardware.temperature}°C)`,
+      titleAr: `ارتفاع حرارة راوتر MikroTik (${hardware.temperature}°C)`,
+      detail: 'Check rack cooling and fan airflow.',
+      metricValue: `${hardware.temperature}°C`
+    });
+  }
+  if (hardware.storagePct !== null && hardware.storagePct >= 88 && canEmitCooldownAlert('hw_storage')) {
+    await emitAlertWithTelegram(newAlerts, {
+      severity: 'warning',
+      category: 'hw_storage',
+      titleEn: `Router Flash Storage Near Full (${hardware.storagePct}%)`,
+      titleAr: `مساحة تخزين الراوتر شبه ممتلئة (${hardware.storagePct}%)`,
+      detail: 'Clean old backup files to avoid RouterOS write failures.',
+      metricValue: `${hardware.storagePct}%`
+    });
+  }
+
+  // 6) Cyber Defense Alerts (Read-Only): DDoS / Connection Flood + Brute-Force Logins
+  if (cyberDefense.ddosSuspected && canEmitCooldownAlert('ddos_flood', 3 * 60 * 1000)) {
+    await emitAlertWithTelegram(newAlerts, {
+      severity: 'critical',
+      category: 'ddos_flood',
+      titleEn: `Connection Flood / DDoS Spike (${sample.activeConnections.toLocaleString()})`,
+      titleAr: `رصد قفزة اتصالات / هجوم DDoS (${sample.activeConnections.toLocaleString()} اتصال)`,
+      detail: `Connections jumped ${cyberDefense.ddosRatio}x above baseline (${cyberDefense.connectionBaseline}).`,
+      metricValue: `${sample.activeConnections} conns`
+    });
+  } else if (!cyberDefense.ddosSuspected) {
+    await resolveOpenAlertsByCategory('ddos_flood');
+  }
+
+  if (cyberDefense.failedLogins.length >= 3 && canEmitCooldownAlert('brute_force_logins', 4 * 60 * 1000)) {
+    const topSrc = cyberDefense.failedLogins[0]?.srcIp || 'unknown';
+    await emitAlertWithTelegram(newAlerts, {
+      severity: 'warning',
+      category: 'brute_force_logins',
+      titleEn: `Brute-Force / Suspicious Login Attempts (${cyberDefense.failedLogins.length})`,
+      titleAr: `رصد محاولات دخول مشبوهة في سجل الراوتر (${cyberDefense.failedLogins.length})`,
+      detail: `Latest source: ${topSrc} (${cyberDefense.failedLogins[0]?.service || 'winbox/ssh'}).`,
+      metricValue: `${cyberDefense.failedLogins.length} attempts`
+    });
+  }
+
+  // 7) Abnormal Bandwidth Spike Detection (> 2.5x rolling baseline)
   const combinedBps = sample.totalRxBps + sample.totalTxBps;
   if (state.rollingTotalBps.length >= 10) {
     const avg = state.rollingTotalBps.reduce((s, v) => s + v, 0) / state.rollingTotalBps.length;
     if (avg > 0 && combinedBps >= SPIKE_MIN_BPS && combinedBps >= avg * SPIKE_MULTIPLIER && canEmitCooldownAlert('bw_spike', 4 * 60 * 1000)) {
       const mbps = (combinedBps / 1e6).toFixed(1);
-      newAlerts.push(await insertIspAlert({
+      await emitAlertWithTelegram(newAlerts, {
         severity: 'warning',
         category: 'bw_spike',
         titleEn: `Abnormal Bandwidth Spike (${mbps} Mbps)`,
         titleAr: `ارتفاع غير طبيعي في استهلاك الإنترنت (${mbps} Mbps)`,
         detail: `Traffic exceeded ${SPIKE_MULTIPLIER}x recent baseline (${(avg / 1e6).toFixed(1)} Mbps).`,
         metricValue: `${mbps} Mbps`
-      }));
+      });
     }
   }
   state.rollingTotalBps.push(combinedBps);
   if (state.rollingTotalBps.length > 30) state.rollingTotalBps.shift();
 
-  broadcast({ type: 'isp_telemetry', sample, agentInfo: state.agentInfo, connected: true });
+  broadcast({
+    type: 'isp_telemetry',
+    sample,
+    pppoeUsers,
+    topConsumers,
+    hardware,
+    cyberDefense,
+    agentInfo: state.agentInfo,
+    connected: true
+  });
   for (const a of newAlerts) broadcast({ type: 'isp_alert', alert: a });
 
-  return { sample, newAlerts };
+  return { sample, newAlerts, pppoeUsers, topConsumers, hardware, cyberDefense };
 }
 
 export function isAgentActuallyOnline() {
@@ -501,20 +841,22 @@ export function getRouterConnectionStatus() {
 export async function getIspOverview() {
   const connected = isAgentActuallyOnline();
   const status = getRouterConnectionStatus();
-  const [alerts, outages, historyDaily] = await Promise.all([
+  const [alerts, outages, historyDaily, sectorsOverview] = await Promise.all([
     listIspAlerts(40),
     listWanOutages(30),
-    queryIspHistory('daily')
+    queryIspHistory('daily'),
+    getSectorsOverview()
   ]);
 
   const activeAlerts = alerts.filter((a) => !a.resolved_at);
   const avgBps = state.rollingTotalBps.length
     ? Math.round(state.rollingTotalBps.reduce((s, v) => s + v, 0) / state.rollingTotalBps.length)
     : 0;
+  const pppoeUsers = connected ? state.latestPppoeUsers : [];
 
   return {
     connected,
-    status, // 'connected' | 'disconnected' | 'auth_failed'
+    status,
     mode: 'direct_https_post',
     pushIntervalSec: state.pushIntervalSec,
     agentConfigured: Boolean(String(process.env.ISP_AGENT_TOKEN || '').trim()),
@@ -531,6 +873,23 @@ export async function getIspOverview() {
       boardName: 'RB2011UiAS'
     },
     telemetry: connected ? state.latest : null,
+    pppoeUsers,
+    flappingUsers: pppoeUsers.filter((u) => u.flapping),
+    topConsumers: connected ? state.latestTopConsumers : [],
+    hardware: connected ? state.latestHardware : null,
+    cyberDefense: connected && state.latestCyberDefense
+      ? state.latestCyberDefense
+      : {
+          readOnly: true,
+          ddosSuspected: false,
+          ddosRatio: 1,
+          connectionBaseline: 0,
+          activeConnections: 0,
+          blockedIps: [],
+          failedLogins: []
+        },
+    telegramStatus: getTelegramStatus(),
+    sectorsSummary: sectorsOverview.summary,
     lastKnownTelemetryAt: state.latest?.recordedAt || null,
     baselineAvgBps: avgBps,
     activeAlertsCount: activeAlerts.length,

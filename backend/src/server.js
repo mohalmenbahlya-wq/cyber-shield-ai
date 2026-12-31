@@ -36,6 +36,7 @@ const { default: ispRouter } = await import('./routes/ispRoutes.js');
 const { verifyAdminToken } = await import('./services/auth.js');
 const { validateIspCookieToken } = await import('./services/ispAuth.js');
 const { setIspLiveBroadcaster } = await import('./services/ispEngine.js');
+const { setSectorLiveBroadcaster } = await import('./services/ispSectorEngine.js');
 const { setTargetLinksBroadcaster } = await import('./services/targetLinks.js');
 
 const app = express();
@@ -304,7 +305,7 @@ ispLiveWss.on('connection', (ws) => {
   ws.send(JSON.stringify({ type: 'isp_live_ready', user: ws.ispUser?.username || 'viewer' }));
 });
 
-setIspLiveBroadcaster((event) => {
+const broadcastIspEvent = (event) => {
   const payload = JSON.stringify(event);
   ispLiveWss.clients.forEach((client) => {
     if (client.readyState === 1) {
@@ -315,7 +316,9 @@ setIspLiveBroadcaster((event) => {
       }
     }
   });
-});
+};
+setIspLiveBroadcaster(broadcastIspEvent);
+setSectorLiveBroadcaster(broadcastIspEvent);
 
 wss.on('connection', (ws) => {
   ws.isAdmin = false;

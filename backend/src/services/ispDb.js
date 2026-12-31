@@ -16,11 +16,16 @@ const mem = {
   telemetry: [],         // oldest -> newest (cap 2000)
   outages: [],           // newest first (cap 300)
   alerts: [],            // newest first (cap 300)
+  sectors: new Map(),    // sectorId -> sector record
+  blacklist: [],         // { id, sector_id, frequency_mhz, reason, created_at }
+  sectorChanges: [],     // newest first (cap 300)
   seqUserId: 1,
   seqSampleId: 1,
   seqOutageId: 1,
   seqAlertId: 1,
-  seqAuditId: 1
+  seqAuditId: 1,
+  seqBlacklistId: 1,
+  seqSectorChangeId: 1
 };
 
 export function resetIspMemoryForTests() {
@@ -30,11 +35,16 @@ export function resetIspMemoryForTests() {
   mem.telemetry.length = 0;
   mem.outages.length = 0;
   mem.alerts.length = 0;
+  mem.sectors.clear();
+  mem.blacklist.length = 0;
+  mem.sectorChanges.length = 0;
   mem.seqUserId = 1;
   mem.seqSampleId = 1;
   mem.seqOutageId = 1;
   mem.seqAlertId = 1;
   mem.seqAuditId = 1;
+  mem.seqBlacklistId = 1;
+  mem.seqSectorChangeId = 1;
 }
 
 export async function ensureIspSchema() {
@@ -129,6 +139,59 @@ export async function ensureIspSchema() {
         );
 
         CREATE INDEX IF NOT EXISTS idx_isp_alerts_created ON isp_alerts(created_at DESC);
+
+        ALTER TABLE isp_telemetry_samples ADD COLUMN IF NOT EXISTS wan1_ping_ms NUMERIC(8,2) NOT NULL DEFAULT 0;
+        ALTER TABLE isp_telemetry_samples ADD COLUMN IF NOT EXISTS wan1_loss_pct NUMERIC(5,2) NOT NULL DEFAULT 0;
+        ALTER TABLE isp_telemetry_samples ADD COLUMN IF NOT EXISTS wan2_ping_ms NUMERIC(8,2) NOT NULL DEFAULT 0;
+        ALTER TABLE isp_telemetry_samples ADD COLUMN IF NOT EXISTS wan2_loss_pct NUMERIC(5,2) NOT NULL DEFAULT 0;
+
+        CREATE TABLE IF NOT EXISTS isp_sectors (
+          id VARCHAR(64) PRIMARY KEY,
+          name VARCHAR(120) NOT NULL,
+          tower_name VARCHAR(120) NOT NULL DEFAULT 'Main Tower',
+          vendor VARCHAR(24) NOT NULL DEFAULT 'mikrotik',
+          ip_address VARCHAR(64),
+          interface_name VARCHAR(48) NOT NULL DEFAULT 'wlan1',
+          model VARCHAR(80),
+          firmware VARCHAR(64),
+          protocol VARCHAR(32) NOT NULL DEFAULT '802.11',
+          frequency_mhz INTEGER NOT NULL DEFAULT 0,
+          channel_width_mhz INTEGER NOT NULL DEFAULT 20,
+          ani_mode VARCHAR(40) NOT NULL DEFAULT 'none',
+          last_backup_date VARCHAR(16),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE TABLE IF NOT EXISTS isp_sector_freq_blacklist (
+          id BIGSERIAL PRIMARY KEY,
+          sector_id VARCHAR(64) NOT NULL,
+          frequency_mhz INTEGER NOT NULL,
+          reason TEXT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          UNIQUE (sector_id, frequency_mhz)
+        );
+
+        CREATE TABLE IF NOT EXISTS isp_sector_changes (
+          id BIGSERIAL PRIMARY KEY,
+          sector_id VARCHAR(64) NOT NULL,
+          sector_name VARCHAR(120),
+          action_type VARCHAR(48) NOT NULL,
+          setting_key VARCHAR(64),
+          old_value VARCHAR(120),
+          new_value VARCHAR(120),
+          command_text TEXT,
+          status VARCHAR(32) NOT NULL DEFAULT 'pending_apply',
+          auto_rollback BOOLEAN NOT NULL DEFAULT TRUE,
+          baseline_clients INTEGER NOT NULL DEFAULT 0,
+          returned_clients INTEGER NOT NULL DEFAULT 0,
+          backup_taken BOOLEAN NOT NULL DEFAULT FALSE,
+          operator VARCHAR(64) NOT NULL DEFAULT 'isp_admin',
+          detail TEXT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          resolved_at TIMESTAMPTZ
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_isp_sector_changes_created ON isp_sector_changes(created_at DESC);
       `);
       return true;
     })().catch((err) => {
@@ -327,10 +390,10 @@ export async function insertIspTelemetry(sample) {
       `INSERT INTO isp_telemetry_samples (
         recorded_at, cpu_load, ram_used_bytes, ram_total_bytes, uptime_text, uptime_seconds,
         active_connections, pppoe_active, pppoe_total,
-        wan1_rx_bps, wan1_tx_bps, wan1_up,
-        wan2_rx_bps, wan2_tx_bps, wan2_up,
+        wan1_rx_bps, wan1_tx_bps, wan1_up, wan1_ping_ms, wan1_loss_pct,
+        wan2_rx_bps, wan2_tx_bps, wan2_up, wan2_ping_ms, wan2_loss_pct,
         total_rx_bps, total_tx_bps, health_score, raw_interfaces
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
       RETURNING id, recorded_at`,
       [
         sample.recordedAt,
@@ -345,9 +408,13 @@ export async function insertIspTelemetry(sample) {
         sample.wan1RxBps,
         sample.wan1TxBps,
         sample.wan1Up,
+        sample.wan1PingMs || 0,
+        sample.wan1LossPct || 0,
         sample.wan2RxBps,
         sample.wan2TxBps,
         sample.wan2Up,
+        sample.wan2PingMs || 0,
+        sample.wan2LossPct || 0,
         sample.totalRxBps,
         sample.totalTxBps,
         sample.healthScore,
@@ -370,9 +437,13 @@ export async function insertIspTelemetry(sample) {
     wan1_rx_bps: sample.wan1RxBps,
     wan1_tx_bps: sample.wan1TxBps,
     wan1_up: sample.wan1Up,
+    wan1_ping_ms: sample.wan1PingMs || 0,
+    wan1_loss_pct: sample.wan1LossPct || 0,
     wan2_rx_bps: sample.wan2RxBps,
     wan2_tx_bps: sample.wan2TxBps,
     wan2_up: sample.wan2Up,
+    wan2_ping_ms: sample.wan2PingMs || 0,
+    wan2_loss_pct: sample.wan2LossPct || 0,
     total_rx_bps: sample.totalRxBps,
     total_tx_bps: sample.totalTxBps,
     health_score: sample.healthScore,
@@ -403,8 +474,12 @@ export async function queryIspHistory(range = 'daily') {
         ROUND(AVG(active_connections))::int AS active_connections,
         ROUND(AVG(wan1_rx_bps))::bigint AS wan1_rx_bps,
         ROUND(AVG(wan1_tx_bps))::bigint AS wan1_tx_bps,
+        ROUND(AVG(wan1_ping_ms)::numeric, 1) AS wan1_ping_ms,
+        ROUND(AVG(wan1_loss_pct)::numeric, 1) AS wan1_loss_pct,
         ROUND(AVG(wan2_rx_bps))::bigint AS wan2_rx_bps,
         ROUND(AVG(wan2_tx_bps))::bigint AS wan2_tx_bps,
+        ROUND(AVG(wan2_ping_ms)::numeric, 1) AS wan2_ping_ms,
+        ROUND(AVG(wan2_loss_pct)::numeric, 1) AS wan2_loss_pct,
         ROUND(AVG(total_rx_bps))::bigint AS total_rx_bps,
         ROUND(AVG(total_tx_bps))::bigint AS total_tx_bps,
         ROUND(AVG(health_score))::int AS health_score
@@ -425,8 +500,12 @@ export async function queryIspHistory(range = 'daily') {
       activeConnections: Number(r.active_connections || 0),
       wan1RxBps: Number(r.wan1_rx_bps || 0),
       wan1TxBps: Number(r.wan1_tx_bps || 0),
+      wan1PingMs: Number(r.wan1_ping_ms || 0),
+      wan1LossPct: Number(r.wan1_loss_pct || 0),
       wan2RxBps: Number(r.wan2_rx_bps || 0),
       wan2TxBps: Number(r.wan2_tx_bps || 0),
+      wan2PingMs: Number(r.wan2_ping_ms || 0),
+      wan2LossPct: Number(r.wan2_loss_pct || 0),
       totalRxBps: Number(r.total_rx_bps || 0),
       totalTxBps: Number(r.total_tx_bps || 0),
       healthScore: Number(r.health_score || 0)
@@ -447,8 +526,12 @@ export async function queryIspHistory(range = 'daily') {
       activeConnections: Number(r.active_connections || 0),
       wan1RxBps: Number(r.wan1_rx_bps || 0),
       wan1TxBps: Number(r.wan1_tx_bps || 0),
+      wan1PingMs: Number(r.wan1_ping_ms || 0),
+      wan1LossPct: Number(r.wan1_loss_pct || 0),
       wan2RxBps: Number(r.wan2_rx_bps || 0),
       wan2TxBps: Number(r.wan2_tx_bps || 0),
+      wan2PingMs: Number(r.wan2_ping_ms || 0),
+      wan2LossPct: Number(r.wan2_loss_pct || 0),
       totalRxBps: Number(r.total_rx_bps || 0),
       totalTxBps: Number(r.total_tx_bps || 0),
       healthScore: Number(r.health_score || 0)
@@ -575,4 +658,265 @@ export async function listIspAlerts(limit = 60) {
     return rows;
   }
   return mem.alerts.slice(0, lim);
+}
+
+// ---------- Sectors (MikroTik & UBNT Registry) ----------
+export async function upsertIspSector(sector) {
+  const id = String(sector.id || '').trim().slice(0, 64);
+  if (!id) throw new Error('Sector id is required.');
+  const clean = {
+    id,
+    name: String(sector.name || id).trim().slice(0, 120),
+    tower_name: String(sector.towerName || sector.tower_name || 'Main Tower').trim().slice(0, 120),
+    vendor: String(sector.vendor || 'mikrotik').toLowerCase() === 'ubnt' ? 'ubnt' : 'mikrotik',
+    ip_address: String(sector.ipAddress || sector.ip_address || '').trim().slice(0, 64) || null,
+    interface_name: String(sector.interfaceName || sector.interface_name || 'wlan1').trim().slice(0, 48),
+    model: String(sector.model || '').trim().slice(0, 80) || null,
+    firmware: String(sector.firmware || '').trim().slice(0, 64) || null,
+    protocol: String(sector.protocol || '802.11').trim().slice(0, 32),
+    frequency_mhz: Math.max(0, Math.round(Number(sector.frequencyMhz ?? sector.frequency_mhz ?? 0) || 0)),
+    channel_width_mhz: Math.max(5, Math.min(160, Math.round(Number(sector.channelWidthMhz ?? sector.channel_width_mhz ?? 20) || 20))),
+    ani_mode: String(sector.aniMode || sector.ani_mode || 'none').trim().slice(0, 40),
+    last_backup_date: sector.lastBackupDate || sector.last_backup_date || null,
+    updated_at: new Date().toISOString()
+  };
+
+  if (await ensureIspSchema()) {
+    const pool = getSharedPool();
+    const { rows } = await pool.query(
+      `INSERT INTO isp_sectors (
+         id, name, tower_name, vendor, ip_address, interface_name, model, firmware,
+         protocol, frequency_mhz, channel_width_mhz, ani_mode, last_backup_date, updated_at
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,NOW())
+       ON CONFLICT (id) DO UPDATE SET
+         name = EXCLUDED.name,
+         tower_name = EXCLUDED.tower_name,
+         vendor = EXCLUDED.vendor,
+         ip_address = COALESCE(EXCLUDED.ip_address, isp_sectors.ip_address),
+         interface_name = EXCLUDED.interface_name,
+         model = COALESCE(EXCLUDED.model, isp_sectors.model),
+         firmware = COALESCE(EXCLUDED.firmware, isp_sectors.firmware),
+         protocol = EXCLUDED.protocol,
+         frequency_mhz = CASE WHEN EXCLUDED.frequency_mhz > 0 THEN EXCLUDED.frequency_mhz ELSE isp_sectors.frequency_mhz END,
+         channel_width_mhz = EXCLUDED.channel_width_mhz,
+         ani_mode = EXCLUDED.ani_mode,
+         last_backup_date = COALESCE(EXCLUDED.last_backup_date, isp_sectors.last_backup_date),
+         updated_at = NOW()
+       RETURNING *`,
+      [
+        clean.id, clean.name, clean.tower_name, clean.vendor, clean.ip_address,
+        clean.interface_name, clean.model, clean.firmware, clean.protocol,
+        clean.frequency_mhz, clean.channel_width_mhz, clean.ani_mode, clean.last_backup_date
+      ]
+    );
+    return rows[0];
+  }
+
+  const prev = mem.sectors.get(id);
+  const merged = {
+    ...(prev || {}),
+    ...clean,
+    frequency_mhz: clean.frequency_mhz > 0 ? clean.frequency_mhz : (prev?.frequency_mhz || 0),
+    last_backup_date: clean.last_backup_date || prev?.last_backup_date || null
+  };
+  mem.sectors.set(id, merged);
+  return merged;
+}
+
+export async function listIspSectors() {
+  if (await ensureIspSchema()) {
+    const pool = getSharedPool();
+    const { rows } = await pool.query('SELECT * FROM isp_sectors ORDER BY tower_name ASC, name ASC');
+    return rows;
+  }
+  return Array.from(mem.sectors.values()).sort((a, b) =>
+    `${a.tower_name}:${a.name}`.localeCompare(`${b.tower_name}:${b.name}`)
+  );
+}
+
+export async function deleteIspSector(id) {
+  const clean = String(id || '').trim();
+  if (!clean) return false;
+  if (await ensureIspSchema()) {
+    const pool = getSharedPool();
+    const r = await pool.query('DELETE FROM isp_sectors WHERE id = $1', [clean]);
+    return r.rowCount > 0;
+  }
+  return mem.sectors.delete(clean);
+}
+
+export async function markSectorBackupToday(sectorId, dateStr) {
+  if (await ensureIspSchema()) {
+    const pool = getSharedPool();
+    await pool.query('UPDATE isp_sectors SET last_backup_date = $2, updated_at = NOW() WHERE id = $1', [sectorId, dateStr]);
+    return;
+  }
+  const hit = mem.sectors.get(sectorId);
+  if (hit) hit.last_backup_date = dateStr;
+}
+
+// ---------- Frequency Blacklist ----------
+export async function addSectorBlacklistFreq({ sectorId, frequencyMhz, reason = '' }) {
+  const freq = Math.round(Number(frequencyMhz) || 0);
+  if (!sectorId || freq <= 0) return null;
+  if (await ensureIspSchema()) {
+    const pool = getSharedPool();
+    const { rows } = await pool.query(
+      `INSERT INTO isp_sector_freq_blacklist (sector_id, frequency_mhz, reason)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (sector_id, frequency_mhz) DO UPDATE SET reason = EXCLUDED.reason, created_at = NOW()
+       RETURNING *`,
+      [sectorId, freq, String(reason || '').slice(0, 240)]
+    );
+    return rows[0];
+  }
+  const existing = mem.blacklist.find((b) => b.sector_id === sectorId && b.frequency_mhz === freq);
+  if (existing) {
+    existing.reason = String(reason || '').slice(0, 240);
+    existing.created_at = new Date().toISOString();
+    return existing;
+  }
+  const row = {
+    id: mem.seqBlacklistId++,
+    sector_id: sectorId,
+    frequency_mhz: freq,
+    reason: String(reason || '').slice(0, 240),
+    created_at: new Date().toISOString()
+  };
+  mem.blacklist.unshift(row);
+  return row;
+}
+
+export async function listSectorBlacklist(sectorId = null) {
+  if (await ensureIspSchema()) {
+    const pool = getSharedPool();
+    if (sectorId) {
+      const { rows } = await pool.query(
+        'SELECT * FROM isp_sector_freq_blacklist WHERE sector_id = $1 ORDER BY created_at DESC',
+        [sectorId]
+      );
+      return rows;
+    }
+    const { rows } = await pool.query('SELECT * FROM isp_sector_freq_blacklist ORDER BY created_at DESC LIMIT 200');
+    return rows;
+  }
+  return sectorId ? mem.blacklist.filter((b) => b.sector_id === sectorId) : mem.blacklist.slice(0, 200);
+}
+
+export async function removeSectorBlacklistFreq(sectorId, frequencyMhz) {
+  const freq = Math.round(Number(frequencyMhz) || 0);
+  if (await ensureIspSchema()) {
+    const pool = getSharedPool();
+    const r = await pool.query(
+      'DELETE FROM isp_sector_freq_blacklist WHERE sector_id = $1 AND frequency_mhz = $2',
+      [sectorId, freq]
+    );
+    return r.rowCount > 0;
+  }
+  const idx = mem.blacklist.findIndex((b) => b.sector_id === sectorId && b.frequency_mhz === freq);
+  if (idx < 0) return false;
+  mem.blacklist.splice(idx, 1);
+  return true;
+}
+
+// ---------- Sector Change Audit Log & Rollback Records ----------
+export async function insertSectorChange(entry) {
+  if (await ensureIspSchema()) {
+    const pool = getSharedPool();
+    const { rows } = await pool.query(
+      `INSERT INTO isp_sector_changes (
+         sector_id, sector_name, action_type, setting_key, old_value, new_value,
+         command_text, status, auto_rollback, baseline_clients, returned_clients,
+         backup_taken, operator, detail
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+       RETURNING *`,
+      [
+        entry.sectorId,
+        entry.sectorName || entry.sectorId,
+        entry.actionType || 'setting_change',
+        entry.settingKey || null,
+        entry.oldValue != null ? String(entry.oldValue) : null,
+        entry.newValue != null ? String(entry.newValue) : null,
+        entry.commandText || null,
+        entry.status || 'pending_apply',
+        Boolean(entry.autoRollback),
+        Number(entry.baselineClients || 0),
+        Number(entry.returnedClients || 0),
+        Boolean(entry.backupTaken),
+        String(entry.operator || 'isp_admin').slice(0, 64),
+        entry.detail || null
+      ]
+    );
+    return rows[0];
+  }
+  const row = {
+    id: mem.seqSectorChangeId++,
+    sector_id: entry.sectorId,
+    sector_name: entry.sectorName || entry.sectorId,
+    action_type: entry.actionType || 'setting_change',
+    setting_key: entry.settingKey || null,
+    old_value: entry.oldValue != null ? String(entry.oldValue) : null,
+    new_value: entry.newValue != null ? String(entry.newValue) : null,
+    command_text: entry.commandText || null,
+    status: entry.status || 'pending_apply',
+    auto_rollback: Boolean(entry.autoRollback),
+    baseline_clients: Number(entry.baselineClients || 0),
+    returned_clients: Number(entry.returnedClients || 0),
+    backup_taken: Boolean(entry.backupTaken),
+    operator: String(entry.operator || 'isp_admin').slice(0, 64),
+    detail: entry.detail || null,
+    created_at: new Date().toISOString(),
+    resolved_at: null
+  };
+  mem.sectorChanges.unshift(row);
+  if (mem.sectorChanges.length > 300) mem.sectorChanges.length = 300;
+  return row;
+}
+
+export async function updateSectorChange(id, patch = {}) {
+  if (await ensureIspSchema()) {
+    const pool = getSharedPool();
+    const { rows } = await pool.query(
+      `UPDATE isp_sector_changes
+       SET status = COALESCE($2, status),
+           returned_clients = COALESCE($3, returned_clients),
+           detail = COALESCE($4, detail),
+           resolved_at = CASE WHEN $5::boolean THEN NOW() ELSE resolved_at END
+       WHERE id = $1
+       RETURNING *`,
+      [
+        id,
+        patch.status ?? null,
+        patch.returnedClients ?? null,
+        patch.detail ?? null,
+        Boolean(patch.resolved)
+      ]
+    );
+    return rows[0] || null;
+  }
+  const hit = mem.sectorChanges.find((c) => Number(c.id) === Number(id));
+  if (!hit) return null;
+  if (patch.status !== undefined) hit.status = patch.status;
+  if (patch.returnedClients !== undefined) hit.returned_clients = patch.returnedClients;
+  if (patch.detail !== undefined) hit.detail = patch.detail;
+  if (patch.resolved) hit.resolved_at = new Date().toISOString();
+  return hit;
+}
+
+export async function listSectorChanges(sectorId = null, limit = 60) {
+  const lim = Math.min(200, Math.max(1, Number(limit) || 60));
+  if (await ensureIspSchema()) {
+    const pool = getSharedPool();
+    if (sectorId) {
+      const { rows } = await pool.query(
+        'SELECT * FROM isp_sector_changes WHERE sector_id = $1 ORDER BY created_at DESC LIMIT $2',
+        [sectorId, lim]
+      );
+      return rows;
+    }
+    const { rows } = await pool.query('SELECT * FROM isp_sector_changes ORDER BY created_at DESC LIMIT $1', [lim]);
+    return rows;
+  }
+  const list = sectorId ? mem.sectorChanges.filter((c) => c.sector_id === sectorId) : mem.sectorChanges;
+  return list.slice(0, lim);
 }
