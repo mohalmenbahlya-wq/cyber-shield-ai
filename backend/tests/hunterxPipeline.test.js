@@ -5,7 +5,9 @@ import {
   validateAuthorizedScope,
   isUrlInAuthorizedScope,
   parseRobotsTxt,
-  isPathAllowedByRobots
+  isPathAllowedByRobots,
+  ResourceManagedHttpClient,
+  redactSensitiveEvidence
 } from '../src/services/hunterx/scopeAndHttp.js';
 import {
   ASSET_STATES,
@@ -198,6 +200,7 @@ test('Stage 3, 7 & 8: Tech detection, Verification Soft-404 filtering, and AI Co
           url: 'https://demo.example.org/',
           evidence: 'Content-Security-Policy header absent',
           evidenceSource: 'HTTP Headers',
+          safeVerification: 'curl -sI https://demo.example.org/ | grep -i content-security-policy',
           collectedAt: '2026-12-31T00:00:00Z',
           cweId: 'CWE-693',
           owaspId: 'A05:2021',
@@ -212,6 +215,7 @@ test('Stage 3, 7 & 8: Tech detection, Verification Soft-404 filtering, and AI Co
           url: 'https://demo.example.org/',
           evidence: 'Set-Cookie missing HttpOnly',
           evidenceSource: 'HTTP Headers',
+          safeVerification: 'curl -sI https://demo.example.org/ | grep -i set-cookie',
           collectedAt: '2026-12-31T00:00:00Z',
           cweId: 'CWE-614',
           owaspId: 'A07:2021',
@@ -289,7 +293,10 @@ test('Full 9-Stage HUNTER X Pipeline end-to-end against Local OWASP Juice Shop L
     assert.ok(run.verification.manualReview.some((f) => f.id.includes('hx-authz-unauth-admin-json')));
     assert.ok(run.verification.manualReview.some((f) => f.id === 'hx-xss-passive-indicators'));
 
-    // Every single verified/potential/manual item MUST carry evidence + source + UTC timestamp
+    // Every single verified/potential/manual item MUST carry evidence + source + UTC timestamp + audit trail recorded
+    assert.ok(Array.isArray(run.auditTrail) && run.auditTrail.length >= 5);
+    assert.equal(run.httpStats.readOnlyEnforced, true);
+    assert.equal(run.httpStats.strictHostOnly, true);
     for (const item of run.verification.allItems) {
       assert.ok(item.evidence && item.evidence.length > 5);
       assert.ok(item.evidenceSource);
@@ -299,10 +306,11 @@ test('Full 9-Stage HUNTER X Pipeline end-to-end against Local OWASP Juice Shop L
     // AI Correlation produced real risk chains
     assert.ok(run.correlation.riskChains.length >= 2);
 
-    // 11-Section Automated Report generated
+    // 11-Section Automated Report + Audit Trail generated
     assert.match(run.report.markdownReport, /Executive Summary/);
     assert.match(run.report.markdownReport, /Asset Inventory/);
-    assert.match(run.report.markdownReport, /Limitations & Blocked Assets/);
+    assert.match(run.report.markdownReport, /Limitations, Safety Guardrails & Blocked Assets/);
+    assert.match(run.report.markdownReport, /Per-Request Audit Trail/);
 
     // Persistence & Stage Re-Run work cleanly!
     const loaded = await getHunterXRun(run.runId);
@@ -343,4 +351,88 @@ test('WAF / CAPTCHA Gate halts probing cleanly and NEVER issues Confirmed findin
     server.close();
     if (prevDb !== undefined) process.env.DATABASE_URL = prevDb;
   }
+});
+
+test('6 Safety Guardrails: Read-only blocks POST/DELETE, exact-host scope lock blocks sibling subdomains, PII redactor masks secrets, Circuit Breaker trips on 5xx, and non-reproducible Confirmed is downgraded', async () => {
+  // 1. Strict Exact-Host Scope Lock (e.g., cybersec.esys.uomus.edu.iq ONLY — never expands to uomus.edu.iq or siblings!)
+  const exactScope = validateAuthorizedScope({
+    url: 'https://cybersec.esys.uomus.edu.iq/',
+    authorized: true,
+    strictHostOnly: true
+  });
+  assert.equal(isUrlInAuthorizedScope('https://cybersec.esys.uomus.edu.iq/login', exactScope), true);
+  assert.equal(isUrlInAuthorizedScope('https://esys.uomus.edu.iq/', exactScope), false);
+  assert.equal(isUrlInAuthorizedScope('https://uomus.edu.iq/', exactScope), false);
+  assert.equal(isUrlInAuthorizedScope('https://portal.uomus.edu.iq/', exactScope), false);
+
+  // 2. Read-only guard blocks POST/PUT/DELETE & logs to immutable audit trail
+  const labServer = http.createServer((_req, res) => {
+    res.writeHead(503, { 'Content-Type': 'text/plain' });
+    res.end('Service Unavailable');
+  });
+  await new Promise((r) => labServer.listen(0, '127.0.0.1', r));
+  try {
+    const port = labServer.address().port;
+    const labScope = validateAuthorizedScope({
+      url: `http://127.0.0.1:${port}/`,
+      authorized: true,
+      allowLocalLabForTests: true
+    });
+    const client = new ResourceManagedHttpClient(labScope, { minDelayMs: 0, maxConsecutive5xx: 2 });
+
+    const blockedPost = await client.request('/api/users', { method: 'POST' });
+    assert.equal(blockedPost.skipped, true);
+    assert.equal(blockedPost.reason, 'write_method_blocked');
+    const blockedDel = await client.request('/api/users/1', { method: 'DELETE' });
+    assert.equal(blockedDel.reason, 'write_method_blocked');
+    assert.equal(client.getStats().blockedWriteAttempts, 2);
+
+    // 3. Service-Impact Circuit Breaker trips after 2 consecutive 503 responses
+    await client.request('/a', { method: 'GET' });
+    assert.equal(client.circuitTripped, false);
+    await client.request('/b', { method: 'GET' });
+    assert.equal(client.circuitTripped, true);
+    assert.equal(client.halted, true);
+
+    const afterTrip = await client.request('/c', { method: 'GET' });
+    assert.equal(afterTrip.skipped, true);
+    assert.equal(afterTrip.reason, 'halted');
+    assert.equal(client.getAuditLog().length, 5);
+  } finally {
+    labServer.close();
+  }
+
+  // 4. Secret / PII Redactor masks JWTs, Bearer tokens, passwords & cookie values
+  const redacted = redactSensitiveEvidence(
+    'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abc12345 | password=MySecret123 | Set-Cookie: session=tok999; HttpOnly'
+  );
+  assert.doesNotMatch(redacted, /MySecret123/);
+  assert.doesNotMatch(redacted, /tok999/);
+  assert.match(redacted, /\[REDACTED/);
+
+  // 5. Reproducible-Evidence Gate downgrades Confirmed without safeVerification
+  const v = runStage7Verification(
+    {
+      rawCandidates: [
+        {
+          id: 'hx-unreproducible-claim',
+          moduleId: 'http_headers',
+          title: { en: 'Unverified Claim', ar: 'ادعاء بدون خطوة تحقق' },
+          severity: 'High',
+          suggestedClassification: 'Confirmed',
+          url: 'https://cybersec.esys.uomus.edu.iq/',
+          evidence: 'Some observation without reproduction steps',
+          evidenceSource: 'Test',
+          safeVerification: '',
+          collectedAt: '2026-12-31T00:00:00Z',
+          cweId: 'CWE-693',
+          owaspId: 'A05:2021',
+          cvssScore: 7.5
+        }
+      ]
+    },
+    { primaryGate: { state: ASSET_STATES.ACCESSIBLE, shouldHaltProbing: false, allowConfirmedFindings: true } }
+  );
+  assert.equal(v.counts.confirmed, 0);
+  assert.equal(v.counts.needsManualReview, 1);
 });

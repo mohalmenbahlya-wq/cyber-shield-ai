@@ -1,5 +1,6 @@
 import { OWASP_TOP_10_2021 } from '../enterpriseAuditEngine.js';
 import { runCyberShieldAiChat } from '../aiEngine.js';
+import { redactSensitiveEvidence } from './scopeAndHttp.js';
 
 // =========================================================================
 // HUNTER X — Stages 7, 8 & 9:
@@ -28,8 +29,10 @@ export function runStage7Verification(securityOutput, statusGateOutput) {
     const verificationLog = [];
     verificationLog.push(`Detected by module '${c.moduleId}' at ${c.collectedAt}`);
 
-    // Step 1: Evidence Presence Check
-    const hasEvidence = Boolean(c.evidence && String(c.evidence).trim().length >= 8 && c.evidenceSource);
+    // Step 1: Evidence & Reproducibility Presence Check (Guardrail #6)
+    const sanitizedEvidence = redactSensitiveEvidence(c.evidence || '');
+    const hasEvidence = Boolean(sanitizedEvidence.trim().length >= 8 && c.evidenceSource);
+    const hasReproducibleSteps = Boolean(c.safeVerification && String(c.safeVerification).trim().length >= 6);
     let finalClass = c.suggestedClassification || CLASSIFICATIONS.POTENTIAL;
     let confidenceScore = 50;
 
@@ -42,6 +45,10 @@ export function runStage7Verification(securityOutput, statusGateOutput) {
       finalClass = CLASSIFICATIONS.NEEDS_MANUAL_REVIEW;
       confidenceScore = 20;
       verificationLog.push('Insufficient technical evidence → downgraded to Needs Manual Review.');
+    } else if (finalClass === CLASSIFICATIONS.CONFIRMED && !hasReproducibleSteps) {
+      finalClass = CLASSIFICATIONS.NEEDS_MANUAL_REVIEW;
+      confidenceScore = 40;
+      verificationLog.push('Missing reproducible verification step → downgraded from Confirmed to Needs Manual Review.');
     } else if (primaryBlocked && finalClass === CLASSIFICATIONS.CONFIRMED && c.moduleId !== 'dns_email_authenticity') {
       // Never issue Confirmed findings when target is blocked by WAF / 429 / CAPTCHA!
       finalClass = CLASSIFICATIONS.NEEDS_MANUAL_REVIEW;
@@ -97,7 +104,7 @@ export function runStage7Verification(securityOutput, statusGateOutput) {
       owaspId: owaspObj.id,
       owaspLabelEn: `${owaspObj.id}: ${owaspObj.nameEn}`,
       owaspLabelAr: `${owaspObj.id}: ${owaspObj.nameAr}`,
-      evidence: c.evidence,
+      evidence: sanitizedEvidence,
       evidenceSource: c.evidenceSource,
       collectedAt: c.collectedAt,
       impactEn: c.impact?.en || '',
@@ -340,11 +347,13 @@ Risk Chains: ${JSON.stringify(riskChains.map((c) => c.titleEn))}`;
 // Stage 9: Automated 11-Section Executive & Technical Reporting Engine
 export function runStage9Reporting(runContext) {
   const startedAt = new Date().toISOString();
-  const { scope, httpStats, discovery, dns, tech, statusGate, surface, security, verification, correlation } = runContext;
+  const { scope, httpStats, auditTrail = [], discovery, dns, tech, statusGate, surface, security, verification, correlation } = runContext;
 
   const limitations = [
-    'Strictly passive and non-destructive assessment within the authorized scope only.',
-    'Zero exploitation payloads (no SQLi/XSS active injection), zero authentication bypass, zero credential brute-force, and zero private file downloads.',
+    'Strictly passive, read-only (GET/HEAD/OPTIONS only) and non-destructive assessment within the authorized scope only.',
+    'Zero data modification or deletion, zero password/credential guessing, zero private user data extraction, and automatic secret/token redaction in evidence.',
+    `Strict Exact-Host Scope Lock: ${scope.strictHostOnly !== false ? `ENABLED (${scope.hostname} only — sibling/parent subdomains not probed)` : `Root domain (${scope.rootDomain})`}.`,
+    'Service-Impact Circuit Breaker active: automatically halts on HTTP 429, consecutive 5xx/timeouts, or sustained latency spikes.',
     'DKIM selectors are domain-specific; absence of common selectors does not prove DKIM is unconfigured.'
   ];
   if (httpStats?.skippedByRobotsCount > 0) {
@@ -447,11 +456,17 @@ export function runStage9Reporting(runContext) {
       : ['- No multi-finding risk chains identified.']),
     '',
     '---',
-    '## 9. Limitations & Blocked Assets',
+    '## 9. Limitations, Safety Guardrails & Blocked Assets',
     ...limitations.map((l) => `- ${l}`),
     ...(blockedAssets.length
       ? ['', '### Blocked / Skipped Assets', ...blockedAssets.map((b) => `- \`${b.url}\` — **${b.state}**: ${b.reason}`)]
-      : [])
+      : []),
+    '',
+    '---',
+    `## 10. Per-Request Audit Trail (${auditTrail.length} logged event(s))`,
+    ...(auditTrail.length
+      ? auditTrail.slice(0, 40).map((e) => `- #${e.seq} \`${e.timestamp}\` | \`${e.method}\` \`${e.url}\` → HTTP ${e.status} (${e.latencyMs}ms) | **${e.outcome}**${e.reason ? ` — ${e.reason}` : ''}`)
+      : ['- No HTTP requests logged.'])
   ].join('\n');
 
   return {
@@ -484,7 +499,8 @@ export function runStage9Reporting(runContext) {
       prioritizedRemediation: correlation?.prioritizedActions || [],
       dnsForensics: dns?.dnsEmailAudit || null,
       limitations,
-      blockedAssets
+      blockedAssets,
+      auditTrail
     },
     markdownReport: md
   };

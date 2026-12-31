@@ -43,8 +43,16 @@ export async function runStage1Discovery(scope, httpClient) {
   });
 
   // 2. Passive Certificate Transparency Subdomain Discovery (zero traffic to target!)
+  // Guardrail #4: When strictHostOnly is enabled (default), NEVER expand active probing into sibling/parent subdomains!
   let ctResult = { queried: false, rootDomain: scope.rootDomain, subdomains: [], note: '' };
-  if (!scope.isLocalLab) {
+  if (scope.strictHostOnly !== false && !scope.isLocalLab) {
+    ctResult = {
+      queried: false,
+      rootDomain: scope.hostname,
+      subdomains: [],
+      note: `Strict Exact-Host Scope Lock active (${scope.hostname} only) — sibling/parent subdomain expansion disabled.`
+    };
+  } else if (!scope.isLocalLab) {
     ctResult = await fetchPassiveSubdomainsCt(scope.hostname);
     const scopedSubs = (ctResult.subdomains || [])
       .filter((sub) => sub !== scope.hostname && isHostInAuthorizedScope(sub, scope))

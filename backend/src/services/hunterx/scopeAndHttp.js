@@ -7,6 +7,8 @@ import { assertValidPublicHttpsTarget, isSharedPaasHostname } from '../websiteSc
 // Strictly defensive, non-destructive, rate-limited, same-scope enforced.
 // =========================================================================
 
+export const ALLOWED_READ_ONLY_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
 export const DEFAULT_RESOURCE_POLICY = {
   maxRequests: 28,
   maxConcurrency: 2,
@@ -15,8 +17,26 @@ export const DEFAULT_RESOURCE_POLICY = {
   maxBodyBytes: 180 * 1024,
   respectRobotsTxt: true,
   haltOnRateLimitOrWaf: true,
+  strictHostOnly: true,
+  readOnlyEnforced: true,
+  maxConsecutive5xx: 2,
+  maxLatencyMs: 5000,
   userAgent: 'CyberShieldAI-HunterX-DefensiveAuditor/2.0'
 };
+
+export function redactSensitiveEvidence(input) {
+  let text = String(input || '');
+  if (!text) return '';
+  // Mask JWTs
+  text = text.replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\b/g, '[REDACTED_JWT]');
+  // Mask Authorization Bearer / Basic credentials
+  text = text.replace(/(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [REDACTED_TOKEN]');
+  // Mask key=value secret/password/token patterns
+  text = text.replace(/\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token)\s*[:=]\s*["']?[^"'\s;,&]{3,}["']?/gi, '$1=[REDACTED]');
+  // Mask Set-Cookie raw values while preserving cookie names and security flags
+  text = text.replace(/(Set-Cookie:\s*[A-Za-z0-9_.-]+=)([^;\r\n]+)/gi, '$1[REDACTED]');
+  return text;
+}
 
 function getRootDomain(hostname) {
   const parts = String(hostname || '').toLowerCase().split('.').filter(Boolean);
@@ -29,7 +49,13 @@ function getRootDomain(hostname) {
   return lastTwo;
 }
 
-export function validateAuthorizedScope({ url, authorized, allowLocalLabForTests = false }) {
+export function validateAuthorizedScope({
+  url,
+  authorized,
+  strictHostOnly = true,
+  allowedSubdomains = [],
+  allowLocalLabForTests = false
+}) {
   if (authorized !== true) {
     const err = new Error('Explicit written authorization confirmation is required before starting HUNTER X.');
     err.statusCode = 400;
@@ -43,6 +69,10 @@ export function validateAuthorizedScope({ url, authorized, allowLocalLabForTests
     throw err;
   }
 
+  const normalizedAllowlist = [...new Set((Array.isArray(allowedSubdomains) ? allowedSubdomains : [])
+    .map((h) => String(h || '').trim().toLowerCase().replace(/\.+$/, ''))
+    .filter(Boolean))];
+
   // Only programmatic local lab tests may target loopback HTTP; public API always enforces public HTTPS + SSRF defense
   if (allowLocalLabForTests && /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(trimmed)) {
     const parsed = new URL(trimmed);
@@ -55,6 +85,8 @@ export function validateAuthorizedScope({ url, authorized, allowLocalLabForTests
       protocol: parsed.protocol,
       rootDomain: parsed.hostname.toLowerCase(),
       sharedPaasSuffix: null,
+      strictHostOnly: true,
+      allowedSubdomains: normalizedAllowlist,
       isLocalLab: true
     };
   }
@@ -71,6 +103,8 @@ export function validateAuthorizedScope({ url, authorized, allowLocalLabForTests
     protocol: 'https:',
     rootDomain,
     sharedPaasSuffix,
+    strictHostOnly: strictHostOnly !== false,
+    allowedSubdomains: normalizedAllowlist,
     isLocalLab: false
   };
 }
@@ -79,7 +113,10 @@ export function isHostInAuthorizedScope(candidateHost, scope) {
   const h = String(candidateHost || '').toLowerCase().replace(/\.+$/, '');
   if (!h || !scope?.hostname) return false;
   if (h === scope.hostname) return true;
+  if (Array.isArray(scope.allowedSubdomains) && scope.allowedSubdomains.includes(h)) return true;
   if (scope.isLocalLab) return h === scope.hostname;
+  // Strict exact-host lock (default) prevents expanding scans into unauthorized subdomains!
+  if (scope.strictHostOnly !== false) return false;
   // On shared PaaS (*.onrender.com, *.herokuapp.com), NEVER expand scope to sibling tenants!
   if (scope.sharedPaasSuffix) return h === scope.hostname;
   return h === scope.rootDomain || h.endsWith(`.${scope.rootDomain}`);
@@ -191,23 +228,44 @@ export async function resolveAuthorizedHostIps(hostname, scope) {
 export class ResourceManagedHttpClient {
   constructor(scope, policyOverrides = {}) {
     this.scope = scope;
-    this.policy = { ...DEFAULT_RESOURCE_POLICY, ...policyOverrides };
+    this.policy = { ...DEFAULT_RESOURCE_POLICY, ...policyOverrides, readOnlyEnforced: true };
     this.requestsSent = 0;
     this.skippedOutOfScope = [];
     this.skippedByRobots = [];
+    this.blockedWriteAttempts = 0;
     this.halted = false;
     this.haltReason = null;
+    this.circuitTripped = false;
+    this.baselineRttMs = null;
+    this.consecutiveServerErrors = 0;
+    this.consecutiveSlowResponses = 0;
     this.lastRequestAt = 0;
     this.robotsPolicy = null;
+    this.auditLog = [];
   }
 
   setRobotsPolicy(robotsPolicy) {
     this.robotsPolicy = robotsPolicy;
   }
 
-  halt(reason) {
+  halt(reason, { circuitBreaker = false } = {}) {
     this.halted = true;
     this.haltReason = reason;
+    if (circuitBreaker) this.circuitTripped = true;
+  }
+
+  recordAudit({ method, url, status = 0, latencyMs = 0, outcome, reason = '' }) {
+    if (this.auditLog.length >= 250) return;
+    this.auditLog.push({
+      seq: this.auditLog.length + 1,
+      timestamp: new Date().toISOString(),
+      method: String(method || 'GET').toUpperCase(),
+      url: String(url || ''),
+      status: Number(status || 0),
+      latencyMs: Number(latencyMs || 0),
+      outcome,
+      reason
+    });
   }
 
   getStats() {
@@ -217,34 +275,83 @@ export class ResourceManagedHttpClient {
       maxConcurrency: this.policy.maxConcurrency,
       minDelayMs: this.policy.minDelayMs,
       respectRobotsTxt: this.policy.respectRobotsTxt,
+      strictHostOnly: this.scope?.strictHostOnly !== false,
+      readOnlyEnforced: true,
+      noCredentialGuessing: true,
+      blockedWriteAttempts: this.blockedWriteAttempts,
       halted: this.halted,
       haltReason: this.haltReason,
+      circuitTripped: this.circuitTripped,
+      baselineRttMs: this.baselineRttMs,
+      consecutiveServerErrors: this.consecutiveServerErrors,
       skippedOutOfScopeCount: this.skippedOutOfScope.length,
       skippedByRobotsCount: this.skippedByRobots.length,
-      skippedByRobots: this.skippedByRobots.slice(0, 20)
+      skippedByRobots: this.skippedByRobots.slice(0, 20),
+      auditLogCount: this.auditLog.length
     };
+  }
+
+  getAuditLog() {
+    return this.auditLog.slice();
   }
 
   async request(targetPathOrUrl, { method = 'GET', readBody = true, bypassRobots = false, headers = {} } = {}) {
     const resolvedUrl = new URL(targetPathOrUrl, this.scope.targetUrl).toString();
     const parsed = new URL(resolvedUrl);
+    const upperMethod = String(method || 'GET').toUpperCase();
+
+    // Guardrail #2 & #3: Strictly Read-Only (GET/HEAD/OPTIONS only — never modify/delete data or submit credentials!)
+    if (!ALLOWED_READ_ONLY_METHODS.has(upperMethod)) {
+      this.blockedWriteAttempts += 1;
+      this.recordAudit({
+        method: upperMethod,
+        url: resolvedUrl,
+        outcome: 'blocked_guardrail',
+        reason: `Non-read-only HTTP method '${upperMethod}' blocked by Read-Only & No-Data-Modification guardrail.`
+      });
+      return { ok: false, skipped: true, reason: 'write_method_blocked', url: resolvedUrl, status: 0, headers: {}, body: '' };
+    }
 
     if (!isUrlInAuthorizedScope(resolvedUrl, this.scope)) {
       this.skippedOutOfScope.push(resolvedUrl);
+      this.recordAudit({
+        method: upperMethod,
+        url: resolvedUrl,
+        outcome: 'skipped_scope',
+        reason: 'Host is outside strict authorized scope.'
+      });
       return { ok: false, skipped: true, reason: 'out_of_scope', url: resolvedUrl, status: 0, headers: {}, body: '' };
     }
 
     if (this.halted) {
+      this.recordAudit({
+        method: upperMethod,
+        url: resolvedUrl,
+        outcome: 'skipped_halted',
+        reason: this.haltReason || 'Pipeline halted.'
+      });
       return { ok: false, skipped: true, reason: 'halted', haltReason: this.haltReason, url: resolvedUrl, status: 0, headers: {}, body: '' };
     }
 
     if (this.policy.respectRobotsTxt && !bypassRobots && this.robotsPolicy && !isPathAllowedByRobots(parsed.pathname, this.robotsPolicy)) {
       this.skippedByRobots.push(parsed.pathname);
+      this.recordAudit({
+        method: upperMethod,
+        url: resolvedUrl,
+        outcome: 'skipped_robots',
+        reason: 'Disallowed by robots.txt (respected).'
+      });
       return { ok: false, skipped: true, reason: 'robots_disallowed', url: resolvedUrl, status: 0, headers: {}, body: '' };
     }
 
     if (this.requestsSent >= this.policy.maxRequests) {
       this.halt(`Request budget limit reached (${this.policy.maxRequests} requests).`);
+      this.recordAudit({
+        method: upperMethod,
+        url: resolvedUrl,
+        outcome: 'skipped_budget',
+        reason: this.haltReason
+      });
       return { ok: false, skipped: true, reason: 'budget_exhausted', url: resolvedUrl, status: 0, headers: {}, body: '' };
     }
 
@@ -260,7 +367,7 @@ export class ResourceManagedHttpClient {
 
     try {
       const res = await fetch(resolvedUrl, {
-        method,
+        method: upperMethod,
         redirect: 'manual',
         headers: {
           'User-Agent': this.policy.userAgent,
@@ -269,6 +376,11 @@ export class ResourceManagedHttpClient {
         },
         signal: AbortSignal.timeout(this.policy.requestTimeoutMs)
       });
+
+      const latencyMs = Date.now() - startedAt;
+      if (this.baselineRttMs === null && res.status > 0 && res.status < 500) {
+        this.baselineRttMs = Math.max(1, latencyMs);
+      }
 
       const responseHeaders = {};
       res.headers.forEach((v, k) => {
@@ -279,7 +391,7 @@ export class ResourceManagedHttpClient {
         : (res.headers.get('set-cookie') ? [res.headers.get('set-cookie')] : []);
 
       let body = '';
-      if (readBody && method !== 'HEAD') {
+      if (readBody && upperMethod !== 'HEAD') {
         try {
           const text = await res.text();
           body = text.slice(0, this.policy.maxBodyBytes);
@@ -290,36 +402,89 @@ export class ResourceManagedHttpClient {
         res.body?.cancel?.().catch(() => {});
       }
 
+      // Guardrail #1: Service-Impact Circuit Breaker (consecutive 5xx, 429, or severe latency degradation)
+      if (res.status === 429) {
+        this.halt('Service-Impact Circuit Breaker tripped: HTTP 429 Rate Limited received.', { circuitBreaker: true });
+      } else if (res.status >= 500) {
+        this.consecutiveServerErrors += 1;
+        if (this.consecutiveServerErrors >= this.policy.maxConsecutive5xx) {
+          this.halt(
+            `Service-Impact Circuit Breaker tripped: ${this.consecutiveServerErrors} consecutive HTTP 5xx server errors detected.`,
+            { circuitBreaker: true }
+          );
+        }
+      } else {
+        this.consecutiveServerErrors = 0;
+      }
+
+      const latencyThreshold = Math.max(this.policy.maxLatencyMs, (this.baselineRttMs || 250) * 4);
+      if (latencyMs >= latencyThreshold) {
+        this.consecutiveSlowResponses += 1;
+        if (this.consecutiveSlowResponses >= 2) {
+          this.halt(
+            `Service-Impact Circuit Breaker tripped: sustained latency spike (${latencyMs}ms vs baseline ${this.baselineRttMs || 0}ms).`,
+            { circuitBreaker: true }
+          );
+        }
+      } else {
+        this.consecutiveSlowResponses = 0;
+      }
+
+      this.recordAudit({
+        method: upperMethod,
+        url: resolvedUrl,
+        status: res.status,
+        latencyMs,
+        outcome: this.circuitTripped ? 'circuit_breaker_halted' : 'executed',
+        reason: this.circuitTripped ? this.haltReason : `HTTP ${res.status}`
+      });
+
       return {
         ok: true,
         skipped: false,
         url: resolvedUrl,
         pathname: parsed.pathname,
-        method,
+        method: upperMethod,
         status: res.status,
         headers: responseHeaders,
         setCookies,
         body,
         contentType: (responseHeaders['content-type'] || '').toLowerCase(),
         contentLength: body.length || Number(responseHeaders['content-length'] || 0),
-        responseTimeMs: Date.now() - startedAt,
+        responseTimeMs: latencyMs,
         observedAt: new Date().toISOString()
       };
     } catch (err) {
+      const latencyMs = Date.now() - startedAt;
+      this.consecutiveServerErrors += 1;
+      if (this.consecutiveServerErrors >= this.policy.maxConsecutive5xx) {
+        this.halt(
+          `Service-Impact Circuit Breaker tripped: ${this.consecutiveServerErrors} consecutive network/timeout errors (${err.message}).`,
+          { circuitBreaker: true }
+        );
+      }
+      this.recordAudit({
+        method: upperMethod,
+        url: resolvedUrl,
+        status: 0,
+        latencyMs,
+        outcome: this.circuitTripped ? 'circuit_breaker_halted' : 'network_error',
+        reason: err.message || 'Network request failed'
+      });
       return {
         ok: false,
         skipped: false,
         error: err.message || 'Network request failed',
         url: resolvedUrl,
         pathname: parsed.pathname,
-        method,
+        method: upperMethod,
         status: 0,
         headers: {},
         setCookies: [],
         body: '',
         contentType: '',
         contentLength: 0,
-        responseTimeMs: Date.now() - startedAt,
+        responseTimeMs: latencyMs,
         observedAt: new Date().toISOString()
       };
     }

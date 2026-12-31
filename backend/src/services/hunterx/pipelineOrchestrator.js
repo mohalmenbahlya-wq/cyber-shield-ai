@@ -112,6 +112,7 @@ function sanitizeRunForPublic(run) {
     completedAt: run.completedAt,
     stages: run.stages,
     httpStats: run.httpStats,
+    auditTrail: run.auditTrail || [],
     discovery: run.outputs.discovery
       ? {
           rootDomain: run.outputs.discovery.rootDomain,
@@ -307,6 +308,7 @@ async function executeStageById(stageId, run, httpClient, options = {}) {
         const out = runStage9Reporting({
           scope: run.scope,
           httpStats: httpClient.getStats(),
+          auditTrail: httpClient.getAuditLog(),
           discovery: run.outputs.discovery,
           dns: run.outputs.dns_validation,
           tech: run.outputs.tech_detection,
@@ -317,7 +319,7 @@ async function executeStageById(stageId, run, httpClient, options = {}) {
           correlation: run.outputs.ai_correlation
         });
         run.outputs.reporting = out;
-        stageRec.summary = '11-section executive & technical report ready';
+        stageRec.summary = `Report ready • ${httpClient.getAuditLog().length} audited event(s)`;
         break;
       }
       default:
@@ -343,14 +345,25 @@ export async function runHunterXPipeline({
   enableAiNarrative = false,
   allowLocalLabForTests = false
 } = {}) {
-  const scope = validateAuthorizedScope({ url, authorized, allowLocalLabForTests });
+  const strictHostOnly = policy.strictHostOnly !== false;
+  const scope = validateAuthorizedScope({
+    url,
+    authorized,
+    strictHostOnly,
+    allowedSubdomains: policy.allowedSubdomains || [],
+    allowLocalLabForTests
+  });
   const mergedPolicy = {
     ...DEFAULT_RESOURCE_POLICY,
     maxRequests: Math.min(40, Math.max(6, Number(policy.maxRequests) || DEFAULT_RESOURCE_POLICY.maxRequests)),
     maxConcurrency: Math.min(4, Math.max(1, Number(policy.maxConcurrency) || DEFAULT_RESOURCE_POLICY.maxConcurrency)),
     minDelayMs: Math.min(1000, Math.max(0, policy.minDelayMs !== undefined ? Number(policy.minDelayMs) : DEFAULT_RESOURCE_POLICY.minDelayMs)),
+    maxConsecutive5xx: Math.min(5, Math.max(1, Number(policy.maxConsecutive5xx) || DEFAULT_RESOURCE_POLICY.maxConsecutive5xx)),
+    maxLatencyMs: Math.min(15000, Math.max(1000, Number(policy.maxLatencyMs) || DEFAULT_RESOURCE_POLICY.maxLatencyMs)),
     respectRobotsTxt: policy.respectRobotsTxt !== false,
-    haltOnRateLimitOrWaf: policy.haltOnRateLimitOrWaf !== false
+    haltOnRateLimitOrWaf: policy.haltOnRateLimitOrWaf !== false,
+    strictHostOnly,
+    readOnlyEnforced: true
   };
 
   const httpClient = new ResourceManagedHttpClient(scope, mergedPolicy);
@@ -372,6 +385,7 @@ export async function runHunterXPipeline({
     completedAt: null,
     primaryResponse: null,
     httpStats: httpClient.getStats(),
+    auditTrail: [],
     stages: PIPELINE_STAGES.map((s) => ({
       ...s,
       status: 'pending',
@@ -389,13 +403,19 @@ export async function runHunterXPipeline({
       const stage = PIPELINE_STAGES[i];
       await executeStageById(stage.id, run, httpClient, { enableAiNarrative });
       run.httpStats = httpClient.getStats();
+      run.auditTrail = httpClient.getAuditLog();
       run.progress = Math.round(((i + 1) / PIPELINE_STAGES.length) * 100);
     }
-    run.status = httpClient.halted && run.outputs.status_gate?.primaryGate?.shouldHaltProbing ? 'halted_by_gate' : 'completed';
+    run.status = httpClient.circuitTripped
+      ? 'halted_service_impact'
+      : httpClient.halted && run.outputs.status_gate?.primaryGate?.shouldHaltProbing
+        ? 'halted_by_gate'
+        : 'completed';
     run.completedAt = new Date().toISOString();
   } catch (err) {
     run.status = 'failed';
     run.error = err.message;
+    run.auditTrail = httpClient.getAuditLog();
     run.completedAt = new Date().toISOString();
     await persistRun(run);
     throw err;

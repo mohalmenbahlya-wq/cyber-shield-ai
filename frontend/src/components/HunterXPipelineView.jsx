@@ -59,6 +59,7 @@ export function HunterXPipelineView() {
   const [url, setUrl] = useState('https://uomus.edu.iq/');
   const [authorized, setAuthorized] = useState(false);
   const [respectRobotsTxt, setRespectRobotsTxt] = useState(true);
+  const [strictHostOnly, setStrictHostOnly] = useState(true);
   const [maxRequests, setMaxRequests] = useState(24);
   const [enableAiNarrative, setEnableAiNarrative] = useState(true);
 
@@ -94,7 +95,7 @@ export function HunterXPipelineView() {
         url: url.trim(),
         authorized: true,
         enableAiNarrative,
-        policy: { respectRobotsTxt, maxRequests: Number(maxRequests) || 24 }
+        policy: { respectRobotsTxt, strictHostOnly, maxRequests: Number(maxRequests) || 24 }
       });
       setRun(res.run);
       setActiveTab('overview');
@@ -201,6 +202,16 @@ export function HunterXPipelineView() {
           <label className="inline-flex items-center gap-1.5 cursor-pointer">
             <input
               type="checkbox"
+              checked={strictHostOnly}
+              onChange={(e) => setStrictHostOnly(e.target.checked)}
+              className="accent-[#38D9FF]"
+            />
+            <span>{isAr ? 'قفل النطاق الدقيق (منع التوسع للفرعية)' : 'Strict Exact-Host Lock'}</span>
+          </label>
+
+          <label className="inline-flex items-center gap-1.5 cursor-pointer">
+            <input
+              type="checkbox"
               checked={respectRobotsTxt}
               onChange={(e) => setRespectRobotsTxt(e.target.checked)}
               className="accent-[#38D9FF]"
@@ -229,6 +240,24 @@ export function HunterXPipelineView() {
               className="w-16 px-2 py-1 rounded-lg bg-slate-100 dark:bg-black/40 border border-slate-300 dark:border-white/15 text-center"
             />
           </label>
+        </div>
+
+        {/* Enforced Safety Guardrails Banner */}
+        <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-200/70 dark:border-white/[0.07] font-mono text-[10px]">
+          {[
+            isAr ? 'قراءة فقط (GET/HEAD/OPTIONS)' : 'Read-Only Enforced',
+            isAr ? 'إيقاف تلقائي عند تأثر الخدمة (Circuit Breaker)' : 'Service-Impact Circuit Breaker',
+            isAr ? 'منع تخمين كلمات المرور وسحب البيانات' : 'No Credential Guessing / No PII',
+            isAr ? 'تسجيل كل اختبار (Audit Trail)' : 'Full Per-Request Audit Trail',
+            isAr ? 'لا Confirmed بدون دليل قابل للإعادة' : 'Reproducible-Evidence Gate'
+          ].map((badge, i) => (
+            <span
+              key={i}
+              className="px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-300"
+            >
+              ✓ {badge}
+            </span>
+          ))}
         </div>
 
         {error && (
@@ -313,6 +342,7 @@ export function HunterXPipelineView() {
                 { id: 'assets', labelAr: `الأصول وسطح الهجوم (${run.surface?.endpoints?.length || 0})`, labelEn: `Assets & Surface (${run.surface?.endpoints?.length || 0})` },
                 { id: 'findings', labelAr: `النتائج والتحقق (${allItems.length})`, labelEn: `Findings & Evidence (${allItems.length})` },
                 { id: 'dns', labelAr: 'أدلة DNS', labelEn: 'DNS Forensics' },
+                { id: 'audit', labelAr: `سجل الاختبارات (${(run.auditTrail || []).length})`, labelEn: `Audit Trail (${(run.auditTrail || []).length})` },
                 { id: 'report', labelAr: 'التقرير الآلي الشامل', labelEn: 'Full 11-Section Report' }
               ].map((t) => (
                 <button
@@ -588,7 +618,49 @@ export function HunterXPipelineView() {
             </div>
           )}
 
-          {/* TAB 5: FULL 11-SECTION AUTOMATED REPORT */}
+          {/* TAB 5: IMMUTABLE PER-REQUEST AUDIT TRAIL */}
+          {activeTab === 'audit' && (
+            <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/95 dark:bg-[#071019] p-5 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-[#38D9FF]">
+                  {isAr ? 'سجل التدقيق الكامل لكل طلب واختبار (Immutable Audit Trail)' : 'Per-Request & Guardrail Audit Trail'}
+                </span>
+                <span className="font-mono text-[10px] text-slate-500" dir="ltr">
+                  Baseline RTT: {run.httpStats?.baselineRttMs ?? '—'}ms • Circuit Breaker: {run.httpStats?.circuitTripped ? 'TRIPPED' : 'ARMED'} • Blocked Writes: {run.httpStats?.blockedWriteAttempts || 0}
+                </span>
+              </div>
+              <div className="overflow-x-auto max-h-96" dir="ltr">
+                <table className="w-full text-left font-mono text-[11px]">
+                  <thead>
+                    <tr className="text-slate-500 border-b border-white/10">
+                      <th className="py-1.5 pe-2">#</th>
+                      <th className="py-1.5 pe-2">Time (UTC)</th>
+                      <th className="py-1.5 pe-2">Method</th>
+                      <th className="py-1.5 pe-2">URL</th>
+                      <th className="py-1.5 pe-2">HTTP</th>
+                      <th className="py-1.5 pe-2">RTT</th>
+                      <th className="py-1.5">Outcome</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.06]">
+                    {(run.auditTrail || []).map((ev) => (
+                      <tr key={ev.seq} className="text-slate-700 dark:text-slate-300">
+                        <td className="py-1.5 pe-2">{ev.seq}</td>
+                        <td className="py-1.5 pe-2">{ev.timestamp}</td>
+                        <td className="py-1.5 pe-2 font-bold">{ev.method}</td>
+                        <td className="py-1.5 pe-2 break-all">{ev.url}</td>
+                        <td className="py-1.5 pe-2">{ev.status || '—'}</td>
+                        <td className="py-1.5 pe-2">{ev.latencyMs}ms</td>
+                        <td className="py-1.5">{ev.outcome}{ev.reason ? ` (${ev.reason})` : ''}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 6: FULL 11-SECTION AUTOMATED REPORT */}
           {activeTab === 'report' && (
             <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/95 dark:bg-[#071019] p-5 space-y-3">
               <div className="text-xs font-bold text-[#38D9FF]">
