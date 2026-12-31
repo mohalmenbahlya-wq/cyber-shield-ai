@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowUp, Cpu, Clock, Zap, Thermometer, Radio, WifiOff, TrendingUp, Network, CalendarDays } from 'lucide-react';
+import { ArrowDown, ArrowUp, Cpu, Clock, Zap, Thermometer, Radio, WifiOff, TrendingUp, Network, CalendarDays, ShieldCheck, ShieldAlert, Activity } from 'lucide-react';
 
 export function formatBps(bps = 0) {
   const n = Math.max(0, Number(bps) || 0);
@@ -456,6 +456,143 @@ export function MikroTikRackHeroCard({
           <span className="font-mono font-bold text-[#38D9FF]">
             {connected ? (telemetry?.activeConnections || 0).toLocaleString() : '—'}
           </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// =========================================================================
+// SERVER HEALTH STATUS CARD (أخضر ممتاز • أزرق متوسط • أحمر خطرة)
+// =========================================================================
+export function ServerHealthStatusCard({
+  connected = false,
+  telemetry = null,
+  cyberDefense = null,
+  isAr = true
+}) {
+  const cpu = connected ? Number(telemetry?.cpuLoad ?? 0) : 0;
+  const ramFree = connected ? Number(telemetry?.ramFreePct ?? 0) : 0;
+  const ramUsedPct = connected && telemetry?.ramTotalBytes > 0 ? Math.max(0, 100 - ramFree) : 0;
+  const score = connected ? Number(telemetry?.healthScore ?? 0) : 0;
+  const w1Up = Boolean(telemetry?.wan1Up);
+  const w2Up = Boolean(telemetry?.wan2Up);
+  const ddos = Boolean(cyberDefense?.ddosSuspected);
+
+  // Strict 3-tier color system requested by user:
+  // Red (Danger): offline, CPU >= 85%, RAM free < 12%, both WANs down, DDoS flood, or score < 55
+  // Blue (Moderate): CPU 65..84%, one WAN down, RAM free 12..22%, or score 55..79
+  // Green (Excellent): score >= 80, CPU < 65%, both WANs UP, no DDoS
+  let level = 'excellent'; // excellent | moderate | danger
+  let reasonAr = 'كل مؤشرات السيرفر ممتازة ومستقرة بدون ضغط غير طبيعي.';
+  let reasonEn = 'All router metrics are healthy and operating smoothly.';
+
+  if (!connected) {
+    level = 'danger';
+    reasonAr = 'السيرفر غير متصل حالياً — بانتظار قراءة من MikroTik RB2011.';
+    reasonEn = 'Router is offline — awaiting telemetry push.';
+  } else if (ddos) {
+    level = 'danger';
+    reasonAr = 'خطر: رصد قفزة اتصالات غير طبيعية (احتمال هجوم DDoS).';
+    reasonEn = 'Critical: Abnormal connection flood / DDoS spike detected.';
+  } else if (!w1Up && !w2Up) {
+    level = 'danger';
+    reasonAr = 'خطر: انقطاع خطّي الإنترنت (ether1 و ether3) معاً.';
+    reasonEn = 'Critical: Both WAN links (ether1 & ether3) are down.';
+  } else if (cpu >= 85) {
+    level = 'danger';
+    reasonAr = `خطر: استهلاك المعالج مرتفع جداً (${cpu}%) — تأكد إن فترة الإرسال بالسكربت 20–30 ثانية لتخفيف الضغط على RB2011.`;
+    reasonEn = `Critical: High CPU load (${cpu}%) — use 20–30s push interval to reduce TLS load on RB2011.`;
+  } else if (ramFree < 12 || score < 55) {
+    level = 'danger';
+    reasonAr = `خطر: تراجع عام في صحة السيرفر (${score}/100) أو انخفاض حاد في الذاكرة المتاحة.`;
+    reasonEn = `Critical: Router health dropped (${score}/100) or critically low memory.`;
+  } else if (cpu >= 65 || !w1Up || !w2Up || ramFree < 22 || score < 80) {
+    level = 'moderate';
+    reasonAr = !w1Up || !w2Up
+      ? 'حالة متوسطة: أحد خطي الإنترنت متوقف بينما الخط الآخر يعمل.'
+      : `حالة متوسطة: ضغط متوسط على المعالج (${cpu}%) أو الذاكرة — يُنصح بالمراقبة.`;
+    reasonEn = !w1Up || !w2Up
+      ? 'Moderate: One WAN link is down while the other carries traffic.'
+      : `Moderate: Elevated CPU (${cpu}%) or memory utilization.`;
+  }
+
+  const styles =
+    level === 'excellent'
+      ? {
+          wrap: 'border-emerald-400/50 bg-gradient-to-br from-emerald-500/[0.14] via-[#091821] to-[#071019] shadow-[0_0_32px_-14px_rgba(52,211,153,0.75)]',
+          badge: 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200',
+          accent: 'text-emerald-300',
+          dot: 'bg-emerald-400',
+          labelAr: 'ممتاز',
+          labelEn: 'EXCELLENT',
+          Icon: ShieldCheck
+        }
+      : level === 'moderate'
+        ? {
+            wrap: 'border-sky-400/55 bg-gradient-to-br from-sky-500/[0.15] via-[#081728] to-[#071019] shadow-[0_0_32px_-14px_rgba(56,217,255,0.75)]',
+            badge: 'bg-sky-500/20 border-sky-400/60 text-sky-200',
+            accent: 'text-sky-300',
+            dot: 'bg-sky-400',
+            labelAr: 'متوسط',
+            labelEn: 'MODERATE',
+            Icon: Activity
+          }
+        : {
+            wrap: 'border-rose-500/60 bg-gradient-to-br from-rose-500/[0.16] via-[#1C0D16] to-[#071019] shadow-[0_0_32px_-14px_rgba(244,63,94,0.8)]',
+            badge: 'bg-rose-500/25 border-rose-400/65 text-rose-200',
+            accent: 'text-rose-300',
+            dot: 'bg-rose-500 animate-pulse',
+            labelAr: 'خطرة',
+            labelEn: 'DANGER',
+            Icon: ShieldAlert
+          };
+
+  const StatusIcon = styles.Icon;
+
+  return (
+    <div className={`rounded-3xl border p-5 sm:p-6 transition-all duration-500 ${styles.wrap}`}>
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-start sm:items-center gap-4">
+          <div className={`w-14 h-14 rounded-2xl border flex items-center justify-center shrink-0 ${styles.badge}`}>
+            <StatusIcon className="w-7 h-7" />
+          </div>
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-slate-300">
+                {isAr ? 'حالة السيرفر الرئيسي' : 'MAIN SERVER HEALTH'}
+              </span>
+              <span className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-black border ${styles.badge}`}>
+                <span className={`w-2 h-2 rounded-full ${styles.dot}`} />
+                <span>{isAr ? styles.labelAr : styles.labelEn}</span>
+              </span>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">{isAr ? reasonAr : reasonEn}</p>
+          </div>
+        </div>
+
+        {/* Live 4 KPI Chips */}
+        <div dir="ltr" className="grid grid-cols-4 gap-2.5 text-center font-mono shrink-0">
+          <div className="rounded-2xl bg-[#071019]/80 border border-white/10 px-3 py-2">
+            <div className="text-[10px] text-slate-400">SCORE</div>
+            <div className={`font-exo font-black text-lg ${styles.accent}`}>{connected ? `${score}` : '—'}</div>
+          </div>
+          <div className="rounded-2xl bg-[#071019]/80 border border-white/10 px-3 py-2">
+            <div className="text-[10px] text-slate-400">CPU</div>
+            <div className={`font-exo font-black text-lg ${cpu >= 85 ? 'text-rose-300' : cpu >= 65 ? 'text-sky-300' : 'text-emerald-300'}`}>
+              {connected ? `${cpu}%` : '—'}
+            </div>
+          </div>
+          <div className="rounded-2xl bg-[#071019]/80 border border-white/10 px-3 py-2">
+            <div className="text-[10px] text-slate-400">RAM</div>
+            <div className="font-exo font-black text-lg text-white">{connected ? `${ramUsedPct}%` : '—'}</div>
+          </div>
+          <div className="rounded-2xl bg-[#071019]/80 border border-white/10 px-3 py-2">
+            <div className="text-[10px] text-slate-400">WAN</div>
+            <div className={`font-exo font-black text-lg ${w1Up && w2Up ? 'text-emerald-300' : w1Up || w2Up ? 'text-sky-300' : 'text-rose-300'}`}>
+              {connected ? `${(w1Up ? 1 : 0) + (w2Up ? 1 : 0)}/2` : '0/2'}
+            </div>
+          </div>
         </div>
       </div>
     </div>

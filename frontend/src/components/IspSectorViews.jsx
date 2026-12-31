@@ -1002,6 +1002,7 @@ export function IspDiagnosisClientsView({
       </div>
 
       {/* WIRELESS CLIENTS UNDER THE MICROSCOPE (Registration Table + Rule-Based Auto-Diagnosis) */}
+      {subTab === 'clients' && (
       <div className="space-y-3">
         <div className="flex items-center justify-between px-1">
           <h3 className="font-exo font-bold text-base text-white">
@@ -1071,10 +1072,10 @@ export function IspDiagnosisClientsView({
 
                   {/* Secondary RF Details: Rate, Distance, Uptime, ch0/ch1 */}
                   <div dir="ltr" className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-                    <span>Rate: <strong className="text-slate-200">{c.rate}</strong></span>
+                    <span>Rate: <strong className="text-slate-200">{c.rate || c.txRate || '—'}</strong></span>
                     <span>Dist: <strong className="text-slate-200">{c.distanceKm} km</strong></span>
                     <span>Up: <strong className="text-slate-200">{c.uptime}</strong></span>
-                    <span>ch0/ch1: <strong className="text-[#38D9FF]">{c.ch0}/{c.ch1}</strong></span>
+                    <span>ch0/ch1: <strong className="text-[#38D9FF]">{c.ch0 ?? '—'}/{c.ch1 ?? '—'}</strong></span>
                   </div>
 
                   {/* Rule-Based Auto-Diagnosis Notes */}
@@ -1105,6 +1106,7 @@ export function IspDiagnosisClientsView({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

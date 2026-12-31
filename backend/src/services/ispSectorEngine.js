@@ -253,6 +253,12 @@ function computeSmoothedSectorSnapshot(sectorId, nowMs = Date.now()) {
       snr: Math.round(avg(hist.map((x) => x.snr)))
     };
     smoothed.diagnosis = diagnoseWirelessClient(smoothed);
+    smoothed.rate = smoothed.txRate || smoothed.rxRate || '—';
+    smoothed.severity = smoothed.diagnosis.some((d) => d.severity === 'critical')
+      ? 'critical'
+      : smoothed.diagnosis.some((d) => d.severity === 'warning')
+        ? 'warning'
+        : 'ok';
     return smoothed;
   });
 

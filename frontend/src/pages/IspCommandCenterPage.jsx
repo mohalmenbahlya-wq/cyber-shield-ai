@@ -31,6 +31,7 @@ import {
 import { useApp } from '../context/AppContext';
 import {
   MikroTikRackHeroCard,
+  ServerHealthStatusCard,
   DualWanPeaksAndBalanceCard,
   AllEthernetsLivePanel,
   NocAreaChart,
@@ -44,7 +45,7 @@ import {
 } from '../components/IspSectorViews';
 import { BorderBeamCard } from '../components/BorderBeamCard';
 
-const DEFAULT_INTERVAL_SEC = 3;
+const DEFAULT_INTERVAL_SEC = 30;
 
 function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, wan2CapMbps, intervalSec }) {
   const safeUrl = String(endpointUrl || 'https://cyber-shield-ai-hdd0.onrender.com/api/isp/ingest').trim().replace(/"/g, '');
@@ -53,12 +54,15 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
   const w2 = String(wan2 || 'ether3').trim().replace(/"/g, '');
   const w1Cap = Math.max(1, Number(wan1CapMbps) || 100) * 1000000;
   const w2Cap = Math.max(1, Number(wan2CapMbps) || 100) * 1000000;
-  const iv = Math.max(2, Number(intervalSec) || 3);
+  const iv = Math.max(10, Number(intervalSec) || 30);
 
   return `/certificate/settings set builtin-trust-anchors=trusted
 /system script remove [find name="cybershield-isp-push"]
 /system scheduler remove [find name="cybershield-isp-sched"]
 /system script add name="cybershield-isp-push" policy=read,test dont-require-permissions=yes source={
+  :global csBusy
+  :if ($csBusy = true) do={ :return }
+  :set csBusy true
   :global csPingTick
   :global csW1Ping
   :global csW1Loss
@@ -121,16 +125,18 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
     :set w2RxByte [/interface get $w2Id rx-byte]
     :set w2TxByte [/interface get $w2Id tx-byte]
   }
-  :if (($csPingTick % 6) = 0) do={
+  :if (($csPingTick % 3) = 0) do={
     :do {
-      :local rx1 [/ping 1.1.1.1 interface=$wan1Name count=2 interval=150ms]
-      :set csW1Loss (((2 - $rx1) * 100) / 2)
-      :if ($rx1 > 0) do={ :set csW1Ping 18 }
+      /tool flood-ping 1.1.1.1 count=3 size=56 interface=$wan1Name do={
+        :if ([:len ($"avg-rtt")] > 0) do={ :set csW1Ping ($"avg-rtt") }
+        :set csW1Loss (((3 - $received) * 100) / 3)
+      }
     } on-error={ :set csW1Loss 100 }
     :do {
-      :local rx2 [/ping 8.8.8.8 interface=$wan2Name count=2 interval=150ms]
-      :set csW2Loss (((2 - $rx2) * 100) / 2)
-      :if ($rx2 > 0) do={ :set csW2Ping 24 }
+      /tool flood-ping 8.8.8.8 count=3 size=56 interface=$wan2Name do={
+        :if ([:len ($"avg-rtt")] > 0) do={ :set csW2Ping ($"avg-rtt") }
+        :set csW2Loss (((3 - $received) * 100) / 3)
+      }
     } on-error={ :set csW2Loss 100 }
   }
   :set csPingTick ($csPingTick + 1)
@@ -206,6 +212,21 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
     }
   }
   :set blkJson ($blkJson . "]")
+  :local failJson "["
+  :local fFirst true
+  :local fCnt 0
+  :foreach lg in=[/log find where message~"login failure"] do={
+    :if ($fCnt < 12) do={
+      :local lt [:tostr [/log get $lg time]]
+      :local ltp [:tostr [/log get $lg topics]]
+      :local lm [:tostr [/log get $lg message]]
+      :if (!$fFirst) do={ :set failJson ($failJson . ",") }
+      :set fFirst false
+      :set failJson ($failJson . "{\\"time\\":\\"" . $lt . "\\",\\"service\\":\\"" . $ltp . "\\",\\"message\\":\\"" . $lm . "\\"}")
+      :set fCnt ($fCnt + 1)
+    }
+  }
+  :set failJson ($failJson . "]")
   :local json ("{\\"routerId\\":\\"" . $routerId . "\\",\\"nonce\\":\\"" . $nonce . "\\",")
   :set json ($json . "\\"intervalSeconds\\":" . $pushInterval . ",")
   :set json ($json . "\\"routerInfo\\":{\\"model\\":\\"MikroTik RB2011\\",\\"boardName\\":\\"" . $board . "\\",")
@@ -220,11 +241,14 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
   :set json ($json . "\\"wan2\\":{\\"name\\":\\"" . $wan2Name . "\\",\\"up\\":" . $w2Up . ",\\"rxBytes\\":" . $w2RxByte . ",")
   :set json ($json . "\\"txBytes\\":" . $w2TxByte . ",\\"pingMs\\":" . $csW2Ping . ",\\"lossPct\\":" . $csW2Loss . ",\\"capacityBps\\":" . $wan2Cap . "},")
   :set json ($json . "\\"interfaces\\":" . $ifaceJson . ",\\"pppoeUsers\\":" . $pppJson . ",")
-  :set json ($json . "\\"topConsumers\\":" . $topJson . ",\\"cyberDefense\\":{\\"blockedIps\\":" . $blkJson . "}}")
+  :set json ($json . "\\"topConsumers\\":" . $topJson . ",\\"cyberDefense\\":{\\"blockedIps\\":" . $blkJson . ",\\"failedLogins\\":" . $failJson . "}}")
   :local hdrs {"Content-Type: application/json"; ("Authorization: Bearer " . $apiToken)}
-  /tool fetch mode=https check-certificate=yes http-method=post http-header-field=$hdrs http-data=$json url=$ingestUrl output=none
+  :do {
+    /tool fetch mode=https check-certificate=yes http-method=post http-header-field=$hdrs http-data=$json url=$ingestUrl output=none
+  } on-error={}
+  :set csBusy false
 }
-/system scheduler add name="cybershield-isp-sched" start-time=startup interval=${iv}s on-event="cybershield-isp-push" comment="CYBER SHIELD ISP Live Push"
+/system scheduler add name="cybershield-isp-sched" start-time=startup interval=${iv}s on-event="cybershield-isp-push" comment="CYBER SHIELD ISP Low-CPU Push"
 /system script run cybershield-isp-push`;
 }
 
@@ -972,6 +996,14 @@ export function IspCommandCenterPage() {
       {/* ==================== TAB 1: CLEAN OVERVIEW ==================== */}
       {tab === 'overview' && (
         <div className="space-y-5">
+          {/* 0) Color-Coded Main Server Health Card (Green Excellent / Blue Moderate / Red Danger) */}
+          <ServerHealthStatusCard
+            connected={connected}
+            telemetry={tel}
+            cyberDefense={overview?.cyberDefense}
+            isAr={isAr}
+          />
+
           {/* 1) Hero Rack Card */}
           <MikroTikRackHeroCard
             connected={connected}
@@ -1470,11 +1502,10 @@ export function IspCommandCenterPage() {
                   <div className="space-y-1">
                     <label className="text-slate-400">{isAr ? 'سرعة البث' : 'Interval'}</label>
                     <select value={cfgInterval} onChange={(e) => setCfgInterval(Number(e.target.value))} className="w-full rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 font-mono text-white">
-                      <option value={2}>2s ⚡⚡ (مباشر فائق)</option>
-                      <option value={3}>3s ⚡ (مباشر سريع)</option>
-                      <option value={5}>5s</option>
-                      <option value={10}>10s</option>
-                      <option value={30}>30s</option>
+                      <option value={15}>15s (سريع)</option>
+                      <option value={20}>20s (متوازن)</option>
+                      <option value={30}>30s ★ (موصى به لـ RB2011)</option>
+                      <option value={60}>60s (خفيف جداً)</option>
                     </select>
                   </div>
                   <div className="space-y-1">
