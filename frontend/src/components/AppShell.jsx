@@ -22,7 +22,6 @@ import {
   X,
   Search,
   Home,
-  Bell,
   LogOut
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
@@ -30,7 +29,7 @@ import { AcademicLogos } from './AcademicLogos';
 import { AuroraCyberBackground } from './AuroraCyberBackground';
 import { FloatingAiChatWidget } from './FloatingAiChatWidget';
 import { CameraModal } from './CameraModal';
-import { ScrollProgressAndTop, SecurityPostureButton, UiSoundToggleButton } from './LuxuryChrome';
+import { ScrollProgressAndTop, UiSoundToggleButton } from './LuxuryChrome';
 import { playLuxuryToggleTone } from '../utils/luxuryUiSound';
 import { useApp } from '../context/AppContext';
 import { apiGet } from '../utils/api';
@@ -241,9 +240,6 @@ export function AppShell() {
 
           <div className="flex items-center gap-2 sm:gap-3">
             <AcademicLogos size="sm" className="hidden md:inline-flex" />
-            <div className="hidden md:block">
-              <SecurityPostureButton />
-            </div>
 
             <button
               type="button"
@@ -265,16 +261,6 @@ export function AppShell() {
               title="Toggle Light/Dark Hybrid Mode"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigate('/app/phishing-analyzer')}
-              className="hidden sm:inline-flex relative p-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] text-slate-700 dark:text-slate-200 hover:border-cyan-400/50 transition-colors"
-              aria-label="Threat Alerts"
-            >
-              <Bell className="w-4 h-4" />
-              <span className="absolute top-1.5 end-1.5 w-2 h-2 rounded-full bg-cyan-400" />
             </button>
 
             {hasAdminSession ? (

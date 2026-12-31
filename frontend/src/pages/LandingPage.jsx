@@ -9,7 +9,7 @@ import { AuroraCyberBackground } from '../components/AuroraCyberBackground';
 import { GlowingServiceCard } from '../components/GlowingServiceCard';
 import { OmegaFlagshipCard } from '../components/OmegaFlagshipCard';
 import { ModuleCardArtwork } from '../components/ModuleCardArtwork';
-import { ScrollProgressAndTop, SecurityPostureButton, UiSoundToggleButton } from '../components/LuxuryChrome';
+import { ScrollProgressAndTop, UiSoundToggleButton } from '../components/LuxuryChrome';
 import { playLuxuryToggleTone } from '../utils/luxuryUiSound';
 import { FloatingAiChatWidget } from '../components/FloatingAiChatWidget';
 import { CameraModal } from '../components/CameraModal';
@@ -80,9 +80,6 @@ export function LandingPage() {
           </nav>
 
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-            <div className="hidden 2xl:block">
-              <SecurityPostureButton compact />
-            </div>
             <Link
               to="/app/ai-analyst"
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-slate-300 dark:border-white/15 bg-slate-100/80 dark:bg-white/[0.04] text-slate-800 dark:text-slate-200 hover:border-cyan-400/60 transition-colors whitespace-nowrap"
@@ -109,11 +106,11 @@ export function LandingPage() {
             </button>
             <Link
               to="/app"
-              className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-full text-[11px] sm:text-xs font-mono font-bold tracking-wider bg-slate-950 text-white dark:bg-white/[0.08] dark:text-white border border-slate-800 dark:border-white/20 hover:border-cyan-400/70 hover:bg-slate-900 dark:hover:bg-white/[0.14] transition-all whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-[11px] sm:text-xs font-bold bg-slate-950 text-white dark:bg-white/[0.08] dark:text-white border border-slate-800 dark:border-white/20 hover:border-cyan-400/70 hover:bg-slate-900 dark:hover:bg-white/[0.14] transition-all whitespace-nowrap"
             >
               <span className="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_10px_#00E5FF]" />
-              <span className="hidden sm:inline">{lang === 'ar' ? 'دخول المنظومة // 01' : 'ENTER ARCHITECTURE // 01'}</span>
-              <span className="sm:hidden">{lang === 'ar' ? 'دخول' : 'OPEN'}</span>
+              <span className="hidden sm:inline">{lang === 'ar' ? 'دخول المنظومة' : 'Enter Platform'}</span>
+              <span className="sm:hidden">{lang === 'ar' ? 'دخول' : 'Open'}</span>
             </Link>
           </div>
         </div>
@@ -171,39 +168,21 @@ export function LandingPage() {
         <LiveThreatRadar lang={lang} />
       </section>
 
-      {/* Hybrid Visual & Full-Stack Architecture Highlight */}
-      <section className="py-12 px-4 sm:px-6 max-w-7xl mx-auto">
-        <div className="glass-panel rounded-3xl p-8 sm:p-10 grid md:grid-cols-2 gap-8 items-center">
-          <div className="space-y-4">
+      {/* Compact Platform Defense Protocols Highlight */}
+      <section className="py-10 px-4 sm:px-6 max-w-7xl mx-auto">
+        <div className="glass-panel rounded-3xl p-6 sm:p-8 grid md:grid-cols-12 gap-6 items-center">
+          <div className="md:col-span-5 space-y-3">
             <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-cyan-400">
               <Layers className="w-4 h-4" />
-              <span>HYBRID SAAS ARCHITECTURE</span>
+              <span>{lang === 'ar' ? 'هندسة الحماية المتكاملة' : 'HARDENED FULL-STACK ARCHITECTURE'}</span>
             </div>
-            <h3 className="font-display text-2xl sm:text-3xl font-bold">{t.landing.hybridHeading}</h3>
-            <p className="text-slate-600 dark:text-slate-300 text-sm sm:text-base leading-relaxed">
+            <h3 className="font-display text-xl sm:text-2xl font-bold">{t.landing.hybridHeading}</h3>
+            <p className="text-slate-600 dark:text-slate-300 text-xs sm:text-sm leading-relaxed">
               {t.landing.hybridDesc}
             </p>
-            <div className="flex flex-wrap gap-3 pt-2">
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-slate-900 text-white dark:bg-white dark:text-slate-900"
-              >
-                {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-                <span>{theme === 'dark' ? (lang === 'ar' ? 'معاينة الوضع الفاتح' : 'Preview Light Mode') : (lang === 'ar' ? 'معاينة الوضع الداكن' : 'Preview Dark Mode')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={toggleLang}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold border border-blue-500/30 text-blue-600 dark:text-cyan-300"
-              >
-                <Languages className="w-4 h-4" />
-                <span>{lang === 'en' ? 'التبديل إلى العربية (RTL)' : 'Switch to English (LTR)'}</span>
-              </button>
-            </div>
           </div>
 
-          <div className="rounded-2xl bg-white dark:bg-[#0B0E17] border border-slate-200/80 dark:border-white/[0.09] p-6 space-y-4">
+          <div className="md:col-span-7 rounded-2xl bg-white dark:bg-[#0B0E17] border border-slate-200/80 dark:border-white/[0.09] p-5 sm:p-6 space-y-3.5">
             <div className="flex items-center gap-3">
               <Cpu className="w-5 h-5 text-cyan-500 dark:text-cyan-400" />
               <span className="font-mono text-sm font-semibold text-slate-900 dark:text-white">
@@ -212,16 +191,16 @@ export function LandingPage() {
             </div>
             <ul className="space-y-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
               <li className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
                 <span>{lang === 'ar' ? 'ترويسات CSP صارمة + HSTS + X-Frame-Options: DENY + Permissions-Policy' : 'Strict CSP, HSTS, X-Frame-Options: DENY & Permissions-Policy'}</span>
               </li>
               <li className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-cyan-400" />
+                <span className="w-2 h-2 rounded-full bg-cyan-400 shrink-0" />
                 <span>{lang === 'ar' ? 'تقييد CORS + حدود Rate Limit عامة ولمسارات PDF وAI + إلغاء جلسات المدير (Token Revocation)' : 'Locked CORS, Global/PDF/AI Rate Limiting & Server-Side Token Revocation'}</span>
               </li>
               <li className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-sky-400" />
-                <span>{lang === 'ar' ? 'حماية SSRF كاملة + مصادقة WebSocket بدون توكن بالرابط + تنقية السجلات من الأسرار' : 'SSRF Guards, URL-Token-Free WebSocket Auth & Redacted Logging'}</span>
+                <span className="w-2 h-2 rounded-full bg-sky-400 shrink-0" />
+                <span>{lang === 'ar' ? 'حماية SSRF كاملة + مصادقة HttpOnly آمنة لقسم ISP + تنقية السجلات من الأسرار' : 'SSRF Guards, Secure HttpOnly ISP Auth & Redacted Logging'}</span>
               </li>
             </ul>
           </div>

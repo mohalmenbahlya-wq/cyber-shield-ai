@@ -52,8 +52,8 @@ export function AboutFounderSection({ lang = 'ar' }) {
 
             <p className="text-xs sm:text-sm lg:text-base text-slate-300 leading-relaxed">
               {lang === 'ar'
-                ? 'منصة أمن سيبراني متكاملة تجمع بين الفحص الأمني الحقيقي للمواقع والأجهزة عبر USB، رادار التهديدات العالمي المباشر، تحليل روابط التصيد وسمعة عناوين IP وبصمات الملفات والسجلات، فحص كلمات المرور، ومساعد الاستجابة للحوادث بتجربة عصرية وآمنة.'
-                : 'An integrated cybersecurity platform combining real passive website scanning, USB device security inspection, live global threat radar, phishing/IP/file-hash/log analysis, password entropy checking, guided incident response, and consent-first device link diagnostics.'}
+                ? 'منصة أمن سيبراني متكاملة تجمع بين مركز قيادة شبكات ISP (مراقبة MikroTik وUBNT وتشخيص السكترات الذكي)، محرك استخبارات OSINT، المختبر الجنائي المستقل، المساعد الأمني الذكي AI، فحص المواقع وأجهزة USB، وخريطة التهديدات السيبرانية في العراق.'
+                : 'An integrated cybersecurity platform uniting ISP Command Center (live MikroTik & UBNT NOC + sector self-healing), Advanced OSINT Intelligence, Independent Forensics Lab, AI Security Brain, Website & USB inspection, and Iraq Cyber Threat Map.'}
             </p>
           </div>
 
@@ -182,12 +182,12 @@ export function AboutFounderSection({ lang = 'ar' }) {
             <div className="md:col-span-7 space-y-2 text-center md:text-start">
               <div className="inline-flex items-center gap-2 text-xs font-bold text-cyan-300">
                 <Layers className="w-4 h-4" />
-                <span>{lang === 'ar' ? 'الوحدات الأمنية المتوفرة (10 وحدات متكاملة)' : 'Security Modules (10 Integrated Tools)'}</span>
+                <span>{lang === 'ar' ? 'الوحدات والأنظمة المتكاملة (14+ محركاً حقيقياً)' : 'Integrated Security Systems (14+ Live Engines)'}</span>
               </div>
               <p className="text-xs sm:text-sm text-slate-300/90 leading-relaxed">
                 {lang === 'ar'
-                  ? 'فاحص أمان المواقع، فاحص الأجهزة عبر USB، رادار التهديدات العالمي، محلل روابط التصيد، فاحص سمعة IP، محلل بصمة الملفات، محلل السجلات الأمنية، فاحص كلمات المرور، مساعد الاستجابة للحوادث، ومولّد روابط الأجهزة.'
-                  : 'Website Security Scanner, USB Device Inspector, Live Global Threat Radar, Phishing URL Analyzer, IP Reputation Checker, File Hash Analyzer, Security Log Analyzer, Password Checker, Guided Incident Assistant, and Device Link Generator.'}
+                  ? 'مركز قيادة ISP وMikroTik/UBNT، محرك استخبارات OSINT المتقدم، المختبر الأمني المستقل، المساعد الذكي AI، خريطة تهديدات العراق، فاحص المواقع وUSB، محلل التصيد وسمعة IP وبصمات الملفات والسجلات، فاحص كلمات المرور، ومساعد الاستجابة للحوادث.'
+                  : 'ISP Command Center (MikroTik & UBNT NOC), Advanced OSINT Engine, Independent Cyber Lab, AI Security Brain, Iraq Threat Map, Website & USB Inspector, Phishing/IP/File-Hash/Log Analyzers, Password Entropy Checker, and Incident Response Assistant.'}
               </p>
             </div>
 
