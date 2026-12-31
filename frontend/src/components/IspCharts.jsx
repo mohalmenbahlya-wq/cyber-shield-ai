@@ -608,9 +608,10 @@ export function DualWanPeaksAndBalanceCard({
 }
 
 // =========================================================================
-// ALL ETHERNETS / ROUTER PORTS LIVE PANEL (قراءة كل الإيثرات والمنافذ)
+// ALL ETHERNETS / ROUTER PORTS LIVE PANEL (قراءة كل الإيثرات - عرض بطاقات أو جدول)
 // =========================================================================
 export function AllEthernetsLivePanel({ connected = false, interfaces = [], isAr = true }) {
+  const [viewMode, setViewMode] = useState('cards'); // cards | table
   const list = Array.isArray(interfaces) ? interfaces : [];
   const maxRate = Math.max(1, ...list.map((i) => Math.max(i.rxBps || 0, i.txBps || 0)));
 
@@ -620,94 +621,125 @@ export function AllEthernetsLivePanel({ connected = false, interfaces = [], isAr
         <div>
           <h2 className="font-exo font-bold text-base text-white flex items-center gap-2">
             <Network className="w-4 h-4 text-[#38D9FF]" />
-            {isAr ? 'قراءة كل الإيثرات والمنافذ لحظة بلحظة (All Router Ports)' : 'All Ethernet & Router Ports Live Telemetry'}
+            {isAr ? 'قراءة كل الإيثرات والمنافذ لحظة بلحظة' : 'All Router Ports Live'}
           </h2>
           <p className="text-[11px] text-slate-400">
-            {isAr ? 'حالة كل منفذ وسرعة التحميل والرفع اللحظية وإجمالي البيانات المنقولة' : 'Real-time RX/TX rates, carrier status, and total transferred data for every port'}
+            {isAr ? 'سرعة التحميل والرفع اللحظية وإجمالي البيانات لكل منفذ' : 'Real-time RX/TX and total transferred bytes per port'}
           </p>
         </div>
-        <span className="font-mono text-xs text-[#38D9FF] px-3 py-1 rounded-full bg-[#38D9FF]/10 border border-[#38D9FF]/30">
-          {connected ? `${list.filter((i) => i.running && !i.disabled).length} / ${list.length} UP` : 'OFFLINE'}
-        </span>
+        <div className="flex items-center gap-2">
+          <div className="inline-flex rounded-xl bg-[#071019] border border-white/10 p-0.5 text-[11px] font-bold">
+            <button
+              type="button"
+              onClick={() => setViewMode('cards')}
+              className={`px-3 py-1 rounded-lg transition-colors ${viewMode === 'cards' ? 'bg-[#38D9FF] text-slate-950' : 'text-slate-400 hover:text-white'}`}
+            >
+              {isAr ? 'بطاقات' : 'Cards'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              className={`px-3 py-1 rounded-lg transition-colors ${viewMode === 'table' ? 'bg-[#38D9FF] text-slate-950' : 'text-slate-400 hover:text-white'}`}
+            >
+              {isAr ? 'جدول تفصيلي' : 'Table'}
+            </button>
+          </div>
+          <span className="font-mono text-[11px] text-[#38D9FF] px-2.5 py-1 rounded-full bg-[#38D9FF]/10 border border-[#38D9FF]/30">
+            {connected ? `${list.filter((i) => i.running && !i.disabled).length}/${list.length} UP` : 'OFFLINE'}
+          </span>
+        </div>
       </div>
 
-      {/* Visual Port LED Cards Grid */}
-      {connected && list.length > 0 && (
-        <div className="p-4 border-b border-white/[0.06] grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 gap-2.5">
-          {list.map((iface) => {
-            const active = iface.running && !iface.disabled;
-            const loadPct = Math.min(100, Math.round((Math.max(iface.rxBps || 0, iface.txBps || 0) / maxRate) * 100));
-            return (
-              <div
-                key={iface.name}
-                className={`rounded-2xl p-3 border transition-all ${
-                  active
-                    ? 'bg-[#081523] border-[#38D9FF]/35 shadow-[0_0_16px_-10px_rgba(56,217,255,0.6)]'
-                    : 'bg-[#071019]/70 border-white/[0.07] opacity-70'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="font-exo font-bold text-xs text-white truncate">{iface.name}</span>
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${iface.disabled ? 'bg-rose-500' : active ? 'bg-emerald-400 animate-pulse' : 'bg-slate-600'}`} />
-                </div>
-                <div dir="ltr" className="mt-2 space-y-0.5 font-mono text-[11px]">
-                  <div className="text-emerald-300 font-bold">↓ {formatBps(iface.rxBps)}</div>
-                  <div className="text-[#38D9FF]">↑ {formatBps(iface.txBps)}</div>
-                </div>
-                <div className="mt-2 h-1 rounded-full bg-white/10 overflow-hidden">
-                  <div className="h-full bg-gradient-to-r from-[#38D9FF] to-emerald-400" style={{ width: `${active ? Math.max(4, loadPct) : 0}%` }} />
-                </div>
-              </div>
-            );
-          })}
+      {/* Cards Mode */}
+      {viewMode === 'cards' && (
+        <div className="p-4">
+          {connected && list.length > 0 ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+              {list.map((iface) => {
+                const active = iface.running && !iface.disabled;
+                const loadPct = Math.min(100, Math.round((Math.max(iface.rxBps || 0, iface.txBps || 0) / maxRate) * 100));
+                return (
+                  <div
+                    key={iface.name}
+                    className={`rounded-2xl p-3.5 border transition-all ${
+                      active
+                        ? 'bg-[#081523] border-[#38D9FF]/30 shadow-[0_0_16px_-10px_rgba(56,217,255,0.55)]'
+                        : 'bg-[#071019]/70 border-white/[0.06] opacity-65'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-exo font-bold text-xs text-white truncate">{iface.name}</span>
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${iface.disabled ? 'bg-rose-500' : active ? 'bg-emerald-400 animate-pulse' : 'bg-slate-600'}`} />
+                    </div>
+                    <div dir="ltr" className="mt-2.5 space-y-0.5 font-mono text-[11px]">
+                      <div className="text-emerald-300 font-bold">↓ {formatBps(iface.rxBps)}</div>
+                      <div className="text-[#38D9FF]">↑ {formatBps(iface.txBps)}</div>
+                    </div>
+                    <div className="mt-2 h-1 rounded-full bg-white/10 overflow-hidden">
+                      <div className="h-full bg-gradient-to-r from-[#38D9FF] to-emerald-400" style={{ width: `${active ? Math.max(4, loadPct) : 0}%` }} />
+                    </div>
+                    <div dir="ltr" className="mt-1.5 text-[9px] font-mono text-slate-500 truncate">
+                      {formatBytes(iface.rxBytes)} / {formatBytes(iface.txBytes)}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="py-10 text-center text-xs text-slate-400">
+              {isAr ? 'بانتظار قراءة الإيثرات الحقيقية من الراوتر الرئيسي.' : 'Awaiting live router Ethernet port telemetry.'}
+            </div>
+          )}
         </div>
       )}
 
-      {/* Detailed Table for All Ports */}
-      <div className="overflow-x-auto max-h-[340px]">
-        <table className="w-full text-xs font-mono">
-          <thead className="bg-[#071019] text-slate-400 text-[10px] uppercase sticky top-0">
-            <tr>
-              <th className="px-5 py-2.5 text-start">Port</th>
-              <th className="px-5 py-2.5 text-start">Type</th>
-              <th className="px-5 py-2.5 text-start">Status</th>
-              <th className="px-5 py-2.5 text-start">Download (RX ↓)</th>
-              <th className="px-5 py-2.5 text-start">Upload (TX ↑)</th>
-              <th className="px-5 py-2.5 text-start">Total RX / TX</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-white/[0.05]">
-            {connected && list.length > 0 ? (
-              list.map((iface) => (
-                <tr key={iface.name} className="hover:bg-white/[0.02]">
-                  <td className="px-5 py-2.5 text-white font-bold">{iface.name}</td>
-                  <td className="px-5 py-2.5 text-slate-400">{iface.type}</td>
-                  <td className="px-5 py-2.5">
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                      iface.disabled ? 'bg-rose-500/20 text-rose-300'
-                      : iface.running ? 'bg-emerald-500/15 text-emerald-300'
-                      : 'bg-slate-600/20 text-slate-400'
-                    }`}>
-                      {iface.disabled ? 'DISABLED' : iface.running ? 'RUNNING' : 'IDLE'}
-                    </span>
-                  </td>
-                  <td className="px-5 py-2.5 text-emerald-300 font-bold">{formatBps(iface.rxBps)}</td>
-                  <td className="px-5 py-2.5 text-[#38D9FF] font-bold">{formatBps(iface.txBps)}</td>
-                  <td className="px-5 py-2.5 text-slate-400">
-                    {formatBytes(iface.rxBytes)} / {formatBytes(iface.txBytes)}
+      {/* Detailed Table Mode */}
+      {viewMode === 'table' && (
+        <div className="overflow-x-auto max-h-[380px]">
+          <table className="w-full text-xs font-mono">
+            <thead className="bg-[#071019] text-slate-400 text-[10px] uppercase sticky top-0">
+              <tr>
+                <th className="px-5 py-2.5 text-start">Port</th>
+                <th className="px-5 py-2.5 text-start">Type</th>
+                <th className="px-5 py-2.5 text-start">Status</th>
+                <th className="px-5 py-2.5 text-start">Download (RX ↓)</th>
+                <th className="px-5 py-2.5 text-start">Upload (TX ↑)</th>
+                <th className="px-5 py-2.5 text-start">Total RX / TX</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/[0.05]">
+              {connected && list.length > 0 ? (
+                list.map((iface) => (
+                  <tr key={iface.name} className="hover:bg-white/[0.02]">
+                    <td className="px-5 py-2.5 text-white font-bold">{iface.name}</td>
+                    <td className="px-5 py-2.5 text-slate-400">{iface.type}</td>
+                    <td className="px-5 py-2.5">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        iface.disabled ? 'bg-rose-500/20 text-rose-300'
+                        : iface.running ? 'bg-emerald-500/15 text-emerald-300'
+                        : 'bg-slate-600/20 text-slate-400'
+                      }`}>
+                        {iface.disabled ? 'DISABLED' : iface.running ? 'RUNNING' : 'IDLE'}
+                      </span>
+                    </td>
+                    <td className="px-5 py-2.5 text-emerald-300 font-bold">{formatBps(iface.rxBps)}</td>
+                    <td className="px-5 py-2.5 text-[#38D9FF] font-bold">{formatBps(iface.txBps)}</td>
+                    <td className="px-5 py-2.5 text-slate-400">
+                      {formatBytes(iface.rxBytes)} / {formatBytes(iface.txBytes)}
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={6} className="px-5 py-8 text-center text-slate-400 font-sans">
+                    {isAr ? 'بانتظار قراءة الإيثرات الحقيقية من الراوتر الرئيسي.' : 'Awaiting live router Ethernet port telemetry.'}
                   </td>
                 </tr>
-              ))
-            ) : (
-              <tr>
-                <td colSpan={6} className="px-5 py-8 text-center text-slate-400 font-sans">
-                  {isAr ? 'بانتظار قراءة الإيثرات الحقيقية من الراوتر الرئيسي.' : 'Awaiting live router Ethernet port telemetry.'}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

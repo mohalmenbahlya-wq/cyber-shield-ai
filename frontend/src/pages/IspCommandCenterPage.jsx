@@ -23,7 +23,10 @@ import {
   Gauge,
   Bell,
   ScrollText,
-  BarChart3
+  BarChart3,
+  ChevronDown,
+  ChevronRight,
+  SlidersHorizontal
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
@@ -256,8 +259,14 @@ export function IspCommandCenterPage() {
   const [loginError, setLoginError] = useState('');
   const [lockoutSec, setLockoutSec] = useState(0);
 
-  // NOC dashboard state (6 unified tabs)
-  const [tab, setTab] = useState('overview'); // overview | sectors | diagnosis | spectrum | cyber | settings
+  // NOC dashboard state (5 ultra-clean executive tabs + focused sub-views)
+  const [tab, setTab] = useState('overview'); // overview | sectors | cyber | logs | settings
+  const [overviewSub, setOverviewSub] = useState('subscribers'); // subscribers | ports | history
+  const [sectorSubView, setSectorSubView] = useState('list'); // list | diagnosis | spectrum
+  const [logsSub, setLogsSub] = useState('alerts'); // alerts | audit
+  const [settingsSub, setSettingsSub] = useState('router'); // router | security
+  const [showAdvScript, setShowAdvScript] = useState(false);
+  const [showRawScript, setShowRawScript] = useState(false);
   const [wsLive, setWsLive] = useState(false);
   const [overview, setOverview] = useState(null);
   const [sectorsData, setSectorsData] = useState({ sectors: [], towers: [], summary: {}, changes: [], blacklist: [] });
@@ -852,28 +861,28 @@ export function IspCommandCenterPage() {
   const secSinceLast = lastSeenIso ? Math.max(0, Math.floor((nowTick - Date.parse(lastSeenIso)) / 1000)) : null;
 
   const tabs = [
-    { id: 'overview', icon: Activity, ar: 'لوحة القيادة', en: 'NOC Overview' },
-    { id: 'sectors', icon: Radio, ar: `صحة السكترات (${secSummary.total || 0})`, en: `Sectors (${secSummary.total || 0})` },
-    { id: 'diagnosis', icon: Users, ar: 'التشخيص والمشتركون', en: 'Diagnosis & Clients' },
-    { id: 'spectrum', icon: Waves, ar: 'الطيف والتراجع الآمن', en: 'Spectrum & Rollback' },
-    { id: 'cyber', icon: ShieldAlert, ar: 'الدفاع السيبراني وether1/3', en: 'Cyber Defense & WAN' },
+    { id: 'overview', icon: Activity, ar: 'القيادة المباشرة', en: 'Overview' },
+    { id: 'sectors', icon: Radio, ar: `السكترات (${secSummary.total || 0})`, en: `Sectors (${secSummary.total || 0})` },
+    { id: 'cyber', icon: ShieldAlert, ar: 'الدفاع وether1/3', en: 'Defense & WAN' },
+    { id: 'logs', icon: Bell, ar: `التنبيهات (${openAlerts.length})`, en: `Alerts (${openAlerts.length})` },
     { id: 'settings', icon: Settings, ar: 'الربط والأمان', en: 'Setup & Security' }
   ];
 
   return (
-    <div dir={isAr ? 'rtl' : 'ltr'} className="max-w-[1400px] mx-auto space-y-6 pb-12 text-white">
-      {/* Executive CYBER SHIELD ISP NOC Header */}
-      <header className="isp-noc-surface rounded-3xl p-5 sm:p-6 space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-start sm:items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-[#071019] border border-[#38D9FF]/30 flex items-center justify-center shrink-0">
-              <Server className={`w-7 h-7 ${connected ? 'text-[#38D9FF]' : 'text-slate-400'}`} />
+    <div dir={isAr ? 'rtl' : 'ltr'} className="max-w-[1360px] mx-auto space-y-5 pb-12 text-white">
+      {/* Ultra-Clean Executive CYBER SHIELD ISP Header */}
+      <header className="isp-noc-surface rounded-3xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-2xl bg-[#071019] border border-[#38D9FF]/30 flex items-center justify-center shrink-0">
+              <Server className={`w-5 h-5 ${connected ? 'text-[#38D9FF]' : 'text-slate-400'}`} />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[10px] font-mono uppercase tracking-[0.22em] text-[#38D9FF]">
-                  CYBER SHIELD • ISP NOC & CYBER DEFENSE
-                </span>
+                <h1 className="font-exo font-bold text-lg sm:text-xl text-white truncate">
+                  {info.model}
+                </h1>
+                <span className="text-xs font-mono text-slate-400 hidden sm:inline">{info.routerOsVersion}</span>
                 <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
                   connStatus === 'connected'
                     ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
@@ -884,60 +893,42 @@ export function IspCommandCenterPage() {
                   {connStatus === 'connected' ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
                   <span>
                     {connStatus === 'connected'
-                      ? 'CONNECTED LIVE'
+                      ? (secSinceLast !== null ? (isAr ? `مباشر • ${secSinceLast}ث` : `LIVE • ${secSinceLast}s`) : 'LIVE')
                       : connStatus === 'auth_failed'
-                        ? 'AUTHENTICATION FAILED'
-                        : 'DISCONNECTED'}
+                        ? 'AUTH FAILED'
+                        : 'OFFLINE'}
                   </span>
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/10 text-[10px] font-mono text-[#C9D6DF]">
-                  {secSinceLast !== null
-                    ? (isAr ? `تحديث قبل ${secSinceLast}ث` : `Updated ${secSinceLast}s ago`)
-                    : 'LAST SEEN: Never'}
-                </span>
-                <span className="px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/10 text-[10px] font-mono text-slate-300">
-                  {wsLive ? 'WS: LIVE' : 'WS: POLLING'}
-                </span>
               </div>
-              <h1 className="font-exo font-bold text-2xl sm:text-3xl text-white mt-1">
-                {info.model} <span className="text-[#C9D6DF]/60 font-light text-lg sm:text-xl">• {info.routerOsVersion}</span>
-              </h1>
-              <div className="text-xs text-slate-400 font-mono mt-0.5">
-                {isAr ? `المشغّل: ${user.username}` : `Operator: ${user.username}`} • {isAr ? `خمول: ${idleTimeoutMin} د` : `Idle: ${idleTimeoutMin}m`} • {isAr ? `تنبيهات نشطة: ${openAlerts.length}` : `Open Alerts: ${openAlerts.length}`}
+              <div className="text-[11px] text-slate-400 font-mono">
+                CYBER SHIELD ISP NOC • {user.username} {wsLive ? '• WS' : ''}
               </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={downloadNocReport}
-              className="px-3.5 py-2 rounded-xl bg-[#071019] hover:bg-[#0E2034] border border-white/15 text-xs font-semibold inline-flex items-center gap-1.5 text-[#C9D6DF]"
+              title={isAr ? 'تصدير تقرير حالة الشبكة' : 'Export NOC Snapshot'}
+              className="px-3 py-1.5 rounded-xl bg-[#071019] hover:bg-[#0E2034] border border-white/10 text-xs font-semibold inline-flex items-center gap-1.5 text-[#C9D6DF]"
             >
               <Download className="w-3.5 h-3.5 text-emerald-300" />
-              <span>{isAr ? 'تصدير تقرير' : 'Export NOC'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('settings')}
-              className="px-4 py-2 rounded-xl bg-[#071019] hover:bg-[#0E2034] border border-[#38D9FF]/30 text-xs font-semibold inline-flex items-center gap-1.5 text-[#C9D6DF]"
-            >
-              <Settings className="w-3.5 h-3.5 text-[#38D9FF]" />
-              <span>{isAr ? 'سكربت MikroTik' : 'RouterOS Script'}</span>
+              <span className="hidden sm:inline">{isAr ? 'تصدير' : 'Export'}</span>
             </button>
             <button
               type="button"
               onClick={() => handleLogout('logout')}
-              className="px-4 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/35 text-rose-300 text-xs font-bold inline-flex items-center gap-1.5"
+              className="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-bold inline-flex items-center gap-1.5"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span>{isAr ? 'خروج ISP' : 'Sign Out'}</span>
+              <span>{isAr ? 'خروج' : 'Sign Out'}</span>
             </button>
           </div>
         </div>
 
-        {/* 6-Tab NOC Bar */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+        {/* Clean 5-Tab Navigation Bar */}
+        <nav className="grid grid-cols-2 sm:grid-cols-5 gap-2">
           {tabs.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -945,11 +936,14 @@ export function IspCommandCenterPage() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setTab(item.id)}
+                onClick={() => {
+                  setTab(item.id);
+                  if (item.id === 'sectors') setSectorSubView('list');
+                }}
                 className={`px-3 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition-all ${
                   active
-                    ? 'bg-[#38D9FF] text-slate-950 border-[#38D9FF] shadow-[0_0_24px_-8px_rgba(56,217,255,0.8)]'
-                    : 'bg-[#071019] border-white/[0.08] text-[#C9D6DF] hover:border-[#38D9FF]/40 hover:text-white'
+                    ? 'bg-[#38D9FF] text-slate-950 border-[#38D9FF] shadow-[0_0_22px_-8px_rgba(56,217,255,0.8)]'
+                    : 'bg-[#071019] border-white/[0.07] text-[#C9D6DF] hover:border-[#38D9FF]/35 hover:text-white'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -957,7 +951,7 @@ export function IspCommandCenterPage() {
               </button>
             );
           })}
-        </div>
+        </nav>
       </header>
 
       {toastMsg && (
@@ -969,40 +963,31 @@ export function IspCommandCenterPage() {
 
       {/* Honest Disconnected / Auth Failed Banner */}
       {connStatus !== 'connected' && (
-        <div className={`rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+        <div className={`rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
           connStatus === 'auth_failed' ? 'bg-rose-500/10 border-rose-400/45' : 'bg-[#D97845]/10 border-[#D97845]/40'
         }`}>
-          <div className="flex items-start gap-3">
-            {connStatus === 'auth_failed' ? <AlertTriangle className="w-5 h-5 text-rose-300 shrink-0 mt-0.5" /> : <WifiOff className="w-5 h-5 text-[#D97845] shrink-0 mt-0.5" />}
-            <div className="space-y-0.5">
-              <div className={`text-sm font-bold ${connStatus === 'auth_failed' ? 'text-rose-100' : 'text-amber-100'}`}>
-                {connStatus === 'auth_failed'
-                  ? (isAr ? 'AUTHENTICATION FAILED — فشل التحقق من توكن الراوتر' : 'AUTHENTICATION FAILED — Router token rejected')
-                  : (isAr ? 'DISCONNECTED — بانتظار اتصال MikroTik RB2011 عبر HTTPS POST' : 'DISCONNECTED — Waiting for MikroTik RB2011 HTTPS POST')}
-              </div>
-              <p className="text-xs text-slate-300">
-                {connStatus === 'auth_failed'
-                  ? (overview?.lastAuthFailureReason || (isAr ? 'تأكد من تطابق ISP_AGENT_TOKEN بين Render وسكربت RouterOS.' : 'Check ISP_AGENT_TOKEN.'))
-                  : (isAr
-                    ? 'نسخ سكربت RouterOS 7.24.6 المحدّث (ether1 و ether3 فقط بدون ether2) من تبويب «الربط والأمان» لتدفق البيانات الحقيقية فوراً.'
-                    : 'Copy the updated RouterOS 7.24.6 script (ether1 & ether3 only) from Setup & Security to stream real metrics.')}
-              </p>
+          <div className="flex items-center gap-3">
+            {connStatus === 'auth_failed' ? <AlertTriangle className="w-5 h-5 text-rose-300 shrink-0" /> : <WifiOff className="w-5 h-5 text-[#D97845] shrink-0" />}
+            <div className="text-xs sm:text-sm font-bold text-white">
+              {connStatus === 'auth_failed'
+                ? (overview?.lastAuthFailureReason || (isAr ? 'فشل التحقق من توكن الراوتر' : 'Router token rejected'))
+                : (isAr ? 'بانتظار اتصال راوتر MikroTik RB2011 المباشر' : 'Waiting for direct MikroTik RB2011 push')}
             </div>
           </div>
           <button
             type="button"
-            onClick={() => setTab('settings')}
-            className="px-4 py-2 rounded-xl text-xs font-bold shrink-0 bg-[#38D9FF] text-slate-950"
+            onClick={() => { setTab('settings'); setSettingsSub('router'); }}
+            className="px-4 py-1.5 rounded-xl text-xs font-bold shrink-0 bg-[#38D9FF] text-slate-950"
           >
-            {isAr ? 'إعداد سكربت MikroTik' : 'Open Script'}
+            {isAr ? 'ربط الراوتر' : 'Connect Router'}
           </button>
         </div>
       )}
 
-      {/* ==================== TAB 1: NOC HERO + LIVE PPPoE + TOP 10 ==================== */}
+      {/* ==================== TAB 1: CLEAN OVERVIEW ==================== */}
       {tab === 'overview' && (
         <div className="space-y-5">
-          {/* Confirmed Screen 1 Hero (3D MikroTik Rack + Glowing Ring + TX/RX + Fiber Flow Tree) */}
+          {/* 1) Hero Rack Card */}
           <MikroTikRackHeroCard
             connected={connected}
             telemetry={tel}
@@ -1013,7 +998,7 @@ export function IspCommandCenterPage() {
             isAr={isAr}
           />
 
-          {/* Monthly Peak Traffic for ether1 & ether3 (Auto-resets every 1st of month + Day Counter) */}
+          {/* 2) Monthly Peak Traffic (ether1 & ether3 + Day Counter) */}
           <DualWanPeaksAndBalanceCard
             connected={connected}
             telemetry={tel}
@@ -1022,193 +1007,196 @@ export function IspCommandCenterPage() {
             isAr={isAr}
           />
 
-          {/* All Router Ethernet & SFP Ports Live Telemetry */}
-          <AllEthernetsLivePanel
-            connected={connected}
-            interfaces={tel?.interfaces || []}
-            isAr={isAr}
-          />
+          {/* 3) Focused Sub-View Switcher (Zero Vertical Clutter!) */}
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              { id: 'subscribers', icon: Users, ar: `المشتركون وأعلى استهلاك (${pppoeUsers.length})`, en: `Subscribers & Top 10 (${pppoeUsers.length})` },
+              { id: 'ports', icon: Activity, ar: `كل الإيثرات والمنافذ (${tel?.interfaces?.length || 0})`, en: `All Router Ports (${tel?.interfaces?.length || 0})` },
+              { id: 'history', icon: BarChart3, ar: 'التحليل التاريخي', en: 'Historical Trend' }
+            ].map((sub) => {
+              const Icon = sub.icon;
+              const active = overviewSub === sub.id;
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => setOverviewSub(sub.id)}
+                  className={`px-4 py-2 rounded-full text-xs font-bold border inline-flex items-center gap-2 transition-all ${
+                    active
+                      ? 'bg-white text-slate-950 border-white'
+                      : 'bg-[#071019] border-white/10 text-[#C9D6DF] hover:border-[#38D9FF]/45 hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{isAr ? sub.ar : sub.en}</span>
+                </button>
+              );
+            })}
+          </div>
 
-          {/* Live PPPoE Subscribers Inspector + Top 10 Bandwidth Consumers */}
-          <div className="grid lg:grid-cols-12 gap-5">
-            {/* Live PPPoE Subscribers Inspector with Instant Search & Flapping Detection */}
-            <div className="lg:col-span-7 isp-noc-surface rounded-3xl overflow-hidden flex flex-col">
-              <div className="p-5 border-b border-white/[0.07] space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="font-exo font-bold text-base text-white flex items-center gap-2">
-                      <Users className="w-4 h-4 text-[#38D9FF]" />
-                      {isAr ? 'مراقب المشتركين اللحظي (/ppp/active)' : 'Live PPPoE Subscribers Inspector'}
-                    </h2>
-                    <p className="text-[11px] text-slate-400">
-                      {isAr ? 'بحث فوري بالاسم أو IP أو MAC مع اكتشاف تلقائي لكثيري التقطيع (Flapping).' : 'Instant search with automatic Flapping subscriber detection.'}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setOnlyFlapping((v) => !v)}
-                    className={`px-3 py-1 rounded-full text-[11px] font-bold border ${
-                      onlyFlapping
-                        ? 'bg-[#D97845] text-slate-950 border-[#D97845]'
-                        : 'bg-[#071019] border-[#D97845]/40 text-amber-200'
-                    }`}
-                  >
-                    {isAr ? `كثيرو التقطيع (${flappingCount})` : `Flapping (${flappingCount})`}
-                  </button>
-                </div>
-
-                <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3" />
-                  <input
-                    value={pppQuery}
-                    onChange={(e) => setPppQuery(e.target.value)}
-                    placeholder={isAr ? 'ابحث باسم المشترك أو IP أو MAC...' : 'Search username, IP, or Caller-ID/MAC...'}
-                    className="w-full rounded-xl bg-[#071019] border border-white/15 ps-9 pe-3 py-2 text-xs text-white focus:outline-none focus:border-[#38D9FF]"
-                  />
-                </div>
-              </div>
-
-              <div className="overflow-x-auto flex-1 max-h-[360px]">
-                <table className="w-full text-xs">
-                  <thead className="bg-[#071019] text-slate-400 font-mono uppercase text-[10px] sticky top-0">
-                    <tr>
-                      <th className="px-4 py-2.5 text-start">{isAr ? 'المشترك' : 'User'}</th>
-                      <th className="px-4 py-2.5 text-start">IP</th>
-                      <th className="px-4 py-2.5 text-start">MAC / Caller-ID</th>
-                      <th className="px-4 py-2.5 text-start">Uptime</th>
-                      <th className="px-4 py-2.5 text-start">{isAr ? 'الاستقرار' : 'State'}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/[0.05] font-mono">
-                    {filteredPppoeUsers.length > 0 ? (
-                      filteredPppoeUsers.map((u) => (
-                        <tr key={`${u.name}-${u.ip}`} className="hover:bg-white/[0.02]">
-                          <td className="px-4 py-2.5 text-white font-sans font-bold">{u.name}</td>
-                          <td className="px-4 py-2.5 text-[#38D9FF]">{u.ip}</td>
-                          <td className="px-4 py-2.5 text-slate-400">{u.callerId}</td>
-                          <td className="px-4 py-2.5 text-slate-300">{u.uptime}</td>
-                          <td className="px-4 py-2.5">
-                            {u.flapping ? (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D97845]/25 text-amber-200 border border-[#D97845]/45">
-                                FLAPPING ({u.flaps}×)
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300">
-                                STABLE
-                              </span>
-                            )}
-                          </td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={5} className="px-4 py-8 text-center text-slate-400 font-sans">
-                          {connected
-                            ? (isAr ? 'لا توجد نتائج مطابقة في قائمة /ppp/active.' : 'No matching active PPPoE subscribers.')
-                            : (isAr ? 'بانتظار قائمة المشتركين الحقيقية من الراوتر.' : 'Waiting for live /ppp/active list from router.')}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Top 10 Bandwidth Consumers Radar */}
-            <div className="lg:col-span-5 isp-noc-surface rounded-3xl p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="font-exo font-bold text-base text-white flex items-center gap-2">
-                    <Gauge className="w-4 h-4 text-[#D97845]" />
-                    {isAr ? 'رادار أعلى 10 مستهلكين للباندويث' : 'Top 10 Bandwidth Consumers'}
-                  </h2>
-                  <p className="text-[11px] text-slate-400">
-                    {isAr ? 'أعلى استهلاك لحظي (TX / RX) لمعرفة مصدر الضغط فوراً' : 'Live top TX / RX subscribers & queues'}
-                  </p>
-                </div>
-                <span className="text-[10px] font-mono text-[#38D9FF]">{topConsumers.length}/10</span>
-              </div>
-
-              {topConsumers.length > 0 ? (
-                <div className="space-y-3 max-h-[340px] overflow-y-auto pe-1">
-                  {topConsumers.map((c, idx) => (
-                    <div key={`${c.name}-${idx}`} className="space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-white truncate">
-                          <span className="text-slate-500 font-mono me-1.5">#{idx + 1}</span>
-                          {c.name}
-                        </span>
-                        <span dir="ltr" className="font-mono text-[11px] text-[#38D9FF] shrink-0">
-                          ↓ {formatBps(c.rxBps)} • ↑ {formatBps(c.txBps)} ({c.pct}%)
-                        </span>
-                      </div>
-                      <div className="h-2 rounded-full bg-[#071019] overflow-hidden border border-white/[0.06]">
-                        <div
-                          className="h-full rounded-full transition-all duration-500"
-                          style={{
-                            width: `${c.pct}%`,
-                            background: c.pct >= 85 ? 'linear-gradient(90deg, #D97845, #FB7185)' : 'linear-gradient(90deg, #38D9FF, #34D399)'
-                          }}
-                        />
-                      </div>
+          {/* Sub-View A: Live PPPoE Subscribers + Top 10 Consumers + Join/Leave Feed */}
+          {overviewSub === 'subscribers' && (
+            <div className="space-y-5">
+              <div className="grid lg:grid-cols-12 gap-5">
+                <div className="lg:col-span-7 isp-noc-surface rounded-3xl overflow-hidden flex flex-col">
+                  <div className="p-5 border-b border-white/[0.07] space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="font-exo font-bold text-base text-white flex items-center gap-2">
+                        <Users className="w-4 h-4 text-[#38D9FF]" />
+                        {isAr ? 'مراقب المشتركين اللحظي (/ppp/active)' : 'Live PPPoE Subscribers'}
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => setOnlyFlapping((v) => !v)}
+                        className={`px-3 py-1 rounded-full text-[11px] font-bold border ${
+                          onlyFlapping
+                            ? 'bg-[#D97845] text-slate-950 border-[#D97845]'
+                            : 'bg-[#071019] border-[#D97845]/40 text-amber-200'
+                        }`}
+                      >
+                        {isAr ? `كثيرو التقطيع (${flappingCount})` : `Flapping (${flappingCount})`}
+                      </button>
                     </div>
-                  ))}
+                    <div className="relative">
+                      <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3" />
+                      <input
+                        value={pppQuery}
+                        onChange={(e) => setPppQuery(e.target.value)}
+                        placeholder={isAr ? 'ابحث باسم المشترك أو IP أو MAC...' : 'Search username, IP, or MAC...'}
+                        className="w-full rounded-xl bg-[#071019] border border-white/15 ps-9 pe-3 py-2 text-xs text-white focus:outline-none focus:border-[#38D9FF]"
+                      />
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto flex-1 max-h-[360px]">
+                    <table className="w-full text-xs">
+                      <thead className="bg-[#071019] text-slate-400 font-mono uppercase text-[10px] sticky top-0">
+                        <tr>
+                          <th className="px-4 py-2.5 text-start">{isAr ? 'المشترك' : 'User'}</th>
+                          <th className="px-4 py-2.5 text-start">IP</th>
+                          <th className="px-4 py-2.5 text-start">MAC</th>
+                          <th className="px-4 py-2.5 text-start">Uptime</th>
+                          <th className="px-4 py-2.5 text-start">{isAr ? 'الحالة' : 'State'}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/[0.05] font-mono">
+                        {filteredPppoeUsers.length > 0 ? (
+                          filteredPppoeUsers.map((u) => (
+                            <tr key={`${u.name}-${u.ip}`} className="hover:bg-white/[0.02]">
+                              <td className="px-4 py-2.5 text-white font-sans font-bold">{u.name}</td>
+                              <td className="px-4 py-2.5 text-[#38D9FF]">{u.ip}</td>
+                              <td className="px-4 py-2.5 text-slate-400">{u.callerId}</td>
+                              <td className="px-4 py-2.5 text-slate-300">{u.uptime}</td>
+                              <td className="px-4 py-2.5">
+                                {u.flapping ? (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D97845]/25 text-amber-200 border border-[#D97845]/45">
+                                    FLAPPING ({u.flaps}×)
+                                  </span>
+                                ) : (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300">
+                                    STABLE
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={5} className="px-4 py-8 text-center text-slate-400 font-sans">
+                              {connected
+                                ? (isAr ? 'لا توجد نتائج مطابقة.' : 'No matching subscribers.')
+                                : (isAr ? 'بانتظار قائمة المشتركين من الراوتر.' : 'Awaiting live /ppp/active list.')}
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-              ) : (
-                <div className="h-60 rounded-2xl border border-dashed border-white/10 bg-[#071019]/70 flex items-center justify-center text-xs text-slate-400 text-center px-4">
-                  {isAr
-                    ? 'لا توجد بيانات استهلاك فردي بعد — أرسل topConsumers من Simple Queues لعرض أعلى 10 مستهلكين.'
-                    : 'No topConsumers queue metrics pushed yet.'}
+
+                <div className="lg:col-span-5 isp-noc-surface rounded-3xl p-5 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-exo font-bold text-base text-white flex items-center gap-2">
+                      <Gauge className="w-4 h-4 text-[#D97845]" />
+                      {isAr ? 'أعلى 10 مستهلكين للباندويث' : 'Top 10 Consumers'}
+                    </h2>
+                    <span className="text-[10px] font-mono text-[#38D9FF]">{topConsumers.length}/10</span>
+                  </div>
+                  {topConsumers.length > 0 ? (
+                    <div className="space-y-3 max-h-[340px] overflow-y-auto pe-1">
+                      {topConsumers.map((c, idx) => (
+                        <div key={`${c.name}-${idx}`} className="space-y-1">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-bold text-white truncate">
+                              <span className="text-slate-500 font-mono me-1.5">#{idx + 1}</span>
+                              {c.name}
+                            </span>
+                            <span dir="ltr" className="font-mono text-[11px] text-[#38D9FF] shrink-0">
+                              ↓ {formatBps(c.rxBps)} • ↑ {formatBps(c.txBps)}
+                            </span>
+                          </div>
+                          <div className="h-2 rounded-full bg-[#071019] overflow-hidden border border-white/[0.06]">
+                            <div
+                              className="h-full rounded-full transition-all duration-500"
+                              style={{
+                                width: `${c.pct}%`,
+                                background: c.pct >= 85 ? 'linear-gradient(90deg, #D97845, #FB7185)' : 'linear-gradient(90deg, #38D9FF, #34D399)'
+                              }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="h-56 rounded-2xl border border-dashed border-white/10 bg-[#071019]/70 flex items-center justify-center text-xs text-slate-400 text-center px-4">
+                      {isAr ? 'بانتظار قراءة Simple Queues من الراوتر الرئيسي.' : 'Awaiting Simple Queues telemetry.'}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {(overview?.pppoeEvents || []).length > 0 && (
+                <div className="isp-noc-surface rounded-3xl p-4 space-y-3">
+                  <div className="text-xs font-exo font-bold text-[#C9D6DF] flex items-center gap-2">
+                    <Activity className="w-3.5 h-3.5 text-emerald-300" />
+                    <span>{isAr ? 'آخر حركات دخول وخروج المشتركين' : 'Recent Connect / Disconnect Activity'}</span>
+                  </div>
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                    {(overview?.pppoeEvents || []).slice(0, 8).map((ev, i) => (
+                      <div key={`${ev.name}-${ev.at}-${i}`} className="rounded-xl bg-[#071019] border border-white/[0.07] px-3 py-2 text-xs flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className={`w-2 h-2 rounded-full shrink-0 ${ev.type === 'disconnected' ? 'bg-rose-400' : 'bg-emerald-400'}`} />
+                            <span className="font-bold text-white truncate">{ev.name}</span>
+                          </div>
+                          <div dir="ltr" className="text-[10px] font-mono text-slate-500">{ev.ip}</div>
+                        </div>
+                        <span className={`text-[10px] font-bold shrink-0 ${ev.type === 'disconnected' ? 'text-rose-300' : 'text-emerald-300'}`}>
+                          {ev.type === 'disconnected' ? (isAr ? 'فصل' : 'LEFT') : (isAr ? 'دخل' : 'JOINED')}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
-          </div>
+          )}
 
-          {/* Live PPPoE Join / Leave Activity Stream */}
-          <div className="isp-noc-surface rounded-3xl p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="font-exo font-bold text-sm text-white flex items-center gap-2">
-                <Activity className="w-4 h-4 text-emerald-300" />
-                {isAr ? 'بث دخول وخروج المشتركين المباشر (السيرفر الرئيسي)' : 'Live PPPoE Connect / Disconnect Feed'}
-              </h3>
-              <span className="font-mono text-[10px] text-slate-400">
-                {(overview?.pppoeEvents || []).length} {isAr ? 'حدث' : 'events'}
-              </span>
-            </div>
-            {(overview?.pppoeEvents || []).length > 0 ? (
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-44 overflow-y-auto">
-                {(overview?.pppoeEvents || []).slice(0, 12).map((ev, i) => (
-                  <div key={`${ev.name}-${ev.at}-${i}`} className="rounded-xl bg-[#071019] border border-white/[0.07] px-3 py-2 text-xs flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className={`w-2 h-2 rounded-full shrink-0 ${ev.type === 'disconnected' ? 'bg-rose-400' : 'bg-emerald-400'}`} />
-                        <span className="font-bold text-white truncate">{ev.name}</span>
-                      </div>
-                      <div dir="ltr" className="text-[10px] font-mono text-slate-400">{ev.ip}</div>
-                    </div>
-                    <div className="text-end shrink-0">
-                      <div className={`text-[10px] font-bold ${ev.type === 'disconnected' ? 'text-rose-300' : 'text-emerald-300'}`}>
-                        {ev.type === 'disconnected' ? (isAr ? 'فصل' : 'LEFT') : ev.type === 'reconnected' ? (isAr ? 'أعاد اتصال' : 'RECONN') : (isAr ? 'دخل' : 'JOINED')}
-                      </div>
-                      <div className="text-[10px] font-mono text-slate-500">{new Date(ev.at).toLocaleTimeString()}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="text-xs text-slate-400 text-center py-4">
-                {isAr ? 'يُعرض هنا فورياً كل مشترك يدخل أو يفصل على السيرفر الرئيسي لحظة بلحظة.' : 'Live subscriber connect/disconnect events appear here in real time.'}
-              </div>
-            )}
-          </div>
+          {/* Sub-View B: All Router Ports */}
+          {overviewSub === 'ports' && (
+            <AllEthernetsLivePanel
+              connected={connected}
+              interfaces={tel?.interfaces || []}
+              isAr={isAr}
+            />
+          )}
 
-          {/* Historical Trend + Active Smart Alerts Strip */}
-          <div className="grid lg:grid-cols-12 gap-5">
-            <div className="lg:col-span-7 isp-noc-surface rounded-3xl p-5 space-y-3">
+          {/* Sub-View C: Historical Network Intelligence */}
+          {overviewSub === 'history' && (
+            <div className="isp-noc-surface rounded-3xl p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-exo font-bold text-sm text-white flex items-center gap-2">
+                <h3 className="font-exo font-bold text-base text-white flex items-center gap-2">
                   <BarChart3 className="w-4 h-4 text-[#38D9FF]" />
-                  {isAr ? 'التحليل التاريخي للشبكة' : 'Historical Network Intelligence'}
+                  {isAr ? 'التحليل التاريخي للباندويث' : 'Historical Bandwidth Intelligence'}
                 </h3>
                 <div className="inline-flex gap-1 p-1 rounded-full bg-[#071019] border border-white/10 text-[11px]">
                   {[{ id: 'daily', ar: 'يومي', en: '24h' }, { id: 'weekly', ar: 'أسبوعي', en: '7d' }, { id: 'monthly', ar: 'شهري', en: '30d' }].map((r) => (
@@ -1225,7 +1213,7 @@ export function IspCommandCenterPage() {
               </div>
               <NocAreaChart
                 points={historyData.points || []}
-                height={190}
+                height={230}
                 series={[
                   { key: 'totalRxBps', label: 'Download', color: '#34D399' },
                   { key: 'totalTxBps', label: 'Upload', color: '#38D9FF' }
@@ -1234,89 +1222,87 @@ export function IspCommandCenterPage() {
                 emptyText={isAr ? 'لا توجد قراءات تاريخية محفوظة بعد.' : 'No historical samples stored yet.'}
               />
             </div>
-
-            <div className="lg:col-span-5 isp-noc-surface rounded-3xl p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="font-exo font-bold text-sm text-white flex items-center gap-2">
-                  <Bell className="w-4 h-4 text-[#D97845]" />
-                  {isAr ? `مركز التنبيهات الذكية (${openAlerts.length})` : `Smart NOC Alerts (${openAlerts.length})`}
-                </h3>
-              </div>
-              <div className="space-y-2 max-h-[210px] overflow-y-auto pe-1">
-                {alerts.slice(0, 8).length > 0 ? alerts.slice(0, 8).map((a) => (
-                  <div key={a.id} className="rounded-xl bg-[#071019] border border-white/[0.08] p-3 flex items-center justify-between gap-2 text-xs">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${a.severity === 'critical' ? 'bg-rose-500/20 text-rose-300' : 'bg-[#D97845]/20 text-amber-200'}`}>
-                          {a.severity}
-                        </span>
-                        <span className="font-bold text-white truncate">{isAr ? a.title_ar : a.title_en}</span>
-                      </div>
-                      <div className="text-[10px] text-slate-400 truncate mt-0.5">{a.detail}</div>
-                    </div>
-                    {!a.acknowledged && (
-                      <button type="button" onClick={() => handleAckAlert(a.id)} className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-bold shrink-0">
-                        {isAr ? 'تأكيد' : 'Ack'}
-                      </button>
-                    )}
-                  </div>
-                )) : (
-                  <div className="text-xs text-slate-400 py-10 text-center">
-                    {isAr ? 'لا توجد تنبيهات نشطة — الشبكة مستقرة.' : 'No active alerts.'}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
+          )}
         </div>
       )}
 
-      {/* ==================== TAB 2: SECTOR HEALTH SCORE 0-100 ==================== */}
+      {/* ==================== TAB 2: UNIFIED SECTORS WORKSPACE ==================== */}
       {tab === 'sectors' && (
-        <IspSectorHealthView
-          sectorsData={sectorsData}
-          isAr={isAr}
-          onSelectSector={(id, nextTab) => {
-            setSelectedSectorId(id);
-            setTab(nextTab || 'diagnosis');
-          }}
-          onAddSector={handleAddSector}
-          onDeleteSector={handleDeleteSector}
-        />
+        <div className="space-y-4">
+          {sectorSubView !== 'list' && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setSectorSubView('list')}
+                className="px-3.5 py-1.5 rounded-xl bg-[#071019] hover:bg-[#0E2034] border border-white/15 text-xs font-bold text-[#C9D6DF] inline-flex items-center gap-1.5"
+              >
+                <ChevronRight className={`w-4 h-4 ${isAr ? '' : 'rotate-180'}`} />
+                <span>{isAr ? 'كل الأبراج والسكترات' : 'All Towers & Sectors'}</span>
+              </button>
+              <div className="inline-flex rounded-xl bg-[#071019] border border-white/10 p-1 text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => setSectorSubView('diagnosis')}
+                  className={`px-3.5 py-1.5 rounded-lg ${sectorSubView === 'diagnosis' ? 'bg-[#38D9FF] text-slate-950' : 'text-slate-400 hover:text-white'}`}
+                >
+                  {isAr ? 'التشخيص والمشتركون' : 'Diagnosis & Clients'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSectorSubView('spectrum')}
+                  className={`px-3.5 py-1.5 rounded-lg ${sectorSubView === 'spectrum' ? 'bg-[#38D9FF] text-slate-950' : 'text-slate-400 hover:text-white'}`}
+                >
+                  {isAr ? 'الطيف والتراجع الآمن' : 'Spectrum & Rollback'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {sectorSubView === 'list' && (
+            <IspSectorHealthView
+              sectorsData={sectorsData}
+              isAr={isAr}
+              onSelectSector={(id) => {
+                setSelectedSectorId(id);
+                setSectorSubView('diagnosis');
+              }}
+              onAddSector={handleAddSector}
+              onDeleteSector={handleDeleteSector}
+            />
+          )}
+
+          {sectorSubView === 'diagnosis' && (
+            <IspDiagnosisClientsView
+              sectorsData={sectorsData}
+              selectedSectorId={selectedSectorId}
+              onChangeSector={setSelectedSectorId}
+              isAr={isAr}
+              onApplyAction={handleApplySectorAction}
+              onJumpSpectrum={(id) => {
+                setSelectedSectorId(id);
+                setSectorSubView('spectrum');
+              }}
+              actionBusy={actionBusy}
+            />
+          )}
+
+          {sectorSubView === 'spectrum' && (
+            <IspSpectrumRollbackView
+              sectorsData={sectorsData}
+              selectedSectorId={selectedSectorId}
+              onChangeSector={setSelectedSectorId}
+              isAr={isAr}
+              onApplyAction={handleApplySectorAction}
+              onManualRollback={handleManualRollback}
+              onRemoveBlacklist={handleRemoveBlacklist}
+              onRequestSpectrumScan={handleRequestSpectrumScan}
+              actionBusy={actionBusy}
+            />
+          )}
+        </div>
       )}
 
-      {/* ==================== TAB 3: DIAGNOSIS & WIRELESS CLIENTS ==================== */}
-      {tab === 'diagnosis' && (
-        <IspDiagnosisClientsView
-          sectorsData={sectorsData}
-          selectedSectorId={selectedSectorId}
-          onChangeSector={setSelectedSectorId}
-          isAr={isAr}
-          onApplyAction={handleApplySectorAction}
-          onJumpSpectrum={(id) => {
-            setSelectedSectorId(id);
-            setTab('spectrum');
-          }}
-          actionBusy={actionBusy}
-        />
-      )}
-
-      {/* ==================== TAB 4: SPECTRUM SCAN & AUTO-ROLLBACK ==================== */}
-      {tab === 'spectrum' && (
-        <IspSpectrumRollbackView
-          sectorsData={sectorsData}
-          selectedSectorId={selectedSectorId}
-          onChangeSector={setSelectedSectorId}
-          isAr={isAr}
-          onApplyAction={handleApplySectorAction}
-          onManualRollback={handleManualRollback}
-          onRemoveBlacklist={handleRemoveBlacklist}
-          onRequestSpectrumScan={handleRequestSpectrumScan}
-          actionBusy={actionBusy}
-        />
-      )}
-
-      {/* ==================== TAB 5: CYBER DEFENSE + ETHER1/ETHER3 + TELEGRAM ==================== */}
+      {/* ==================== TAB 3: CYBER DEFENSE + ETHER1/ETHER3 + HARDWARE ==================== */}
       {tab === 'cyber' && (
         <IspCyberDefenseWanView
           overview={overview}
@@ -1328,159 +1314,271 @@ export function IspCommandCenterPage() {
         />
       )}
 
-      {/* ==================== TAB 6: DIRECT ROUTEROS 7.24.6 SCRIPT, AUDIT & SECURITY ==================== */}
-      {tab === 'settings' && (
-        <div className="space-y-5">
-          <div className="grid lg:grid-cols-12 gap-5">
-            <div className="lg:col-span-8 isp-noc-surface rounded-3xl p-6 space-y-5">
-              <div className="space-y-1">
-                <h2 className="font-exo font-bold text-lg text-white">
-                  {isAr ? 'الربط المباشر مع MikroTik RB2011 (RouterOS 7.24.6 — ether1 & ether3)' : 'Direct MikroTik RB2011 HTTPS POST (ether1 & ether3 ONLY)'}
-                </h2>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  {isAr
-                    ? 'يرسل البيانات مباشرة عبر HTTPS POST مع استبعاد ether2 نهائياً، ويشمل Ping و Packet Loss لـ ether1 و ether3، صحة الهاردوير، المشتركين النشطين، وعناوين الجدار الناري المحظورة.'
-                    : 'Direct outbound HTTPS POST excluding ether2 completely, collecting ether1/ether3 Ping & Loss, Hardware Health, active PPPoE list, and read-only Firewall Address Lists.'}
-                </p>
-              </div>
+      {/* ==================== TAB 4: UNIFIED ALERTS & AUDIT LOGS ==================== */}
+      {tab === 'logs' && (
+        <div className="space-y-4">
+          <div className="inline-flex rounded-xl bg-[#071019] border border-white/10 p-1 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setLogsSub('alerts')}
+              className={`px-4 py-1.5 rounded-lg inline-flex items-center gap-1.5 ${logsSub === 'alerts' ? 'bg-[#38D9FF] text-slate-950' : 'text-slate-400 hover:text-white'}`}
+            >
+              <Bell className="w-3.5 h-3.5" />
+              <span>{isAr ? `التنبيهات (${alerts.length})` : `Alerts (${alerts.length})`}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setLogsSub('audit')}
+              className={`px-4 py-1.5 rounded-lg inline-flex items-center gap-1.5 ${logsSub === 'audit' ? 'bg-[#38D9FF] text-slate-950' : 'text-slate-400 hover:text-white'}`}
+            >
+              <ScrollText className="w-3.5 h-3.5" />
+              <span>{isAr ? `سجل التدقيق (${auditLogs.length})` : `Audit Log (${auditLogs.length})`}</span>
+            </button>
+          </div>
 
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-                <div className="sm:col-span-2 space-y-1">
-                  <label className="text-slate-300">{isAr ? 'رابط الاستقبال (HTTPS POST)' : 'HTTPS Ingest Endpoint'}</label>
-                  <input dir="ltr" value={cfgUrl} onChange={(e) => setCfgUrl(e.target.value)} className="w-full rounded-xl bg-[#071019] border border-white/15 px-3 py-2 font-mono text-white" />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-slate-300">Router ID</label>
-                  <input dir="ltr" value={cfgRouterId} onChange={(e) => setCfgRouterId(e.target.value)} className="w-full rounded-xl bg-[#071019] border border-white/15 px-3 py-2 font-mono text-white" />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-slate-300">WAN 1 Interface</label>
-                  <input dir="ltr" value={cfgWan1} onChange={(e) => setCfgWan1(e.target.value)} className="w-full rounded-xl bg-[#071019] border border-white/15 px-3 py-2 font-mono text-white" />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-slate-300">WAN 2 Interface</label>
-                  <input dir="ltr" value={cfgWan2} onChange={(e) => setCfgWan2(e.target.value)} className="w-full rounded-xl bg-[#071019] border border-white/15 px-3 py-2 font-mono text-white" />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-slate-300">{isAr ? 'سرعة البث المباشر' : 'Live Push Interval'}</label>
-                  <select value={cfgInterval} onChange={(e) => setCfgInterval(Number(e.target.value))} className="w-full rounded-xl bg-[#071019] border border-white/15 px-3 py-2 font-mono text-white">
-                    <option value={5}>5s ⚡ (مباشر فائق)</option>
-                    <option value={10}>10s (مباشر سريع)</option>
-                    <option value={15}>15s</option>
-                    <option value={30}>30s</option>
-                    <option value={60}>60s</option>
-                  </select>
-                </div>
-                <div className="space-y-1">
-                  <label className="text-slate-300">WAN 1 Cap (Mbps)</label>
-                  <input dir="ltr" type="number" min="1" value={cfgWan1Cap} onChange={(e) => setCfgWan1Cap(e.target.value)} className="w-full rounded-xl bg-[#071019] border border-white/15 px-3 py-2 font-mono text-white" />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-slate-300">WAN 2 Cap (Mbps)</label>
-                  <input dir="ltr" type="number" min="1" value={cfgWan2Cap} onChange={(e) => setCfgWan2Cap(e.target.value)} className="w-full rounded-xl bg-[#071019] border border-white/15 px-3 py-2 font-mono text-white" />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="text-amber-200 font-semibold">
-                    {isAr ? 'استبدل PASTE_YOUR_ISP_AGENT_TOKEN بقيمة ISP_AGENT_TOKEN على Render:' : 'Replace PASTE_YOUR_ISP_AGENT_TOKEN with your Render ISP_AGENT_TOKEN:'}
-                  </span>
-                  <div className="flex gap-2">
-                    <button type="button" onClick={copyRosCommands} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#38D9FF] text-slate-950 font-bold">
-                      {copiedCmd ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{copiedCmd ? (isAr ? 'تم النسخ' : 'Copied') : (isAr ? 'نسخ السكربت' : 'Copy Script')}</span>
-                    </button>
-                    <button type="button" onClick={downloadRosScript} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 font-semibold">
-                      <Download className="w-3.5 h-3.5" />
-                      <span>.rsc</span>
-                    </button>
+          {logsSub === 'alerts' ? (
+            <div className="isp-noc-surface rounded-3xl p-5 space-y-2.5">
+              {alerts.length > 0 ? alerts.map((a) => (
+                <div key={a.id} className="rounded-2xl bg-[#071019] border border-white/[0.08] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${a.severity === 'critical' ? 'bg-rose-500/20 text-rose-300' : 'bg-[#D97845]/20 text-amber-200'}`}>
+                        {a.severity}
+                      </span>
+                      <span className="font-bold text-white">{isAr ? a.title_ar : a.title_en}</span>
+                      {a.resolved_at && <span className="text-[10px] text-emerald-400 font-semibold">✓ Resolved</span>}
+                    </div>
+                    <div className="text-[11px] text-slate-400">{a.detail} • <span className="font-mono">{new Date(a.created_at).toLocaleString()}</span></div>
                   </div>
+                  {!a.acknowledged && (
+                    <button type="button" onClick={() => handleAckAlert(a.id)} className="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold shrink-0">
+                      {isAr ? 'تأكيد الاستلام' : 'Acknowledge'}
+                    </button>
+                  )}
                 </div>
-                <pre dir="ltr" className="rounded-xl bg-[#071019] border border-white/10 p-4 font-mono text-[11px] text-cyan-100 overflow-x-auto max-h-[320px] leading-relaxed">
-                  {generatedScript}
-                </pre>
-              </div>
-
-              <div className="rounded-2xl bg-[#071019] border border-white/[0.08] p-4 space-y-1.5 text-[11px] text-slate-300">
-                <div className="font-bold text-[#38D9FF]">
-                  {isAr ? 'نقاط ربط السكترات وتيليغرام الآمنة (Render Env Vars):' : 'Sector Ingest & Telegram Env Variables:'}
-                </div>
-                <div dir="ltr" className="font-mono text-slate-400">
-                  • Sector Telemetry POST: <span className="text-white">/api/isp/sectors/ingest</span> (MikroTik & UBNT SNMP/SSH)
-                </div>
-                <div dir="ltr" className="font-mono text-slate-400">
-                  • Safe Apply Command Poll: <span className="text-white">/api/isp/commands/poll</span> (Bearer ISP_AGENT_TOKEN)
-                </div>
-                <div dir="ltr" className="font-mono text-slate-400">
-                  • Telegram Env Vars (Server Only): <span className="text-emerald-300">TELEGRAM_BOT_TOKEN</span>, <span className="text-emerald-300">TELEGRAM_CHAT_ID</span>, <span className="text-slate-300">TELEGRAM_ALERT_COOLDOWN_SEC</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Change Password */}
-            <form onSubmit={handleChangePassword} className="lg:col-span-4 isp-noc-surface rounded-3xl p-6 space-y-4 self-start">
-              <div className="flex items-center gap-2.5">
-                <KeyRound className="w-5 h-5 text-[#D97845]" />
-                <h2 className="font-exo font-bold text-lg text-white">{isAr ? 'تغيير كلمة مرور ISP' : 'Change ISP Password'}</h2>
-              </div>
-              <p className="text-xs text-slate-400">
-                {isAr
-                  ? 'تُشفّر كلمة المرور بـ bcrypt وتُغلق تلقائياً جميع الجلسات الأخرى المفتوحة لهذا الحساب.'
-                  : 'Stored strictly as a bcrypt hash. Updating revokes all other active sessions.'}
-              </p>
-              <div className="space-y-1.5">
-                <label className="text-xs text-slate-300">{isAr ? 'كلمة المرور الحالية' : 'Current Password'}</label>
-                <input dir="ltr" type="password" value={curPass} onChange={(e) => setCurPass(e.target.value)} className="w-full rounded-xl bg-[#071019] border border-white/15 px-3.5 py-2.5 text-sm font-mono text-white" />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs text-slate-300">{isAr ? 'كلمة المرور الجديدة (10 أحرف فأكثر)' : 'New Password (min 10 chars)'}</label>
-                <input dir="ltr" type="password" value={newPass} onChange={(e) => setNewPass(e.target.value)} className="w-full rounded-xl bg-[#071019] border border-white/15 px-3.5 py-2.5 text-sm font-mono text-white" />
-              </div>
-              {pwMsg.text && (
-                <div className={`rounded-xl p-3 text-xs border flex items-center gap-2 ${pwMsg.type === 'ok' ? 'bg-emerald-500/10 border-emerald-400/35 text-emerald-300' : 'bg-rose-500/10 border-rose-400/35 text-rose-300'}`}>
-                  {pwMsg.type === 'ok' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
-                  <span>{pwMsg.text}</span>
+              )) : (
+                <div className="py-12 text-center text-xs text-slate-400">
+                  {isAr ? 'لا توجد تنبيهات حالياً — الشبكة مستقرة.' : 'No alerts — network is healthy.'}
                 </div>
               )}
-              <button type="submit" disabled={pwBusy || !curPass || newPass.length < 10} className="w-full py-2.5 rounded-xl bg-[#38D9FF] text-slate-950 font-bold text-xs sm:text-sm disabled:opacity-45 inline-flex items-center justify-center gap-2">
-                {pwBusy && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>{isAr ? 'تحديث كلمة المرور' : 'Update Password'}</span>
-              </button>
-            </form>
+            </div>
+          ) : (
+            <div className="isp-noc-surface rounded-3xl overflow-hidden">
+              <div className="overflow-x-auto max-h-[460px]">
+                <table className="w-full text-xs font-mono">
+                  <thead className="bg-[#071019] text-slate-400 text-[10px] uppercase sticky top-0">
+                    <tr>
+                      <th className="px-5 py-3 text-start">Time</th>
+                      <th className="px-5 py-3 text-start">User</th>
+                      <th className="px-5 py-3 text-start">Action</th>
+                      <th className="px-5 py-3 text-start">IP</th>
+                      <th className="px-5 py-3 text-start">Detail</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.05]">
+                    {auditLogs.map((l) => (
+                      <tr key={l.id}>
+                        <td className="px-5 py-2.5 text-slate-400 whitespace-nowrap">{new Date(l.created_at).toLocaleString()}</td>
+                        <td className="px-5 py-2.5 text-white">{l.username}</td>
+                        <td className="px-5 py-2.5 text-[#38D9FF]">{l.action}</td>
+                        <td className="px-5 py-2.5 text-slate-400">{l.ip_address}</td>
+                        <td className="px-5 py-2.5 text-slate-300 font-sans">{l.detail}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ==================== TAB 5: CLEAN & CALM SETUP & SECURITY ==================== */}
+      {tab === 'settings' && (
+        <div className="space-y-5">
+          <div className="inline-flex rounded-xl bg-[#071019] border border-white/10 p-1 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setSettingsSub('router')}
+              className={`px-4 py-1.5 rounded-lg inline-flex items-center gap-1.5 ${settingsSub === 'router' ? 'bg-[#38D9FF] text-slate-950' : 'text-slate-400 hover:text-white'}`}
+            >
+              <Server className="w-3.5 h-3.5" />
+              <span>{isAr ? 'ربط MikroTik' : 'Router Connection'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingsSub('security')}
+              className={`px-4 py-1.5 rounded-lg inline-flex items-center gap-1.5 ${settingsSub === 'security' ? 'bg-[#38D9FF] text-slate-950' : 'text-slate-400 hover:text-white'}`}
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+              <span>{isAr ? 'كلمة المرور وتيليغرام' : 'Password & Telegram'}</span>
+            </button>
           </div>
 
-          {/* Security Audit Log Table */}
-          <div className="isp-noc-surface rounded-3xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-white/[0.07] font-exo font-bold text-sm text-white flex items-center gap-2">
-              <ScrollText className="w-4 h-4 text-[#38D9FF]" />
-              <span>{isAr ? 'سجل التدقيق الأمني ومحاولات الوصول والتعديلات' : 'ISP Security Audit Log'}</span>
+          {settingsSub === 'router' ? (
+            <div className="isp-noc-surface rounded-3xl p-6 space-y-5">
+              {/* Quick 2-Step Clean Actions */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="font-exo font-bold text-lg text-white">
+                    {isAr ? 'ربط راوتر MikroTik RB2011 المباشر' : 'Direct MikroTik RB2011 Setup'}
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    {isAr
+                      ? 'حمّل ملف .rsc وافلته داخل Winbox → Files ثم اكتب /import داخل Terminal.'
+                      : 'Download the .rsc file, drop it in Winbox → Files, and run /import in Terminal.'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={downloadRosScript}
+                    className="px-4 py-2.5 rounded-xl bg-[#38D9FF] hover:bg-cyan-300 text-slate-950 font-bold text-xs inline-flex items-center gap-2"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>{isAr ? 'تحميل ملف .rsc جاهز' : 'Download .rsc'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={copyRosCommands}
+                    className="px-4 py-2.5 rounded-xl bg-[#071019] hover:bg-[#0E2034] border border-white/15 text-white font-bold text-xs inline-flex items-center gap-2"
+                  >
+                    {copiedCmd ? <Check className="w-4 h-4 text-emerald-300" /> : <Copy className="w-4 h-4 text-[#38D9FF]" />}
+                    <span>{copiedCmd ? (isAr ? 'تم النسخ' : 'Copied') : (isAr ? 'نسخ السكربت' : 'Copy Script')}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Clean Collapsible Toggles (No Wall of Inputs!) */}
+              <div className="flex flex-wrap gap-2.5 pt-2 border-t border-white/[0.07]">
+                <button
+                  type="button"
+                  onClick={() => setShowAdvScript((v) => !v)}
+                  className="px-3.5 py-2 rounded-xl bg-[#071019] border border-white/10 hover:border-[#38D9FF]/40 text-xs font-semibold text-[#C9D6DF] inline-flex items-center gap-2"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#38D9FF]" />
+                  <span>{isAr ? 'تخصيص المنافذ والسرعة (ether1 / ether3)' : 'Customize WAN & Push Interval'}</span>
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showAdvScript ? 'rotate-180' : ''}`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowRawScript((v) => !v)}
+                  className="px-3.5 py-2 rounded-xl bg-[#071019] border border-white/10 hover:border-[#38D9FF]/40 text-xs font-semibold text-[#C9D6DF] inline-flex items-center gap-2"
+                >
+                  <span>{showRawScript ? (isAr ? 'إخفاء كود السكربت' : 'Hide Raw Script') : (isAr ? 'معاينة كود السكربت' : 'Preview Script Code')}</span>
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showRawScript ? 'rotate-180' : ''}`} />
+                </button>
+              </div>
+
+              {showAdvScript && (
+                <div className="rounded-2xl bg-[#071019] border border-white/[0.08] p-4 grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                  <div className="sm:col-span-2 space-y-1">
+                    <label className="text-slate-400">HTTPS Ingest URL</label>
+                    <input dir="ltr" value={cfgUrl} onChange={(e) => setCfgUrl(e.target.value)} className="w-full rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 font-mono text-white" />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-slate-400">Router ID</label>
+                    <input dir="ltr" value={cfgRouterId} onChange={(e) => setCfgRouterId(e.target.value)} className="w-full rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 font-mono text-white" />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-slate-400">{isAr ? 'سرعة البث' : 'Interval'}</label>
+                    <select value={cfgInterval} onChange={(e) => setCfgInterval(Number(e.target.value))} className="w-full rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 font-mono text-white">
+                      <option value={5}>5s ⚡</option>
+                      <option value={10}>10s</option>
+                      <option value={15}>15s</option>
+                      <option value={30}>30s</option>
+                      <option value={60}>60s</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-slate-400">WAN 1</label>
+                    <input dir="ltr" value={cfgWan1} onChange={(e) => setCfgWan1(e.target.value)} className="w-full rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 font-mono text-white" />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-slate-400">WAN 2</label>
+                    <input dir="ltr" value={cfgWan2} onChange={(e) => setCfgWan2(e.target.value)} className="w-full rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 font-mono text-white" />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-slate-400">WAN 1 Cap (Mbps)</label>
+                    <input dir="ltr" type="number" min="1" value={cfgWan1Cap} onChange={(e) => setCfgWan1Cap(e.target.value)} className="w-full rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 font-mono text-white" />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-slate-400">WAN 2 Cap (Mbps)</label>
+                    <input dir="ltr" type="number" min="1" value={cfgWan2Cap} onChange={(e) => setCfgWan2Cap(e.target.value)} className="w-full rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 font-mono text-white" />
+                  </div>
+                </div>
+              )}
+
+              {showRawScript && (
+                <pre dir="ltr" className="rounded-2xl bg-[#071019] border border-white/10 p-4 font-mono text-[11px] text-cyan-100 overflow-x-auto max-h-[300px] leading-relaxed">
+                  {generatedScript}
+                </pre>
+              )}
             </div>
-            <div className="overflow-x-auto max-h-[300px]">
-              <table className="w-full text-xs font-mono">
-                <thead className="bg-[#071019] text-slate-400 text-[10px] uppercase sticky top-0">
-                  <tr>
-                    <th className="px-5 py-3 text-start">Time</th>
-                    <th className="px-5 py-3 text-start">User</th>
-                    <th className="px-5 py-3 text-start">Action</th>
-                    <th className="px-5 py-3 text-start">IP</th>
-                    <th className="px-5 py-3 text-start">Detail</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/[0.05]">
-                  {auditLogs.map((l) => (
-                    <tr key={l.id}>
-                      <td className="px-5 py-2.5 text-slate-400 whitespace-nowrap">{new Date(l.created_at).toLocaleString()}</td>
-                      <td className="px-5 py-2.5 text-white">{l.username}</td>
-                      <td className="px-5 py-2.5 text-[#38D9FF]">{l.action}</td>
-                      <td className="px-5 py-2.5 text-slate-400">{l.ip_address}</td>
-                      <td className="px-5 py-2.5 text-slate-300 font-sans">{l.detail}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          ) : (
+            <div className="grid lg:grid-cols-2 gap-5">
+              {/* Password Change Card */}
+              <form onSubmit={handleChangePassword} className="isp-noc-surface rounded-3xl p-6 space-y-4">
+                <div className="flex items-center gap-2.5">
+                  <KeyRound className="w-5 h-5 text-[#D97845]" />
+                  <h2 className="font-exo font-bold text-base text-white">{isAr ? 'تغيير كلمة مرور ISP' : 'Change ISP Password'}</h2>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs text-slate-300">{isAr ? 'كلمة المرور الحالية' : 'Current Password'}</label>
+                  <input dir="ltr" type="password" value={curPass} onChange={(e) => setCurPass(e.target.value)} className="w-full rounded-xl bg-[#071019] border border-white/15 px-3.5 py-2.5 text-sm font-mono text-white" />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs text-slate-300">{isAr ? 'كلمة المرور الجديدة (10 أحرف فأكثر)' : 'New Password (min 10 chars)'}</label>
+                  <input dir="ltr" type="password" value={newPass} onChange={(e) => setNewPass(e.target.value)} className="w-full rounded-xl bg-[#071019] border border-white/15 px-3.5 py-2.5 text-sm font-mono text-white" />
+                </div>
+                {pwMsg.text && (
+                  <div className={`rounded-xl p-3 text-xs border flex items-center gap-2 ${pwMsg.type === 'ok' ? 'bg-emerald-500/10 border-emerald-400/35 text-emerald-300' : 'bg-rose-500/10 border-rose-400/35 text-rose-300'}`}>
+                    {pwMsg.type === 'ok' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
+                    <span>{pwMsg.text}</span>
+                  </div>
+                )}
+                <button type="submit" disabled={pwBusy || !curPass || newPass.length < 10} className="w-full py-2.5 rounded-xl bg-[#38D9FF] text-slate-950 font-bold text-xs sm:text-sm disabled:opacity-45 inline-flex items-center justify-center gap-2">
+                  {pwBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>{isAr ? 'تحديث كلمة المرور' : 'Update Password'}</span>
+                </button>
+              </form>
+
+              {/* Server Environment Summary */}
+              <div className="isp-noc-surface rounded-3xl p-6 space-y-4">
+                <div className="flex items-center gap-2.5">
+                  <ShieldCheck className="w-5 h-5 text-emerald-400" />
+                  <h2 className="font-exo font-bold text-base text-white">{isAr ? 'حالة الحماية ومتغيرات Render' : 'Security & Render Env Status'}</h2>
+                </div>
+                <div className="space-y-2.5 text-xs">
+                  <div className="rounded-xl bg-[#071019] border border-white/[0.08] p-3 flex items-center justify-between">
+                    <span className="text-slate-300">ISP_AGENT_TOKEN</span>
+                    <span className={`font-mono font-bold ${overview?.agentConfigured ? 'text-emerald-300' : 'text-amber-300'}`}>
+                      {overview?.agentConfigured ? 'CONFIGURED' : 'MISSING'}
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-[#071019] border border-white/[0.08] p-3 flex items-center justify-between">
+                    <span className="text-slate-300">Telegram NOC Bot</span>
+                    <span className={`font-mono font-bold ${overview?.telegramStatus?.configured ? 'text-emerald-300' : 'text-slate-400'}`}>
+                      {overview?.telegramStatus?.configured ? 'ACTIVE' : 'NOT SET'}
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-[#071019] border border-white/[0.08] p-3 flex items-center justify-between">
+                    <span className="text-slate-300">{isAr ? 'القفل التلقائي للخمول' : 'Idle Auto-Lock'}</span>
+                    <span className="font-mono font-bold text-[#38D9FF]">{idleTimeoutMin} min</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={tgTesting || !overview?.telegramStatus?.configured}
+                  onClick={handleTestTelegram}
+                  className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-white disabled:opacity-40"
+                >
+                  {tgTesting ? '...' : (isAr ? 'إرسال تنبيه اختباري على تيليغرام' : 'Send Test Telegram Alert')}
+                </button>
+                {tgFeedback && <div className="text-xs text-cyan-200">{tgFeedback}</div>}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       )}
     </div>
