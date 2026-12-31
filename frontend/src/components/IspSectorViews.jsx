@@ -522,6 +522,9 @@ function buildSectorPushScript(sector, rosVersion = 'v6') {
   const safeTower = asciiOnly(tower, 'Tower');
   const safeSecIp = asciiOnly(secIp, '');
   const safeIface = asciiOnly(iface, 'wlan1');
+  const scriptHeader = isV7
+    ? '/system script add name="cybershield-sector-push" policy=read,test dont-require-permissions=yes source={'
+    : '/system script add name="cybershield-sector-push" policy=read,test source={';
   const fetchBlock = isV7
     ? `  :local hdrs {"Content-Type: application/json"; ("Authorization: Bearer " . $apiToken)}\n  /tool fetch mode=https check-certificate=yes http-method=post http-header-field=$hdrs http-data=$json url=$ingestUrl output=none`
     : `  /tool fetch mode=https check-certificate=no http-method=post user="isp" password=$apiToken http-data=$json url=$ingestUrl keep-result=no`;
@@ -529,7 +532,7 @@ function buildSectorPushScript(sector, rosVersion = 'v6') {
   return `/ip dns set servers=8.8.8.8,1.1.1.1
 /system script remove [find name="cybershield-sector-push"]
 /system scheduler remove [find name="cybershield-sector-sched"]
-/system script add name="cybershield-sector-push" policy=read,test dont-require-permissions=yes source={
+${scriptHeader}
   :local ingestUrl "${url}"
   :local apiToken "PASTE_YOUR_ISP_AGENT_TOKEN"
   :local iface "${safeIface}"
