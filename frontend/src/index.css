@@ -271,7 +271,91 @@
     transform: translate3d(0, 0px, 0);
   }
   50% {
-    transform: translate3d(0, -10px, 0);
+    transform: translate3d(0, -8px, 0);
+  }
+}
+
+@keyframes eagleLivingSoar {
+  0%,
+  100% {
+    transform: translate3d(0, 2px, 46px) rotateZ(0.8deg) rotateY(-3deg) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -11px, 56px) rotateZ(-1.8deg) rotateY(4deg) scale(1.038);
+  }
+}
+
+@keyframes shieldRimPulseCyan {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -1240;
+  }
+}
+
+@keyframes shieldRimPulseLava {
+  from {
+    stroke-dashoffset: -620;
+  }
+  to {
+    stroke-dashoffset: -1860;
+  }
+}
+
+@keyframes shieldAuraBreathe {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes eagleEyeFlare {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: translate(-50%, -50%) scale(0.88);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.22);
+  }
+}
+
+@keyframes cyberEmberRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0) scale(0.6);
+  }
+  25% {
+    opacity: 0.9;
+  }
+  80% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--ex, 10px), -48px, 0) scale(1.1);
+  }
+}
+
+@keyframes shieldSheenSweep {
+  0%,
+  55% {
+    transform: translateX(-140%) skewX(-24deg);
+    opacity: 0;
+  }
+  70% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateX(220%) skewX(-24deg);
+    opacity: 0;
   }
 }
 
@@ -289,13 +373,51 @@
 
 .liquid-parallax-layer {
   transform-style: preserve-3d;
-  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
 
 .chrome-shield-float {
-  animation: chromeShieldFloat 5.2s ease-in-out infinite;
+  transform-style: preserve-3d;
+  animation: chromeShieldFloat 6.2s ease-in-out infinite;
   will-change: transform;
+}
+
+.eagle-living-flight {
+  transform-style: preserve-3d;
+  animation: eagleLivingSoar 5.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  will-change: transform;
+}
+
+.shield-rim-cyan {
+  stroke-dasharray: 220 1020;
+  animation: shieldRimPulseCyan 5.4s linear infinite;
+}
+
+.shield-rim-lava {
+  stroke-dasharray: 220 1020;
+  animation: shieldRimPulseLava 5.4s linear infinite;
+}
+
+.shield-aura-breathe {
+  animation: shieldAuraBreathe 5.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.eagle-eye-flare {
+  animation: eagleEyeFlare 2.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.cyber-ember-dot {
+  animation: cyberEmberRise var(--edur, 4.4s) ease-out infinite;
+  animation-delay: var(--edel, 0s);
+  will-change: transform, opacity;
+}
+
+.shield-sheen-bar {
+  animation: shieldSheenSweep 5.8s ease-in-out infinite;
+  will-change: transform, opacity;
 }
 
 /* Machined Brushed-Titanium 3D Radial Dial */
