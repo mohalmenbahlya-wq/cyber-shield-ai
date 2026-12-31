@@ -85,8 +85,8 @@ function buildMapAndArcs(dpr) {
   ctx.fillRect(0, 0, VW, VH);
 
   const ambRight = ctx.createRadialGradient(VW * 0.66, VH * 0.48, 16, VW * 0.66, VH * 0.48, 240);
-  ambRight.addColorStop(0, 'rgba(255, 94, 26, 0.13)');
-  ambRight.addColorStop(1, 'rgba(255, 94, 26, 0)');
+  ambRight.addColorStop(0, 'rgba(255, 42, 75, 0.13)');
+  ambRight.addColorStop(1, 'rgba(255, 42, 75, 0)');
   ctx.fillStyle = ambRight;
   ctx.fillRect(0, 0, VW, VH);
 
@@ -137,8 +137,8 @@ function buildMapAndArcs(dpr) {
       origin,
       cp,
       target,
-      color: isCyan ? '#00d2ff' : '#ff5e1a',
-      core: isCyan ? '#dffaff' : '#ffe6d6',
+      color: isCyan ? '#00d2ff' : '#ff2a4b',
+      core: isCyan ? '#dffaff' : '#ffe0e6',
       phase: (idx * 0.13) % 1,
       speed: 0.19 + (idx % 4) * 0.035
     };
