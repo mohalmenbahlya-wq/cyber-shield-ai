@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { getSharedPool } from './db.js';
-import { performWebsiteScan } from './websiteScanner.js';
+import { performWebsiteScan, isSharedPaasHostname } from './websiteScanner.js';
 import { runCyberShieldAiChat } from './aiEngine.js';
 
 // =========================================================================
@@ -227,6 +227,16 @@ export function buildOwaspTop10Matrix(enrichedFindings = []) {
 export async function fetchPassiveSubdomainsCt(hostname) {
   const cleanHost = String(hostname || '').toLowerCase().replace(/^www\./, '').trim();
   if (!cleanHost || !cleanHost.includes('.')) return { queried: false, subdomains: [] };
+  const paasSuffix = isSharedPaasHostname(cleanHost);
+  if (paasSuffix) {
+    return {
+      queried: false,
+      rootDomain: cleanHost,
+      sharedPaas: paasSuffix,
+      subdomains: [],
+      note: `Shared PaaS subdomain (*.${paasSuffix}) — wildcard CT lookup skipped (applies to custom domains).`
+    };
+  }
   const parts = cleanHost.split('.');
   const rootDomain = parts.length >= 3 && /^(edu|gov|com|org|net|ac)\.[a-z]{2}$/i.test(parts.slice(-2).join('.'))
     ? parts.slice(-3).join('.')

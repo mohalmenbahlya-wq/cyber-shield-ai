@@ -5,8 +5,10 @@ import {
   buildOwaspTop10Matrix,
   runSastCodeAudit,
   recordAndDiffAuditHistory,
+  fetchPassiveSubdomainsCt,
   resetEnterpriseAuditForTests
 } from '../src/services/enterpriseAuditEngine.js';
+import { analyzeCspHeader, isSharedPaasHostname } from '../src/services/websiteScanner.js';
 
 test('SAST Code Auditor detects SQL Injection (CWE-89 / CVSS 9.8), Hardcoded Secret & XSS with exact line numbers', () => {
   const vulnerableExpress = `
@@ -90,4 +92,33 @@ test('Finding Enrichment maps CVSS/CWE/OWASP and Audit History computes FIXED / 
   } finally {
     if (prevDb !== undefined) process.env.DATABASE_URL = prevDb;
   }
+});
+
+test('CSP analyzer distinguishes strict script-src with style-src unsafe-inline from real script-level unsafe CSP', () => {
+  const safeSpaCsp = analyzeCspHeader("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'");
+  assert.equal(safeSpaCsp.present, true);
+  assert.equal(safeSpaCsp.unsafeScript, false);
+  assert.equal(safeSpaCsp.wildcardScript, false);
+  assert.equal(safeSpaCsp.unsafeStyleOnly, true);
+
+  const unsafeScriptInline = analyzeCspHeader("default-src 'self'; script-src 'self' 'unsafe-inline'");
+  assert.equal(unsafeScriptInline.unsafeScript, true);
+
+  const unsafeDefaultFallback = analyzeCspHeader("default-src 'self' 'unsafe-eval'");
+  assert.equal(unsafeDefaultFallback.unsafeScript, true);
+
+  const wildcardScript = analyzeCspHeader("default-src 'self'; script-src *");
+  assert.equal(wildcardScript.wildcardScript, true);
+});
+
+test('Shared PaaS detector skips wildcard CT timeout on *.onrender.com while keeping custom domains strict', async () => {
+  assert.equal(isSharedPaasHostname('cyber-shield-ai-hdd0.onrender.com'), 'onrender.com');
+  assert.equal(isSharedPaasHostname('demo.vercel.app'), 'vercel.app');
+  assert.equal(isSharedPaasHostname('onrender.com'), null);
+  assert.equal(isSharedPaasHostname('uomus.edu.iq'), null);
+
+  const ct = await fetchPassiveSubdomainsCt('cyber-shield-ai-hdd0.onrender.com');
+  assert.equal(ct.queried, false);
+  assert.equal(ct.sharedPaas, 'onrender.com');
+  assert.deepEqual(ct.subdomains, []);
 });

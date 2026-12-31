@@ -78,6 +78,7 @@ app.use(
       directives: {
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'"],
+        scriptSrcAttr: ["'none'"],
         styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
         fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'],
         imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
@@ -86,7 +87,8 @@ app.use(
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
         frameAncestors: ["'none'"],
-        formAction: ["'self'"]
+        formAction: ["'self'"],
+        ...(IS_PROD ? { upgradeInsecureRequests: [] } : {})
       }
     },
     strictTransportSecurity: {
@@ -193,6 +195,18 @@ app.use('/api', (req, res, next) => {
     }
   }
   return next();
+});
+
+// RFC 9116 Standard Responsible Security Disclosure Endpoint
+app.get('/.well-known/security.txt', (_req, res) => {
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.send([
+    'Contact: mailto:security@cyber-shield.ai',
+    'Preferred-Languages: ar, en',
+    'Policy: https://cyber-shield-ai-hdd0.onrender.com/',
+    'Expires: 2027-12-31T23:59:59.000Z'
+  ].join('\n'));
 });
 
 app.use('/api/isp', ispRouter);

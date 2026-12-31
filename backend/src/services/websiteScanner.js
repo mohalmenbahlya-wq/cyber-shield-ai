@@ -177,6 +177,58 @@ async function resolvePublicIps(hostname) {
   return ips;
 }
 
+const SHARED_PAAS_SUFFIXES = [
+  'onrender.com',
+  'vercel.app',
+  'netlify.app',
+  'pages.dev',
+  'herokuapp.com',
+  'railway.app',
+  'fly.dev',
+  'github.io',
+  'gitlab.io',
+  'web.app',
+  'firebaseapp.com',
+  'azurewebsites.net',
+  'cloudfront.net',
+  'workers.dev'
+];
+
+export function isSharedPaasHostname(hostname) {
+  const h = String(hostname || '').toLowerCase().replace(/\.+$/, '');
+  if (!h) return null;
+  for (const suffix of SHARED_PAAS_SUFFIXES) {
+    if (h.endsWith(`.${suffix}`)) return suffix;
+  }
+  return null;
+}
+
+export function analyzeCspHeader(cspHeader) {
+  const raw = String(cspHeader || '').trim();
+  if (!raw) {
+    return { present: false, wildcardScript: false, unsafeScript: false, unsafeStyleOnly: false, scriptPolicy: '' };
+  }
+  const directives = {};
+  for (const part of raw.split(';')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const tokens = trimmed.split(/\s+/);
+    const name = tokens[0].toLowerCase();
+    if (!(name in directives)) {
+      directives[name] = tokens.slice(1).join(' ');
+    }
+  }
+  const scriptPolicy = directives['script-src'] !== undefined ? directives['script-src'] : (directives['default-src'] || '');
+  const stylePolicy = directives['style-src'] || '';
+  const wildcardScript = /(?:^|\s)\*(?:\s|$)/.test(scriptPolicy);
+  const hasScriptEval = /'unsafe-eval'/i.test(scriptPolicy);
+  const hasScriptInline = /'unsafe-inline'/i.test(scriptPolicy);
+  const hasScriptNonceOrHash = /'(?:nonce-|sha256-|sha384-|sha512-)/i.test(scriptPolicy);
+  const unsafeScript = hasScriptEval || (hasScriptInline && !hasScriptNonceOrHash);
+  const unsafeStyleOnly = !unsafeScript && !wildcardScript && /'unsafe-inline'/i.test(stylePolicy);
+  return { present: true, wildcardScript, unsafeScript, unsafeStyleOnly, scriptPolicy };
+}
+
 function getRootDomain(hostname) {
   const parts = hostname.toLowerCase().split('.').filter(Boolean);
   if (parts.length <= 2) return hostname.toLowerCase();
@@ -286,14 +338,16 @@ async function checkHttpToHttpsUpgrade(hostname, signal) {
 
 async function auditDnsAndEmailSecurity(hostname) {
   const rootDomain = getRootDomain(hostname);
-  const queryDomains = rootDomain === hostname ? [hostname] : [hostname, rootDomain];
+  const sharedPaasSuffix = isSharedPaasHostname(hostname);
+  const emailQueryDomains = sharedPaasSuffix ? [hostname] : (rootDomain === hostname ? [hostname] : [hostname, rootDomain]);
+  const infraQueryDomains = rootDomain === hostname ? [hostname] : [hostname, rootDomain];
 
   const [txtResults, dmarcResults, caaResults, mxResults, nsResults] = await Promise.all([
-    Promise.allSettled(queryDomains.map((d) => dns.resolveTxt(d))),
-    Promise.allSettled(queryDomains.map((d) => dns.resolveTxt(`_dmarc.${d}`))),
-    Promise.allSettled(queryDomains.map((d) => dns.resolveCaa(d))),
-    Promise.allSettled(queryDomains.map((d) => dns.resolveMx(d))),
-    Promise.allSettled(queryDomains.map((d) => dns.resolveNs(d)))
+    Promise.allSettled(emailQueryDomains.map((d) => dns.resolveTxt(d))),
+    Promise.allSettled(emailQueryDomains.map((d) => dns.resolveTxt(`_dmarc.${d}`))),
+    Promise.allSettled(infraQueryDomains.map((d) => dns.resolveCaa(d))),
+    Promise.allSettled(emailQueryDomains.map((d) => dns.resolveMx(d))),
+    Promise.allSettled(infraQueryDomains.map((d) => dns.resolveNs(d)))
   ]);
 
   const flattenTxt = (settledList) => {
@@ -349,6 +403,7 @@ async function auditDnsAndEmailSecurity(hostname) {
 
   return {
     rootDomain,
+    sharedPaasSuffix,
     spf: { present: Boolean(spfRecord), record: spfRecord, strength: spfStrength },
     dmarc: { present: Boolean(dmarcRecord), record: dmarcRecord, policy: dmarcPolicy },
     caa: {
@@ -857,9 +912,8 @@ export async function performWebsiteScan({ url, authorized, signal, onProgress, 
     });
   }
 
-  const cspHasUnsafe = csp ? /'unsafe-inline'|'unsafe-eval'/i.test(csp) : false;
-  const cspWildcardScript = csp ? /script-src[^;]*\*/i.test(csp) : false;
-  if (!csp) {
+  const cspAnalysis = analyzeCspHeader(csp);
+  if (!cspAnalysis.present) {
     findings.push({
       id: 'missing-csp',
       kind: 'finding',
@@ -873,7 +927,7 @@ export async function performWebsiteScan({ url, authorized, signal, onProgress, 
         ar: 'عرّف سياسة Content-Security-Policy لتقييد مصادر السكربتات والتنسيقات والإطارات للحماية من XSS.'
       }
     });
-  } else if (cspWildcardScript) {
+  } else if (cspAnalysis.wildcardScript) {
     findings.push({
       id: 'csp-wildcard-script',
       kind: 'finding',
@@ -887,18 +941,18 @@ export async function performWebsiteScan({ url, authorized, signal, onProgress, 
         ar: 'استبدل الرمز (*) في script-src بنطاقات موثوقة محددة أو nonces.'
       }
     });
-  } else if (cspHasUnsafe) {
+  } else if (cspAnalysis.unsafeScript) {
     findings.push({
       id: 'csp-unsafe-directives',
       kind: 'finding',
       severity: 'Low',
       confidence: 'Confirmed',
       affectedUrl: targetUrl,
-      title: { en: "Content-Security-Policy Allows 'unsafe-inline' or 'unsafe-eval'", ar: "سياسة CSP تسمح بـ 'unsafe-inline' أو 'unsafe-eval'" },
+      title: { en: "Content-Security-Policy Allows 'unsafe-inline' or 'unsafe-eval' in Scripts", ar: "سياسة CSP تسمح بـ 'unsafe-inline' أو 'unsafe-eval' للسكربتات" },
       evidence: csp.length > 220 ? `${csp.slice(0, 220)}...` : csp,
       remediation: {
-        en: "Replace 'unsafe-inline'/'unsafe-eval' with cryptographic nonces or hashes where feasible.",
-        ar: "استبدل 'unsafe-inline'/'unsafe-eval' برموز nonce أو hashes متى أمكن ذلك."
+        en: "Replace 'unsafe-inline'/'unsafe-eval' in script-src with cryptographic nonces or hashes.",
+        ar: "استبدل 'unsafe-inline'/'unsafe-eval' في script-src برموز nonce أو hashes."
       }
     });
   } else {
@@ -908,10 +962,25 @@ export async function performWebsiteScan({ url, authorized, signal, onProgress, 
       severity: 'Informational',
       confidence: 'Confirmed',
       affectedUrl: targetUrl,
-      title: { en: 'Content-Security-Policy (CSP) Hardened', ar: 'ترويسة CSP مفعّلة ومحصّنة' },
+      title: { en: 'Content-Security-Policy (CSP) Script Execution Hardened', ar: 'ترويسة CSP مفعّلة ومحصّنة للسكربتات' },
       evidence: csp.length > 220 ? `${csp.slice(0, 220)}...` : csp,
       remediation: { en: 'No action needed.', ar: 'لا يلزم إجراء.' }
     });
+    if (cspAnalysis.unsafeStyleOnly) {
+      observations.push({
+        id: 'csp-style-inline-note',
+        kind: 'observation',
+        severity: 'Informational',
+        confidence: 'Confirmed',
+        affectedUrl: targetUrl,
+        title: { en: "CSP Allows Inline Styles Only (script-src Strictly Locked)", ar: "سياسة CSP تقفل السكربتات بالكامل وتسمح بالتنسيقات المضمنة فقط" },
+        evidence: `script-src: ${cspAnalysis.scriptPolicy || "'self'"} | style-src allows 'unsafe-inline' for UI styling`,
+        remediation: {
+          en: 'Acceptable for modern SPA frameworks; script execution remains strictly restricted against XSS.',
+          ar: 'إعداد قياسي ومقبول لتطبيقات الويب الحديثة؛ تنفيذ السكربتات مقيّد بالكامل ضد هجمات XSS.'
+        }
+      });
+    }
   }
 
   const hasFrameAncestors = csp ? /frame-ancestors\s+/i.test(csp) : false;
@@ -1134,83 +1203,102 @@ export async function performWebsiteScan({ url, authorized, signal, onProgress, 
 
   // 5. Deep Mode Findings: DNS & Email Spoofing, Passive HTML Hygiene, RFC 9116, Live TI
   if (dnsEmailAudit) {
-    if (!dnsEmailAudit.spf.present) {
-      findings.push({
-        id: 'dns-missing-spf',
-        kind: 'finding',
-        severity: 'Medium',
-        confidence: 'Confirmed',
-        affectedUrl: dnsEmailAudit.rootDomain,
-        title: { en: 'Missing SPF Record (Email Spoofing Risk)', ar: 'غياب سجل SPF (خطر انتحال البريد الإلكتروني)' },
-        evidence: `No TXT v=spf1 record found for ${dnsEmailAudit.rootDomain}`,
-        remediation: {
-          en: 'Publish an SPF TXT record (e.g., v=spf1 ... -all) authorizing legitimate mail servers.',
-          ar: 'أضف سجل SPF في DNS لتحديد الخوادم المخوّلة بإرسال البريد باسم النطاق ومنع الانتحال.'
-        }
-      });
-    } else if (dnsEmailAudit.spf.strength === 'weak-pass-all') {
-      findings.push({
-        id: 'dns-weak-spf',
-        kind: 'finding',
-        severity: 'High',
-        confidence: 'Confirmed',
-        affectedUrl: dnsEmailAudit.rootDomain,
-        title: { en: 'Permissive SPF Record (+all Allows Any Sender)', ar: 'سجل SPF ضعيف (+all يسمح لأي مرسل بانتحال النطاق)' },
-        evidence: dnsEmailAudit.spf.record,
-        remediation: { en: 'Replace +all with -all (hard fail) or ~all (soft fail).', ar: 'استبدل +all بـ -all أو ~all في سجل SPF.' }
-      });
-    } else {
-      passedControls.push({
-        id: 'dns-spf-valid',
-        kind: 'passed',
+    if (dnsEmailAudit.sharedPaasSuffix && !dnsEmailAudit.spf.present && !dnsEmailAudit.dmarc.present) {
+      observations.push({
+        id: 'dns-shared-paas-email-na',
+        kind: 'observation',
         severity: 'Informational',
         confidence: 'Confirmed',
-        affectedUrl: dnsEmailAudit.rootDomain,
-        title: { en: `SPF Anti-Spoofing Record Active (${dnsEmailAudit.spf.strength})`, ar: 'سجل SPF لمكافحة انتحال البريد مفعّل' },
-        evidence: dnsEmailAudit.spf.record,
-        remediation: { en: 'No action needed.', ar: 'لا يلزم إجراء.' }
+        affectedUrl: hostname,
+        title: {
+          en: `Shared Cloud Subdomain (*.${dnsEmailAudit.sharedPaasSuffix}) — Email DNS Controls Apply to Custom Domains`,
+          ar: `نطاق استضافة سحابية مشترك (*.${dnsEmailAudit.sharedPaasSuffix}) — سجلات SPF/DMARC تُطبّق عند ربط دومين خاص`
+        },
+        evidence: `Hosted on multi-tenant PaaS (${dnsEmailAudit.sharedPaasSuffix}); root DNS SPF/DMARC records belong to the cloud provider and are configured only when attaching a custom domain.`,
+        remediation: {
+          en: 'When connecting a custom domain, publish strict SPF (-all) and DMARC (p=reject) DNS TXT records.',
+          ar: 'عند ربط دومين خاص بالمنصة لاحقاً، يُنصح بإضافة سجلات SPF (-all) وDMARC (p=reject) في إعدادات الـ DNS.'
+        }
       });
-    }
+    } else {
+      if (!dnsEmailAudit.spf.present) {
+        findings.push({
+          id: 'dns-missing-spf',
+          kind: 'finding',
+          severity: 'Medium',
+          confidence: 'Confirmed',
+          affectedUrl: dnsEmailAudit.rootDomain,
+          title: { en: 'Missing SPF Record (Email Spoofing Risk)', ar: 'غياب سجل SPF (خطر انتحال البريد الإلكتروني)' },
+          evidence: `No TXT v=spf1 record found for ${dnsEmailAudit.rootDomain}`,
+          remediation: {
+            en: 'Publish an SPF TXT record (e.g., v=spf1 ... -all) authorizing legitimate mail servers.',
+            ar: 'أضف سجل SPF في DNS لتحديد الخوادم المخوّلة بإرسال البريد باسم النطاق ومنع الانتحال.'
+          }
+        });
+      } else if (dnsEmailAudit.spf.strength === 'weak-pass-all') {
+        findings.push({
+          id: 'dns-weak-spf',
+          kind: 'finding',
+          severity: 'High',
+          confidence: 'Confirmed',
+          affectedUrl: dnsEmailAudit.rootDomain,
+          title: { en: 'Permissive SPF Record (+all Allows Any Sender)', ar: 'سجل SPF ضعيف (+all يسمح لأي مرسل بانتحال النطاق)' },
+          evidence: dnsEmailAudit.spf.record,
+          remediation: { en: 'Replace +all with -all (hard fail) or ~all (soft fail).', ar: 'استبدل +all بـ -all أو ~all في سجل SPF.' }
+        });
+      } else {
+        passedControls.push({
+          id: 'dns-spf-valid',
+          kind: 'passed',
+          severity: 'Informational',
+          confidence: 'Confirmed',
+          affectedUrl: dnsEmailAudit.rootDomain,
+          title: { en: `SPF Anti-Spoofing Record Active (${dnsEmailAudit.spf.strength})`, ar: 'سجل SPF لمكافحة انتحال البريد مفعّل' },
+          evidence: dnsEmailAudit.spf.record,
+          remediation: { en: 'No action needed.', ar: 'لا يلزم إجراء.' }
+        });
+      }
 
-    if (!dnsEmailAudit.dmarc.present) {
-      findings.push({
-        id: 'dns-missing-dmarc',
-        kind: 'finding',
-        severity: 'Medium',
-        confidence: 'Confirmed',
-        affectedUrl: `_dmarc.${dnsEmailAudit.rootDomain}`,
-        title: { en: 'Missing DMARC Policy (_dmarc)', ar: 'غياب سياسة DMARC لحماية البريد من التصيد' },
-        evidence: `No TXT v=DMARC1 record found at _dmarc.${dnsEmailAudit.rootDomain}`,
-        remediation: {
-          en: 'Publish a DMARC record starting with p=quarantine or p=reject to block spoofed domain emails.',
-          ar: 'أنشئ سجل DMARC في DNS بسياسة p=quarantine أو p=reject لحظر الرسائل المنتحلة.'
-        }
-      });
-    } else if (dnsEmailAudit.dmarc.policy === 'none') {
-      findings.push({
-        id: 'dns-dmarc-monitor-only',
-        kind: 'finding',
-        severity: 'Low',
-        confidence: 'Confirmed',
-        affectedUrl: `_dmarc.${dnsEmailAudit.rootDomain}`,
-        title: { en: 'DMARC Policy Set to Monitoring Only (p=none)', ar: 'سياسة DMARC في وضع المراقبة فقط (p=none)' },
-        evidence: dnsEmailAudit.dmarc.record,
-        remediation: {
-          en: 'Upgrade DMARC policy from p=none to p=quarantine or p=reject once reports are reviewed.',
-          ar: 'رقّ سياسة DMARC من p=none إلى p=quarantine أو p=reject لمنع الانتحال فعلياً.'
-        }
-      });
-    } else {
-      passedControls.push({
-        id: 'dns-dmarc-enforced',
-        kind: 'passed',
-        severity: 'Informational',
-        confidence: 'Confirmed',
-        affectedUrl: `_dmarc.${dnsEmailAudit.rootDomain}`,
-        title: { en: `DMARC Enforced (p=${dnsEmailAudit.dmarc.policy})`, ar: `سياسة DMARC مفعّلة بقوة (p=${dnsEmailAudit.dmarc.policy})` },
-        evidence: dnsEmailAudit.dmarc.record,
-        remediation: { en: 'No action needed.', ar: 'لا يلزم إجراء.' }
-      });
+      if (!dnsEmailAudit.dmarc.present) {
+        findings.push({
+          id: 'dns-missing-dmarc',
+          kind: 'finding',
+          severity: 'Medium',
+          confidence: 'Confirmed',
+          affectedUrl: `_dmarc.${dnsEmailAudit.rootDomain}`,
+          title: { en: 'Missing DMARC Policy (_dmarc)', ar: 'غياب سياسة DMARC لحماية البريد من التصيد' },
+          evidence: `No TXT v=DMARC1 record found at _dmarc.${dnsEmailAudit.rootDomain}`,
+          remediation: {
+            en: 'Publish a DMARC record starting with p=quarantine or p=reject to block spoofed domain emails.',
+            ar: 'أنشئ سجل DMARC في DNS بسياسة p=quarantine أو p=reject لحظر الرسائل المنتحلة.'
+          }
+        });
+      } else if (dnsEmailAudit.dmarc.policy === 'none') {
+        findings.push({
+          id: 'dns-dmarc-monitor-only',
+          kind: 'finding',
+          severity: 'Low',
+          confidence: 'Confirmed',
+          affectedUrl: `_dmarc.${dnsEmailAudit.rootDomain}`,
+          title: { en: 'DMARC Policy Set to Monitoring Only (p=none)', ar: 'سياسة DMARC في وضع المراقبة فقط (p=none)' },
+          evidence: dnsEmailAudit.dmarc.record,
+          remediation: {
+            en: 'Upgrade DMARC policy from p=none to p=quarantine or p=reject once reports are reviewed.',
+            ar: 'رقّ سياسة DMARC من p=none إلى p=quarantine أو p=reject لمنع الانتحال فعلياً.'
+          }
+        });
+      } else {
+        passedControls.push({
+          id: 'dns-dmarc-enforced',
+          kind: 'passed',
+          severity: 'Informational',
+          confidence: 'Confirmed',
+          affectedUrl: `_dmarc.${dnsEmailAudit.rootDomain}`,
+          title: { en: `DMARC Enforced (p=${dnsEmailAudit.dmarc.policy})`, ar: `سياسة DMARC مفعّلة بقوة (p=${dnsEmailAudit.dmarc.policy})` },
+          evidence: dnsEmailAudit.dmarc.record,
+          remediation: { en: 'No action needed.', ar: 'لا يلزم إجراء.' }
+        });
+      }
     }
 
     if (dnsEmailAudit.caa.present) {
