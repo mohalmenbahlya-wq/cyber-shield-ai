@@ -24,6 +24,13 @@ import {
   runAiAutoPatchCode,
   runAiFindingAdvisor
 } from '../services/enterpriseAuditEngine.js';
+import {
+  PIPELINE_STAGES as HUNTERX_PIPELINE_STAGES,
+  runHunterXPipeline,
+  rerunHunterXStage,
+  getHunterXRun,
+  listHunterXRuns
+} from '../services/hunterx/pipelineOrchestrator.js';
 import { generatePassiveScanPdf, generateIpReputationPdf, generateTargetLinkPdf, generateUsbInspectionPdf, generatePasswordSecurityPdf, generateIraqCtiPdf, generateOsintDossierPdf } from '../services/pdfReport.js';
 import {
   checkOsintRateLimit,
@@ -439,6 +446,70 @@ router.post('/scanner/ai-advisor', async (req, res) => {
       lang: req.body?.lang === 'en' ? 'en' : 'ar'
     });
     return res.json({ ok: true, ...out });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ ok: false, error: err.message });
+  }
+});
+
+// =========================================================================
+// HUNTER X — 9-Stage Autonomous Defensive Security Assessment Pipeline
+// =========================================================================
+router.get('/hunter-x/stages', (_req, res) => {
+  return res.json({ ok: true, stages: HUNTERX_PIPELINE_STAGES });
+});
+
+router.get('/hunter-x/runs', async (req, res) => {
+  try {
+    const runs = await listHunterXRuns(req.query?.limit || 15);
+    return res.json({ ok: true, runs });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+router.post('/hunter-x/runs', async (req, res) => {
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const limit = checkWebsiteScannerRateLimit(clientIp);
+  if (!limit.ok) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    return res.status(429).json({ ok: false, error: `Rate limit exceeded. Try again in ${limit.retryAfterSeconds}s.` });
+  }
+  try {
+    const run = await runHunterXPipeline({
+      url: req.body?.url,
+      authorized: req.body?.authorized === true,
+      policy: req.body?.policy || {},
+      enableAiNarrative: Boolean(req.body?.enableAiNarrative),
+      allowLocalLabForTests: false // NEVER allow loopback via public HTTP API!
+    });
+    return res.json({ ok: true, run });
+  } catch (err) {
+    return res.status(err.statusCode || 502).json({ ok: false, error: err.message || 'HUNTER X pipeline failed.' });
+  }
+});
+
+router.get('/hunter-x/runs/:runId', async (req, res) => {
+  try {
+    const run = await getHunterXRun(req.params.runId);
+    if (!run) return res.status(404).json({ ok: false, error: 'HUNTER X run not found.' });
+    return res.json({ ok: true, run });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+router.post('/hunter-x/runs/:runId/stages/:stageId/rerun', async (req, res) => {
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const limit = checkWebsiteScannerRateLimit(clientIp);
+  if (!limit.ok) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    return res.status(429).json({ ok: false, error: `Rate limit exceeded. Try again in ${limit.retryAfterSeconds}s.` });
+  }
+  try {
+    const run = await rerunHunterXStage(req.params.runId, req.params.stageId, {
+      cascadeDownstream: req.body?.cascadeDownstream !== false
+    });
+    return res.json({ ok: true, run });
   } catch (err) {
     return res.status(err.statusCode || 500).json({ ok: false, error: err.message });
   }

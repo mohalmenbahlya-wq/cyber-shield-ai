@@ -23,6 +23,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { apiGet, apiPost } from '../utils/api';
 import { downloadJsonReport } from '../utils/downloadReport';
+import { HunterXPipelineView } from './HunterXPipelineView';
 
 const DEMO_SAST_SNIPPET = `const express = require('express');
 const app = express();
@@ -183,7 +184,7 @@ export function EnterpriseAuditSuite() {
   const { lang } = useApp();
   const isAr = lang === 'ar';
 
-  const [subMode, setSubMode] = useState('site'); // 'site' | 'sast'
+  const [subMode, setSubMode] = useState('hunterx'); // 'hunterx' | 'site' | 'sast'
 
   // Passive Enterprise Website Audit state
   const [url, setUrl] = useState('https://uomus.edu.iq/');
@@ -308,19 +309,32 @@ export function EnterpriseAuditSuite() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="font-mono text-[10px] uppercase tracking-[0.24em] text-[#00d2ff]">
-              ENTERPRISE DEFENSIVE AUDIT • OWASP TOP 10 • CVSS v3.1 • CWE • SAST
+              HUNTER X • AUTONOMOUS 9-STAGE PIPELINE • OWASP TOP 10 • CVSS v3.1 • CWE • SAST
             </div>
             <h2 className="font-display text-xl sm:text-2xl font-black text-white">
-              {isAr ? 'منظومة التدقيق الاحترافي المتقدم (OWASP / SAST)' : 'Enterprise Defensive Audit & SAST Suite'}
+              {isAr ? 'HUNTER X — منظومة التدقيق الأمني الآلي المتقدم' : 'HUNTER X — Autonomous Security Assessment & SAST Suite'}
             </h2>
             <p className="text-xs text-slate-300 max-w-2xl">
               {isAr
-                ? 'تقييم دفاعي غير تخريبي للمواقع المصرح بها مع تقارير خبير (14 حقل عالمي: CVSS v3.1 + CWE + OWASP 2021 + كود الإصلاح الآمن + مقارنة تاريخية)، بالإضافة إلى فاحص الكود المصدري SAST وإصلاحه بالذكاء الاصطناعي.'
-                : 'Non-destructive authorized website auditing with 14-field expert compliance cards (CVSS v3.1, CWE, OWASP 2021, regression diff) plus static source-code SAST auditing & AI Auto-Patch.'}
+                ? 'محرك تدقيق دفاعي متعدد المراحل (9 مراحل مستقلة وقابلة لإعادة التشغيل مع بوابة WAF/Status والتحقق المركزي وربط AI)، مع الإبقاء الكامل على التدقيق السريع وفاحص الكود SAST.'
+                : '9-stage autonomous defensive pipeline with Status/WAF Gate, Soft-404 filtering, evidence verification, AI correlation, plus Quick Pro Audit and SAST Code Auditor.'}
             </p>
           </div>
 
           <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setSubMode('hunterx')}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
+                subMode === 'hunterx'
+                  ? 'bg-[#38D9FF] text-slate-950 shadow-[0_0_20px_rgba(56,217,255,0.35)]'
+                  : 'bg-white/[0.05] border border-white/15 text-slate-200 hover:border-cyan-400/50'
+              }`}
+            >
+              <ShieldAlert className="w-4 h-4" />
+              <span>{isAr ? 'HUNTER X Pipeline (9 مراحل)' : 'HUNTER X Pipeline (9 Stages)'}</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setSubMode('site')}
@@ -331,7 +345,7 @@ export function EnterpriseAuditSuite() {
               }`}
             >
               <Globe className="w-4 h-4" />
-              <span>{isAr ? 'التدقيق الدفاعي للمواقع (OWASP)' : 'Website Pro Audit (OWASP)'}</span>
+              <span>{isAr ? 'التدقيق السريع (OWASP)' : 'Quick Pro Audit'}</span>
             </button>
 
             <button
@@ -349,6 +363,9 @@ export function EnterpriseAuditSuite() {
           </div>
         </div>
       </div>
+
+      {/* ==================== SUB-MODE 0: HUNTER X 9-STAGE AUTONOMOUS PIPELINE ==================== */}
+      {subMode === 'hunterx' && <HunterXPipelineView />}
 
       {/* ==================== SUB-MODE 1: AUTHORIZED PASSIVE ENTERPRISE WEBSITE AUDIT ==================== */}
       {subMode === 'site' && (
