@@ -455,6 +455,12 @@
   will-change: transform, opacity;
 }
 
+.circuit-wings-img {
+  transform-origin: 50% 50%;
+  animation: circuitWingBreathe 5.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
 .circuit-trace-flow {
   stroke-dasharray: 42 338;
   animation: circuitTraceFlow 3.4s linear infinite;
