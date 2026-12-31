@@ -20,7 +20,10 @@ import {
   Loader2,
   Ban,
   Wrench,
-  Waves
+  Waves,
+  Copy,
+  Check,
+  Terminal
 } from 'lucide-react';
 import {
   NocAreaChart,
@@ -472,6 +475,98 @@ export function IspSectorHealthView({
   );
 }
 
+function buildSectorPushScript(sector, rosVersion = 'v6') {
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://cyber-shield-ai-hdd0.onrender.com';
+  const url = `${origin}/api/isp/sectors/ingest`;
+  const iface = String(sector?.interfaceName || 'wlan1').replace(/"/g, '');
+  const secId = String(sector?.id || 'sector-1').replace(/"/g, '');
+  const secName = String(sector?.name || secId).replace(/"/g, '');
+  const tower = String(sector?.towerName || 'Main Tower').replace(/"/g, '');
+  const secIp = String(sector?.ipAddress || '').replace(/"/g, '');
+  const isV7 = rosVersion === 'v7';
+
+  const fetchLine = isV7
+    ? `  :local hdrs {"Content-Type: application/json"; ("Authorization: Bearer " . $apiToken)}\n  /tool fetch mode=https check-certificate=yes http-method=post http-header-field=$hdrs http-data=$json url=$ingestUrl output=none`
+    : `  :local hdrs ("Content-Type: application/json,Authorization: Bearer " . $apiToken)\n  /tool fetch mode=https check-certificate=no http-method=post http-header-field=$hdrs http-data=$json url=$ingestUrl output=none`;
+
+  return `# =====================================================================
+# CYBER SHIELD ISP — MikroTik Sector Telemetry Push (${isV7 ? 'RouterOS 7' : 'RouterOS 6.49'})
+# Sector: ${secName} | Tower: ${tower} | IP: ${secIp || 'LAN'}
+# =====================================================================
+/system script remove [find name="cybershield-sector-push"]
+/system scheduler remove [find name="cybershield-sector-sched"]
+
+/system script add name="cybershield-sector-push" policy=read,test dont-require-permissions=yes source={
+  :local ingestUrl "${url}"
+  :local apiToken "PASTE_YOUR_ISP_AGENT_TOKEN"
+  :local iface "${iface}"
+  :local secId "${secId}"
+  :local secName "${secName}"
+  :local towerName "${tower}"
+  :local secIp "${secIp}"
+
+  :local freq 0
+  :local width 20
+  :local ccq 100
+  :local noise -102
+  :local ani "none"
+  :local rosVer [/system resource get version]
+  :local board [/system resource get board-name]
+
+  :do {
+    :local wId [/interface wireless find where name=$iface]
+    :if ([:len $wId] > 0) do={
+      :set freq [/interface wireless get $wId frequency]
+      :set ani [/interface wireless get $wId adaptive-noise-immunity]
+      :local mon [/interface wireless monitor $wId once as-value]
+      :if ([:len ($mon->"overall-tx-ccq")] > 0) do={ :set ccq ($mon->"overall-tx-ccq") }
+      :if ([:len ($mon->"noise-floor")] > 0) do={ :set noise ($mon->"noise-floor") }
+    }
+  } on-error={}
+
+  # Wireless Registration Table (Clients under the microscope)
+  :local cliJson "["
+  :local first true
+  :local cnt 0
+  :foreach r in=[/interface wireless registration-table find where interface=$iface] do={
+    :if ($cnt < 40) do={
+      :local mac [/interface wireless registration-table get $r mac-address]
+      :local rname [/interface wireless registration-table get $r radio-name]
+      :local lip [/interface wireless registration-table get $r last-ip]
+      :local sig [/interface wireless registration-table get $r signal-strength]
+      :local txsig [/interface wireless registration-table get $r tx-signal-strength]
+      :local tccq [/interface wireless registration-table get $r tx-ccq]
+      :local rccq [/interface wireless registration-table get $r rx-ccq]
+      :local snr [/interface wireless registration-table get $r signal-to-noise]
+      :local up [/interface wireless registration-table get $r uptime]
+      :local dist [/interface wireless registration-table get $r distance]
+      :local txr [/interface wireless registration-table get $r tx-rate]
+      :if ([:len $rname] = 0) do={ :set rname $mac }
+      :local sigNum [:pick $sig 0 [:find $sig "dBm"]]
+      :if ([:len $sigNum] = 0) do={ :set sigNum -65 }
+      :local txSigNum [:pick $txsig 0 [:find $txsig "dBm"]]
+      :if ([:len $txSigNum] = 0) do={ :set txSigNum $sigNum }
+      :if ([:len $tccq] = 0) do={ :set tccq 90 }
+      :if ([:len $rccq] = 0) do={ :set rccq 90 }
+      :if ([:len $snr] = 0) do={ :set snr 30 }
+      :if ([:len $dist] = 0) do={ :set dist 1 }
+      :if (!$first) do={ :set cliJson ($cliJson . ",") }
+      :set first false
+      :set cliJson ($cliJson . "{\\"name\\":\\"" . $rname . "\\",\\"ip\\":\\"" . $lip . "\\",\\"mac\\":\\"" . $mac . "\\",\\"signalStrength\\":" . $sigNum . ",\\"txSignalStrength\\":" . $txSigNum . ",\\"txCcq\\":" . $tccq . ",\\"rxCcq\\":" . $rccq . ",\\"snr\\":" . $snr . ",\\"txRate\\":\\"" . $txr . "\\",\\"distanceKm\\":" . $dist . ",\\"uptime\\":\\"" . $up . "\\"}")
+      :set cnt ($cnt + 1)
+    }
+  }
+  :set cliJson ($cliJson . "]")
+
+  :local json ("{\\"id\\":\\"" . $secId . "\\",\\"name\\":\\"" . $secName . "\\",\\"towerName\\":\\"" . $towerName . "\\",\\"vendor\\":\\"mikrotik\\",\\"ipAddress\\":\\"" . $secIp . "\\",\\"interfaceName\\":\\"" . $iface . "\\",\\"model\\":\\"" . $board . "\\",\\"firmware\\":\\"RouterOS " . $rosVer . "\\",\\"frequencyMhz\\":" . $freq . ",\\"channelWidthMhz\\":" . $width . ",\\"aniMode\\":\\"" . $ani . "\\",\\"ccq\\":" . $ccq . ",\\"noiseFloor\\":" . $noise . ",\\"clients\\":" . $cliJson . "}")
+
+${fetchLine}
+}
+
+/system scheduler add name="cybershield-sector-sched" start-time=startup interval=60s on-event="cybershield-sector-push" comment="CYBER SHIELD Sector Push"
+/system script run cybershield-sector-push`;
+}
+
 // =========================================================================
 // TAB 3: WIRELESS CLIENTS UNDER THE MICROSCOPE & ROOT-CAUSE DIAGNOSIS
 // =========================================================================
@@ -486,6 +581,9 @@ export function IspDiagnosisClientsView({
 }) {
   const sectors = sectorsData?.sectors || [];
   const sector = sectors.find((s) => s.id === selectedSectorId) || sectors[0] || null;
+  const [showScript, setShowScript] = useState(false);
+  const [rosVer, setRosVer] = useState('v6');
+  const [copiedSec, setCopiedSec] = useState(false);
 
   if (!sector) {
     return (
@@ -547,6 +645,23 @@ export function IspDiagnosisClientsView({
             <div className="font-exo font-bold text-base text-white leading-snug">
               {isAr ? sector.rootCause?.ar : sector.rootCause?.en}
             </div>
+            {!sector.online && (
+              <div className="rounded-xl bg-[#38D9FF]/10 border border-[#38D9FF]/30 p-3 space-y-2 text-xs text-slate-200">
+                <div className="text-[11px] text-slate-300 leading-relaxed">
+                  {isAr
+                    ? `لأن عنوان ${sector.ipAddress || 'السكتر'} داخلي بشبكتك، السيرفر السحابي ما يگدر يدخل عليه مباشرة — انسخ سكربت الربط التالي وشغّله داخل السكتر (New Terminal) حتى يبث قراءاته الحقيقية فوراً:`
+                    : `Because ${sector.ipAddress || 'this sector'} is on your private LAN, paste the push script into this sector's MikroTik Terminal to stream real telemetry:`}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowScript((v) => !v)}
+                  className="px-3 py-1.5 rounded-xl bg-[#38D9FF] hover:bg-cyan-300 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5"
+                >
+                  <Terminal className="w-3.5 h-3.5" />
+                  <span>{showScript ? (isAr ? 'إخفاء سكربت ربط السكتر' : 'Hide Sector Script') : (isAr ? 'عرض سكربت ربط هذا السكتر' : 'Show Sector Connect Script')}</span>
+                </button>
+              </div>
+            )}
             {sector.towerConflicts?.length > 0 && (
               <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-2.5 text-xs text-rose-200 space-y-1">
                 {sector.towerConflicts.map((c) => (
@@ -605,6 +720,58 @@ export function IspDiagnosisClientsView({
             )}
           </div>
         </div>
+        {/* Optional Sector Push Script Drawer (RouterOS 6.49 & RouterOS 7) */}
+        {showScript && (
+          <div className="rounded-2xl bg-[#071019] border border-[#38D9FF]/35 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs">
+                <span className="font-bold text-[#38D9FF]">
+                  {isAr ? `سكربت ربط السكتر (${sector.name})` : `Sector Push Script (${sector.name})`}
+                </span>
+                <div className="inline-flex rounded-lg bg-[#0B1726] border border-white/10 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setRosVer('v6')}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold ${rosVer === 'v6' ? 'bg-[#38D9FF] text-slate-950' : 'text-slate-400'}`}
+                  >
+                    RouterOS 6 (BaseBox/912)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRosVer('v7')}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold ${rosVer === 'v7' ? 'bg-[#38D9FF] text-slate-950' : 'text-slate-400'}`}
+                  >
+                    RouterOS 7
+                  </button>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(buildSectorPushScript(sector, rosVer));
+                    setCopiedSec(true);
+                    setTimeout(() => setCopiedSec(false), 1800);
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className="px-3 py-1.5 rounded-lg bg-emerald-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5"
+              >
+                {copiedSec ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedSec ? (isAr ? 'تم النسخ' : 'Copied') : (isAr ? 'نسخ السكربت' : 'Copy Script')}</span>
+              </button>
+            </div>
+            <div className="text-[11px] text-amber-200">
+              {isAr
+                ? 'استبدل PASTE_YOUR_ISP_AGENT_TOKEN بقيمة ISP_AGENT_TOKEN مالتك والصقه في New Terminal داخل السكتر:'
+                : 'Replace PASTE_YOUR_ISP_AGENT_TOKEN with your ISP_AGENT_TOKEN and paste in the sector Terminal:'}
+            </div>
+            <pre dir="ltr" className="rounded-xl bg-[#040B12] border border-white/10 p-3 font-mono text-[11px] text-cyan-100 overflow-x-auto max-h-64 leading-relaxed">
+              {buildSectorPushScript(sector, rosVer)}
+            </pre>
+          </div>
+        )}
       </div>
 
       {/* WIRELESS CLIENTS UNDER THE MICROSCOPE (Registration Table + Rule-Based Auto-Diagnosis) */}

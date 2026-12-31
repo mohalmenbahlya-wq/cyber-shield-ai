@@ -324,25 +324,34 @@ export function recommendCleanestFrequency({ sector, allSectors, scan, blacklist
 export async function ingestSectorTelemetry(payload = {}) {
   const nowMs = Date.now();
   const sectorList = Array.isArray(payload.sectors) ? payload.sectors : [payload];
+  const existingSectors = await listIspSectors();
   const processed = [];
 
   for (const raw of sectorList) {
-    const id = String(raw.id || raw.sectorId || raw.name || '').trim().slice(0, 64);
+    const rawId = String(raw.id || raw.sectorId || '').trim().slice(0, 64);
+    const rawIp = String(raw.ipAddress || raw.ip || '').trim();
+    const rawName = String(raw.name || '').trim();
+    const matched =
+      existingSectors.find((s) => rawId && s.id === rawId) ||
+      existingSectors.find((s) => rawIp && s.ip_address && s.ip_address.trim() === rawIp) ||
+      existingSectors.find((s) => rawName && s.name.trim().toLowerCase() === rawName.toLowerCase());
+
+    const id = matched?.id || rawId || rawName.slice(0, 64);
     if (!id) continue;
 
     const saved = await upsertIspSector({
       id,
-      name: raw.name || id,
-      towerName: raw.towerName || raw.tower || 'Main Tower',
-      vendor: raw.vendor || 'mikrotik',
-      ipAddress: raw.ipAddress || raw.ip || '',
-      interfaceName: raw.interfaceName || raw.interface || 'wlan1',
-      model: raw.model || (String(raw.vendor).toLowerCase() === 'ubnt' ? 'LiteAP AC' : 'BaseBox 5'),
-      firmware: raw.firmware || raw.routerOsVersion || '',
-      protocol: raw.protocol || '802.11',
-      frequencyMhz: raw.frequencyMhz ?? raw.frequency ?? 0,
-      channelWidthMhz: raw.channelWidthMhz ?? raw.channelWidth ?? 20,
-      aniMode: raw.aniMode || raw.adaptiveNoiseImmunity || 'none'
+      name: rawName || matched?.name || id,
+      towerName: raw.towerName || raw.tower || matched?.tower_name || 'Main Tower',
+      vendor: raw.vendor || matched?.vendor || 'mikrotik',
+      ipAddress: rawIp || matched?.ip_address || '',
+      interfaceName: raw.interfaceName || raw.interface || matched?.interface_name || 'wlan1',
+      model: raw.model || matched?.model || (String(raw.vendor || matched?.vendor).toLowerCase() === 'ubnt' ? 'LiteAP AC' : 'BaseBox 5'),
+      firmware: raw.firmware || raw.routerOsVersion || matched?.firmware || '',
+      protocol: raw.protocol || matched?.protocol || '802.11',
+      frequencyMhz: raw.frequencyMhz ?? raw.frequency ?? matched?.frequency_mhz ?? 0,
+      channelWidthMhz: raw.channelWidthMhz ?? raw.channelWidth ?? matched?.channel_width_mhz ?? 20,
+      aniMode: raw.aniMode || raw.adaptiveNoiseImmunity || matched?.ani_mode || 'none'
     });
 
     const clients = Array.isArray(raw.clients)
