@@ -513,88 +513,85 @@ function buildSectorPushScript(sector, rosVersion = 'v6') {
   const secIp = String(sector?.ipAddress || '').replace(/"/g, '');
   const isV7 = rosVersion === 'v7';
 
-  const fetchLine = isV7
-    ? `  :local hdrs {"Content-Type: application/json"; ("Authorization: Bearer " . $apiToken)}\n  /tool fetch mode=https check-certificate=yes http-method=post http-header-field=$hdrs http-data=$json url=$ingestUrl output=none`
-    : `  :local hdrs ("Content-Type: application/json,Authorization: Bearer " . $apiToken)\n  /tool fetch mode=https check-certificate=no http-method=post http-header-field=$hdrs http-data=$json url=$ingestUrl output=none`;
+  const asciiOnly = (v, fb) => {
+    const clean = String(v || '').replace(/[^\x20-\x7E]/g, '').replace(/["\\]/g, '').trim();
+    return clean || fb;
+  };
+  const safeSecId = asciiOnly(secId, 'sec-main');
+  const safeSecName = asciiOnly(secName, safeSecId);
+  const safeTower = asciiOnly(tower, 'Tower');
+  const safeSecIp = asciiOnly(secIp, '');
+  const safeIface = asciiOnly(iface, 'wlan1');
+  const certFlag = isV7 ? 'check-certificate=yes' : 'check-certificate=no';
 
-  return `# =====================================================================
-# CYBER SHIELD ISP — MikroTik Sector Telemetry Push (${isV7 ? 'RouterOS 7' : 'RouterOS 6.49'})
-# Sector: ${secName} | Tower: ${tower} | IP: ${secIp || 'LAN'}
-# =====================================================================
+  return `/ip dns set servers=8.8.8.8,1.1.1.1
 /system script remove [find name="cybershield-sector-push"]
 /system scheduler remove [find name="cybershield-sector-sched"]
-
 /system script add name="cybershield-sector-push" policy=read,test dont-require-permissions=yes source={
   :local ingestUrl "${url}"
   :local apiToken "PASTE_YOUR_ISP_AGENT_TOKEN"
-  :local iface "${iface}"
-  :local secId "${secId}"
-  :local secName "${secName}"
-  :local towerName "${tower}"
-  :local secIp "${secIp}"
-
-  :local freq 0
-  :local width 20
-  :local ccq 100
-  :local noise -102
+  :local iface "${safeIface}"
+  :local secId "${safeSecId}"
+  :local secName "${safeSecName}"
+  :local towerName "${safeTower}"
+  :local secIp "${safeSecIp}"
+  :local freq "0"
+  :local width "20"
+  :local ccq "100"
+  :local noise "-102"
   :local ani "none"
   :local ssid ""
-  :local hwRet 7
-  :local rosVer [/system resource get version]
-  :local board [/system resource get board-name]
-
+  :local hwRet "7"
+  :local rosVer [:tostr [/system resource get version]]
+  :local board [:tostr [/system resource get board-name]]
   :do {
     :local wId [/interface wireless find where name=$iface]
     :if ([:len $wId] > 0) do={
-      :set freq [/interface wireless get $wId frequency]
-      :set ani [/interface wireless get $wId adaptive-noise-immunity]
-      :set ssid [/interface wireless get $wId ssid]
-      :set hwRet [/interface wireless get $wId hw-retries]
+      :set freq [:tostr [/interface wireless get $wId frequency]]
+      :set width [:tostr [/interface wireless get $wId channel-width]]
+      :set ani [:tostr [/interface wireless get $wId adaptive-noise-immunity]]
+      :set ssid [:tostr [/interface wireless get $wId ssid]]
+      :set hwRet [:tostr [/interface wireless get $wId hw-retries]]
       :local mon [/interface wireless monitor $wId once as-value]
-      :if ([:len ($mon->"overall-tx-ccq")] > 0) do={ :set ccq ($mon->"overall-tx-ccq") }
-      :if ([:len ($mon->"noise-floor")] > 0) do={ :set noise ($mon->"noise-floor") }
+      :if ([:len ($mon->"overall-tx-ccq")] > 0) do={ :set ccq [:tostr ($mon->"overall-tx-ccq")] }
+      :if ([:len ($mon->"noise-floor")] > 0) do={ :set noise [:tostr ($mon->"noise-floor")] }
     }
   } on-error={}
-
-  # Wireless Registration Table (Clients under the microscope)
   :local cliJson "["
   :local first true
   :local cnt 0
   :foreach r in=[/interface wireless registration-table find where interface=$iface] do={
     :if ($cnt < 40) do={
-      :local mac [/interface wireless registration-table get $r mac-address]
-      :local rname [/interface wireless registration-table get $r radio-name]
-      :local lip [/interface wireless registration-table get $r last-ip]
-      :local sig [/interface wireless registration-table get $r signal-strength]
-      :local txsig [/interface wireless registration-table get $r tx-signal-strength]
-      :local tccq [/interface wireless registration-table get $r tx-ccq]
-      :local rccq [/interface wireless registration-table get $r rx-ccq]
-      :local snr [/interface wireless registration-table get $r signal-to-noise]
-      :local up [/interface wireless registration-table get $r uptime]
-      :local dist [/interface wireless registration-table get $r distance]
-      :local txr [/interface wireless registration-table get $r tx-rate]
+      :local mac [:tostr [/interface wireless registration-table get $r mac-address]]
+      :local rname [:tostr [/interface wireless registration-table get $r radio-name]]
+      :local lip [:tostr [/interface wireless registration-table get $r last-ip]]
+      :local sig [:tostr [/interface wireless registration-table get $r signal-strength]]
+      :local txsig [:tostr [/interface wireless registration-table get $r tx-signal-strength]]
+      :local tccq [:tostr [/interface wireless registration-table get $r tx-ccq]]
+      :local rccq [:tostr [/interface wireless registration-table get $r rx-ccq]]
+      :local snr [:tostr [/interface wireless registration-table get $r signal-to-noise]]
+      :local up [:tostr [/interface wireless registration-table get $r uptime]]
+      :local dist [:tostr [/interface wireless registration-table get $r distance]]
+      :local txr [:tostr [/interface wireless registration-table get $r tx-rate]]
       :if ([:len $rname] = 0) do={ :set rname $mac }
-      :local sigNum [:pick $sig 0 [:find $sig "dBm"]]
-      :if ([:len $sigNum] = 0) do={ :set sigNum -65 }
-      :local txSigNum [:pick $txsig 0 [:find $txsig "dBm"]]
-      :if ([:len $txSigNum] = 0) do={ :set txSigNum $sigNum }
-      :if ([:len $tccq] = 0) do={ :set tccq 90 }
-      :if ([:len $rccq] = 0) do={ :set rccq 90 }
-      :if ([:len $snr] = 0) do={ :set snr 30 }
-      :if ([:len $dist] = 0) do={ :set dist 1 }
       :if (!$first) do={ :set cliJson ($cliJson . ",") }
       :set first false
-      :set cliJson ($cliJson . "{\\"name\\":\\"" . $rname . "\\",\\"ip\\":\\"" . $lip . "\\",\\"mac\\":\\"" . $mac . "\\",\\"signalStrength\\":" . $sigNum . ",\\"txSignalStrength\\":" . $txSigNum . ",\\"txCcq\\":" . $tccq . ",\\"rxCcq\\":" . $rccq . ",\\"snr\\":" . $snr . ",\\"txRate\\":\\"" . $txr . "\\",\\"distanceKm\\":" . $dist . ",\\"uptime\\":\\"" . $up . "\\"}")
+      :set cliJson ($cliJson . "{\\"name\\":\\"" . $rname . "\\",\\"ip\\":\\"" . $lip . "\\",\\"mac\\":\\"" . $mac . "\\",")
+      :set cliJson ($cliJson . "\\"signalStrength\\":\\"" . $sig . "\\",\\"txSignalStrength\\":\\"" . $txsig . "\\",")
+      :set cliJson ($cliJson . "\\"txCcq\\":\\"" . $tccq . "\\",\\"rxCcq\\":\\"" . $rccq . "\\",\\"snr\\":\\"" . $snr . "\\",")
+      :set cliJson ($cliJson . "\\"txRate\\":\\"" . $txr . "\\",\\"distanceKm\\":\\"" . $dist . "\\",\\"uptime\\":\\"" . $up . "\\"}")
       :set cnt ($cnt + 1)
     }
   }
   :set cliJson ($cliJson . "]")
-
-  :local json ("{\\"id\\":\\"" . $secId . "\\",\\"name\\":\\"" . $secName . "\\",\\"towerName\\":\\"" . $towerName . "\\",\\"vendor\\":\\"mikrotik\\",\\"ipAddress\\":\\"" . $secIp . "\\",\\"interfaceName\\":\\"" . $iface . "\\",\\"model\\":\\"" . $board . "\\",\\"firmware\\":\\"RouterOS " . $rosVer . "\\",\\"ssid\\":\\"" . $ssid . "\\",\\"hwRetries\\":" . $hwRet . ",\\"frequencyMhz\\":" . $freq . ",\\"channelWidthMhz\\":" . $width . ",\\"aniMode\\":\\"" . $ani . "\\",\\"ccq\\":" . $ccq . ",\\"noiseFloor\\":" . $noise . ",\\"clients\\":" . $cliJson . "}")
-
-${fetchLine}
+  :local json ("{\\"id\\":\\"" . $secId . "\\",\\"name\\":\\"" . $secName . "\\",\\"towerName\\":\\"" . $towerName . "\\",")
+  :set json ($json . "\\"vendor\\":\\"mikrotik\\",\\"ipAddress\\":\\"" . $secIp . "\\",\\"interfaceName\\":\\"" . $iface . "\\",")
+  :set json ($json . "\\"model\\":\\"" . $board . "\\",\\"firmware\\":\\"RouterOS " . $rosVer . "\\",\\"ssid\\":\\"" . $ssid . "\\",")
+  :set json ($json . "\\"hwRetries\\":\\"" . $hwRet . "\\",\\"frequencyMhz\\":\\"" . $freq . "\\",\\"channelWidthMhz\\":\\"" . $width . "\\",")
+  :set json ($json . "\\"aniMode\\":\\"" . $ani . "\\",\\"ccq\\":\\"" . $ccq . "\\",\\"noiseFloor\\":\\"" . $noise . "\\",\\"clients\\":" . $cliJson . "}")
+  :local hdrs {"Content-Type: application/json"; ("Authorization: Bearer " . $apiToken)}
+  /tool fetch mode=https ${certFlag} http-method=post http-header-field=$hdrs http-data=$json url=$ingestUrl output=none
 }
-
 /system scheduler add name="cybershield-sector-sched" start-time=startup interval=60s on-event="cybershield-sector-push" comment="CYBER SHIELD Sector Push"
 /system script run cybershield-sector-push`;
 }

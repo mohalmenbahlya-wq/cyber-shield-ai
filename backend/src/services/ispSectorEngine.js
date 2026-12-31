@@ -65,8 +65,17 @@ function broadcast(event) {
   }
 }
 
+function parseMetricNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+  if (v === null || v === undefined) return NaN;
+  const s = String(v).trim();
+  if (!s) return NaN;
+  const m = /^-?\d+(?:\.\d+)?/.exec(s);
+  return m ? Number(m[0]) : NaN;
+}
+
 function clamp(v, min, max, fb = 0) {
-  const n = Number(v);
+  const n = parseMetricNum(v);
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fb;
 }
 
@@ -357,18 +366,20 @@ export async function ingestSectorTelemetry(payload = {}) {
     const id = matched?.id || rawId || rawName.slice(0, 64);
     if (!id) continue;
 
+    const parsedFreq = Math.round(clamp(raw.frequencyMhz ?? raw.frequency, 2400, 7000, Number(matched?.frequency_mhz) || 0));
+    const parsedWidth = Math.round(clamp(raw.channelWidthMhz ?? raw.channelWidth, 5, 160, Number(matched?.channel_width_mhz) || 20));
     const saved = await upsertIspSector({
       id,
-      name: rawName || matched?.name || id,
-      towerName: raw.towerName || raw.tower || matched?.tower_name || 'Main Tower',
+      name: matched?.name || rawName || id,
+      towerName: matched?.tower_name || raw.towerName || raw.tower || 'Main Tower',
       vendor: raw.vendor || matched?.vendor || 'mikrotik',
       ipAddress: rawIp || matched?.ip_address || '',
       interfaceName: raw.interfaceName || raw.interface || matched?.interface_name || 'wlan1',
       model: raw.model || matched?.model || (String(raw.vendor || matched?.vendor).toLowerCase() === 'ubnt' ? 'LiteAP AC' : 'BaseBox 5'),
       firmware: raw.firmware || raw.routerOsVersion || matched?.firmware || '',
       protocol: raw.protocol || matched?.protocol || '802.11',
-      frequencyMhz: raw.frequencyMhz ?? raw.frequency ?? matched?.frequency_mhz ?? 0,
-      channelWidthMhz: raw.channelWidthMhz ?? raw.channelWidth ?? matched?.channel_width_mhz ?? 20,
+      frequencyMhz: parsedFreq,
+      channelWidthMhz: parsedWidth,
       aniMode: raw.aniMode || raw.adaptiveNoiseImmunity || matched?.ani_mode || 'none'
     });
 
