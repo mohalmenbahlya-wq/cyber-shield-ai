@@ -55,8 +55,18 @@ async function authenticateRouterRequest(req, res) {
 
   const authHeader = String(req.headers.authorization || '').trim();
   const bearerToken = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+  let basicToken = '';
+  if (!bearerToken && authHeader.toLowerCase().startsWith('basic ')) {
+    try {
+      const decoded = Buffer.from(authHeader.slice(6).trim(), 'base64').toString('utf8');
+      const colonIdx = decoded.indexOf(':');
+      basicToken = colonIdx >= 0 ? decoded.slice(colonIdx + 1).trim() : decoded.trim();
+    } catch {
+      basicToken = '';
+    }
+  }
   const headerToken = String(req.headers['x-isp-token'] || '').trim();
-  const token = bearerToken || headerToken;
+  const token = bearerToken || basicToken || headerToken;
 
   if (!String(process.env.ISP_AGENT_TOKEN || '').trim()) {
     await recordIngestAuthFailure({ ipAddress: clientIp, reason: 'ISP_AGENT_TOKEN not configured on server.' });

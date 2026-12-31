@@ -522,7 +522,9 @@ function buildSectorPushScript(sector, rosVersion = 'v6') {
   const safeTower = asciiOnly(tower, 'Tower');
   const safeSecIp = asciiOnly(secIp, '');
   const safeIface = asciiOnly(iface, 'wlan1');
-  const certFlag = isV7 ? 'check-certificate=yes' : 'check-certificate=no';
+  const fetchBlock = isV7
+    ? `  :local hdrs {"Content-Type: application/json"; ("Authorization: Bearer " . $apiToken)}\n  /tool fetch mode=https check-certificate=yes http-method=post http-header-field=$hdrs http-data=$json url=$ingestUrl output=none`
+    : `  /tool fetch mode=https check-certificate=no http-method=post user="isp" password=$apiToken http-data=$json url=$ingestUrl keep-result=no`;
 
   return `/ip dns set servers=8.8.8.8,1.1.1.1
 /system script remove [find name="cybershield-sector-push"]
@@ -589,8 +591,7 @@ function buildSectorPushScript(sector, rosVersion = 'v6') {
   :set json ($json . "\\"model\\":\\"" . $board . "\\",\\"firmware\\":\\"RouterOS " . $rosVer . "\\",\\"ssid\\":\\"" . $ssid . "\\",")
   :set json ($json . "\\"hwRetries\\":\\"" . $hwRet . "\\",\\"frequencyMhz\\":\\"" . $freq . "\\",\\"channelWidthMhz\\":\\"" . $width . "\\",")
   :set json ($json . "\\"aniMode\\":\\"" . $ani . "\\",\\"ccq\\":\\"" . $ccq . "\\",\\"noiseFloor\\":\\"" . $noise . "\\",\\"clients\\":" . $cliJson . "}")
-  :local hdrs {"Content-Type: application/json"; ("Authorization: Bearer " . $apiToken)}
-  /tool fetch mode=https ${certFlag} http-method=post http-header-field=$hdrs http-data=$json url=$ingestUrl output=none
+${fetchBlock}
 }
 /system scheduler add name="cybershield-sector-sched" start-time=startup interval=60s on-event="cybershield-sector-push" comment="CYBER SHIELD Sector Push"
 /system script run cybershield-sector-push`;

@@ -132,8 +132,12 @@ const MEDIA_LARGE_PATHS = new Set([
 ]);
 const jsonDefault = express.json({ limit: '1mb' });
 const jsonMedia = express.json({ limit: '16mb' });
+const jsonIspIngest = express.json({ limit: '1mb', type: () => true });
 app.use((req, res, next) => {
   const pathname = (req.path || '').toLowerCase();
+  if (pathname === '/api/isp/ingest' || pathname === '/api/isp/sectors/ingest') {
+    return jsonIspIngest(req, res, next);
+  }
   if (MEDIA_LARGE_PATHS.has(pathname)) return jsonMedia(req, res, next);
   return jsonDefault(req, res, next);
 });
