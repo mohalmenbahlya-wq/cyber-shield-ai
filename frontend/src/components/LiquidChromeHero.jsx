@@ -76,145 +76,126 @@ export function LiquidChromeHero({ lang = 'ar' }) {
               {/* Layer 1: Live 60fps Transparent HTML5 Canvas Holographic Dotted World Map & Global Cyber Arcs */}
               <CyberWorldMapCanvas className="absolute inset-0 w-full h-full object-cover sm:object-contain scale-[1.2] sm:scale-100" />
 
-              {/* Layer 2: Centered 3D Faceted Brushed-Steel Dual-Tone Shield + Crisp Metallic Eagle (Original Majestic Scale!) */}
+              {/* Layer 2: Centered Original Obsidian-Circuit 3D Cyber Shield + Pulsing Living Eagle */}
               <div className="chrome-shield-float relative z-10 w-[260px] h-[260px] sm:w-[345px] sm:h-[345px] lg:w-[435px] lg:h-[435px] flex items-center justify-center shrink-0">
-                {/* Restrained Dual-Tone Shield Aura */}
+                {/* Living Breathing Volumetric Ice-Cyan & Molten-Lava Aura */}
                 <div
                   aria-hidden="true"
-                  className="shield-aura-breathe absolute inset-[8%] rounded-full bg-[radial-gradient(circle_at_26%_48%,rgba(0,210,255,0.28),transparent_54%),radial-gradient(circle_at_74%_48%,rgba(255,94,26,0.28),transparent_54%)] blur-xl"
+                  className="shield-aura-breathe absolute inset-3 rounded-full bg-[radial-gradient(circle_at_72%_28%,rgba(0,229,255,0.34),transparent_56%),radial-gradient(circle_at_28%_72%,rgba(255,61,0,0.34),transparent_58%)] blur-2xl"
                 />
 
-                {/* 3D Faceted Brushed-Steel Heraldic Shield with Sharp Permanent Dual-Tone Outline */}
+                {/* Original Sculpted Brushed-Titanium Heraldic Cyber Shield + Etched Circuits + Dual Animated Laser Rim */}
                 <svg
                   viewBox="0 0 420 460"
-                  className="relative z-10 w-[84%] h-[88%] overflow-visible drop-shadow-[0_24px_44px_rgba(0,0,0,0.95)]"
+                  className="relative z-10 w-[84%] h-[88%] overflow-visible drop-shadow-[0_26px_48px_rgba(0,0,0,0.94)]"
                   aria-hidden="true"
                 >
                   <defs>
-                    <linearGradient id="shieldOuterBevel" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#f1f5f9" />
-                      <stop offset="28%" stopColor="#64748b" />
-                      <stop offset="52%" stopColor="#1e293b" />
-                      <stop offset="78%" stopColor="#475569" />
-                      <stop offset="100%" stopColor="#cbd5e1" />
+                    <linearGradient id="cyberShieldMetal" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor="#E2E8F0" />
+                      <stop offset="22%" stopColor="#475569" />
+                      <stop offset="50%" stopColor="#0F172A" />
+                      <stop offset="78%" stopColor="#64748B" />
+                      <stop offset="100%" stopColor="#CBD5E1" />
                     </linearGradient>
-
-                    <linearGradient id="shieldLeftFacet" x1="15%" y1="0%" x2="100%" y2="95%">
-                      <stop offset="0%" stopColor="#94a3b8" />
-                      <stop offset="28%" stopColor="#4b5a6e" />
-                      <stop offset="68%" stopColor="#1c2432" />
-                      <stop offset="100%" stopColor="#111722" />
+                    <linearGradient id="cyberShieldCore" x1="50%" y1="0%" x2="50%" y2="100%">
+                      <stop offset="0%" stopColor="#131927" stopOpacity="0.96" />
+                      <stop offset="55%" stopColor="#070910" stopOpacity="0.98" />
+                      <stop offset="100%" stopColor="#140A08" stopOpacity="0.96" />
                     </linearGradient>
-
-                    <linearGradient id="shieldRightFacet" x1="0%" y1="0%" x2="90%" y2="100%">
-                      <stop offset="0%" stopColor="#3c4654" />
-                      <stop offset="35%" stopColor="#1e2531" />
-                      <stop offset="72%" stopColor="#10151e" />
-                      <stop offset="100%" stopColor="#1b1412" />
+                    <linearGradient id="rimCyanGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor="#FFFFFF" />
+                      <stop offset="45%" stopColor="#00E5FF" />
+                      <stop offset="100%" stopColor="#0284C7" />
                     </linearGradient>
-
-                    <pattern id="brushedMetalLines" width="6" height="460" patternUnits="userSpaceOnUse">
-                      <line x1="1" y1="0" x2="1" y2="460" stroke="#ffffff" strokeOpacity="0.035" strokeWidth="1" />
-                      <line x1="4" y1="0" x2="4" y2="460" stroke="#000000" strokeOpacity="0.08" strokeWidth="1" />
-                    </pattern>
-
-                    <clipPath id="shieldInnerClip">
-                      <path d="M210 26 L362 80 V218 C362 320 296 394 210 432 C124 394 58 320 58 218 V80 Z" />
+                    <linearGradient id="rimLavaGrad" x1="100%" y1="100%" x2="0%" y2="0%">
+                      <stop offset="0%" stopColor="#FFF7ED" />
+                      <stop offset="45%" stopColor="#FF5722" />
+                      <stop offset="100%" stopColor="#FF3D00" />
+                    </linearGradient>
+                    <clipPath id="cyberShieldClip">
+                      <path d="M210 22 L366 78 V218 C366 322 298 398 210 436 C122 398 54 322 54 218 V78 Z" />
                     </clipPath>
                   </defs>
 
-                  {/* Outer Sculpted Titanium Rim */}
+                  {/* Outer Sculpted Titanium Bevel Shield */}
                   <path
-                    d="M210 12 L378 72 V220 C378 330 304 408 210 448 C116 408 42 330 42 220 V72 Z"
-                    fill="url(#shieldOuterBevel)"
-                    stroke="rgba(255,255,255,0.34)"
+                    d="M210 14 L374 72 V220 C374 328 302 406 210 446 C118 406 46 328 46 220 V72 Z"
+                    fill="url(#cyberShieldMetal)"
+                    stroke="rgba(255,255,255,0.28)"
                     strokeWidth="1.5"
                   />
 
-                  {/* Recessed Inner Frame Channel */}
-                  <path
-                    d="M210 22 L366 78 V218 C366 322 298 398 210 436 C122 398 54 322 54 218 V78 Z"
-                    fill="#080b10"
-                  />
-
-                  {/* 3D Faceted Brushed-Steel Shield Core */}
-                  <g clipPath="url(#shieldInnerClip)">
-                    <path d="M210 26 L58 80 V218 C58 320 124 394 210 432 Z" fill="url(#shieldLeftFacet)" />
-                    <path d="M210 26 L362 80 V218 C362 320 296 394 210 432 Z" fill="url(#shieldRightFacet)" />
-                    <rect x="54" y="22" width="312" height="416" fill="url(#brushedMetalLines)" />
-                    <line x1="210" y1="26" x2="210" y2="432" stroke="rgba(255,255,255,0.22)" strokeWidth="1.2" />
-                    <rect x="0" y="0" width="105" height="460" fill="rgba(255,255,255,0.16)" className="shield-sheen-bar" />
+                  {/* Deep Obsidian Inner Core with Etched Cyber Circuit Veins */}
+                  <g clipPath="url(#cyberShieldClip)">
+                    <path
+                      d="M210 22 L366 78 V218 C366 322 298 398 210 436 C122 398 54 322 54 218 V78 Z"
+                      fill="url(#cyberShieldCore)"
+                    />
+                    <path
+                      d="M210 26 V430 M86 122 L152 162 V282 L210 326 L268 282 V162 L334 122 M64 218 H126 L160 250 M356 218 H294 L260 250"
+                      stroke="rgba(0,229,255,0.18)"
+                      strokeWidth="1.2"
+                      fill="none"
+                    />
+                    <path
+                      d="M114 316 L162 288 M306 316 L258 288 M210 66 L296 104 V212 C296 280 256 336 210 364 C164 336 124 280 124 212 V104 Z"
+                      stroke="rgba(255,87,34,0.22)"
+                      strokeWidth="1.1"
+                      fill="none"
+                    />
+                    {/* Diagonal Sweeping Specular Chrome Glint */}
+                    <rect
+                      x="0"
+                      y="0"
+                      width="110"
+                      height="460"
+                      fill="rgba(255,255,255,0.22)"
+                      className="shield-sheen-bar"
+                    />
                   </g>
 
-                  {/* SHARP PERMANENT DUAL-TONE GLOWING OUTLINE: Left Half Cyan (#00d2ff) */}
+                  {/* Continuous Dual Opposing Living Laser Energy Beams around Shield Perimeter */}
                   <path
-                    d="M210 26 L58 80 V218 C58 320 124 394 210 432"
+                    d="M210 14 L374 72 V220 C374 328 302 406 210 446 C118 406 46 328 46 220 V72 Z"
                     fill="none"
-                    stroke="#00d2ff"
-                    strokeOpacity="0.28"
-                    strokeWidth="10"
+                    stroke="url(#rimCyanGrad)"
+                    strokeWidth="3.2"
                     strokeLinecap="round"
-                    strokeLinejoin="round"
+                    className="shield-rim-cyan"
                   />
                   <path
-                    d="M210 26 L58 80 V218 C58 320 124 394 210 432"
+                    d="M210 14 L374 72 V220 C374 328 302 406 210 446 C118 406 46 328 46 220 V72 Z"
                     fill="none"
-                    stroke="#00d2ff"
-                    strokeOpacity="0.96"
-                    strokeWidth="3.6"
+                    stroke="url(#rimLavaGrad)"
+                    strokeWidth="3.2"
                     strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M210 26 L58 80 V218 C58 320 124 394 210 432"
-                    fill="none"
-                    stroke="#e0faff"
-                    strokeOpacity="0.95"
-                    strokeWidth="1.35"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-
-                  {/* SHARP PERMANENT DUAL-TONE GLOWING OUTLINE: Right Half Neon Orange (#ff5e1a) */}
-                  <path
-                    d="M210 26 L362 80 V218 C362 320 296 394 210 432"
-                    fill="none"
-                    stroke="#ff5e1a"
-                    strokeOpacity="0.28"
-                    strokeWidth="10"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M210 26 L362 80 V218 C362 320 296 394 210 432"
-                    fill="none"
-                    stroke="#ff5e1a"
-                    strokeOpacity="0.96"
-                    strokeWidth="3.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M210 26 L362 80 V218 C362 320 296 394 210 432"
-                    fill="none"
-                    stroke="#ffe6d6"
-                    strokeOpacity="0.95"
-                    strokeWidth="1.35"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
+                    className="shield-rim-lava"
                   />
                 </svg>
 
-                {/* Layer 3: Crisp Metallic Liquid-Titanium Eagle (Zero Artificial Eye Glow Fog) */}
-                <div className="eagle-living-flight absolute inset-[-8%] z-20 flex items-center justify-center pointer-events-none">
+                {/* Rising Cyber Embers & Light Motes */}
+                <span aria-hidden="true" className="cyber-ember-dot absolute z-15 w-1.5 h-1.5 rounded-full bg-cyan-300 shadow-[0_0_8px_#00E5FF]" style={{ left: '22%', bottom: '24%', '--edur': '4.2s', '--edel': '0s', '--ex': '-12px' }} />
+                <span aria-hidden="true" className="cyber-ember-dot absolute z-15 w-1.5 h-1.5 rounded-full bg-[#FF5722] shadow-[0_0_8px_#FF3D00]" style={{ left: '76%', bottom: '28%', '--edur': '4.8s', '--edel': '-1.4s', '--ex': '14px' }} />
+                <span aria-hidden="true" className="cyber-ember-dot absolute z-15 w-1 h-1 rounded-full bg-white shadow-[0_0_6px_#fff]" style={{ left: '30%', bottom: '40%', '--edur': '3.8s', '--edel': '-2.2s', '--ex': '-8px' }} />
+                <span aria-hidden="true" className="cyber-ember-dot absolute z-15 w-1.5 h-1.5 rounded-full bg-cyan-200 shadow-[0_0_8px_#00E5FF]" style={{ left: '68%', bottom: '18%', '--edur': '5.1s', '--edel': '-0.9s', '--ex': '10px' }} />
+
+                {/* Front Independent 3D Layer: Living Swooping Liquid-Titanium Eagle #3 + Pulsing Eye Glint */}
+                <div className="eagle-living-flight absolute inset-[-7%] z-20 flex items-center justify-center pointer-events-none">
                   <img
                     src="/hero/cyber-eagle-3.png"
-                    alt="CYBER SHIELD AI Metallic Cyber Eagle"
+                    alt="CYBER SHIELD AI Living Liquid-Titanium Cyber Eagle"
                     width={640}
                     height={640}
                     loading="eager"
                     decoding="async"
-                    className="w-full h-full object-contain drop-shadow-[0_22px_30px_rgba(0,0,0,0.92)]"
+                    className="w-full h-full object-contain drop-shadow-[0_24px_34px_rgba(0,0,0,0.92)]"
+                  />
+                  {/* Living Pulsing Ice-Cyan Laser Eye Glint */}
+                  <span
+                    aria-hidden="true"
+                    className="eagle-eye-flare absolute w-6 h-6 rounded-full bg-[radial-gradient(circle,#ffffff_0%,rgba(0,229,255,0.9)_35%,transparent_72%)]"
+                    style={{ left: '65.3%', top: '54.4%' }}
                   />
                 </div>
               </div>
