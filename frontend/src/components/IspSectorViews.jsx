@@ -51,6 +51,7 @@ export function IspSectorHealthView({
   const [towerFilter, setTowerFilter] = useState('all');
   const [showAdd, setShowAdd] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [formErr, setFormErr] = useState('');
   const [form, setForm] = useState({
     name: '',
     towerName: '',
@@ -81,13 +82,20 @@ export function IspSectorHealthView({
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    if (!form.name.trim()) return;
+    if (!form.name.trim()) {
+      setFormErr(isAr ? 'يرجى كتابة اسم السكتر.' : 'Sector name is required.');
+      return;
+    }
     setSaving(true);
+    setFormErr('');
     try {
-      await onAddSector(form);
+      await onAddSector({
+        ...form,
+        towerName: form.towerName.trim() || (isAr ? 'البرج الرئيسي' : 'Main Tower')
+      });
       setForm({
         name: '',
-        towerName: '',
+        towerName: form.towerName, // keep last tower name handy for adding another sector!
         vendor: 'mikrotik',
         ipAddress: '',
         interfaceName: 'wlan1',
@@ -96,9 +104,17 @@ export function IspSectorHealthView({
         channelWidthMhz: 20
       });
       setShowAdd(false);
+    } catch (err) {
+      setFormErr(err.message || (isAr ? 'فشل حفظ السكتر.' : 'Failed to save sector.'));
     } finally {
       setSaving(false);
     }
+  };
+
+  const openAddForTower = (tower = '') => {
+    setFormErr('');
+    setForm((prev) => ({ ...prev, towerName: tower || prev.towerName }));
+    setShowAdd(true);
   };
 
   return (
@@ -119,14 +135,16 @@ export function IspSectorHealthView({
                 : 'Stabilized 3-minute Moving Average health scoring based on CCQ, noise-floor, tower interference & weak clients.'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowAdd((v) => !v)}
-            className="px-4 py-2 rounded-xl bg-[#38D9FF] hover:bg-cyan-300 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{isAr ? 'إضافة سكتر (MikroTik / UBNT)' : 'Register Sector'}</span>
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => openAddForTower('')}
+              className="px-4 py-2 rounded-xl bg-[#38D9FF] hover:bg-cyan-300 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{isAr ? 'إضافة برج وسكتر جديد' : 'Add Tower & Sector'}</span>
+            </button>
+          </div>
         </div>
 
         {/* Vendor Tabs + Overall Health Progress Bar */}
@@ -224,70 +242,122 @@ export function IspSectorHealthView({
           )}
         </div>
 
-        {/* Register New Sector Form */}
+        {/* Register New Tower / Sector Form */}
         {showAdd && (
-          <form onSubmit={handleCreate} className="rounded-2xl bg-[#071019] border border-[#38D9FF]/30 p-4 grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-            <input
-              required
-              placeholder={isAr ? 'اسم السكتر (مثلاً: سكتر 912 شمال)' : 'Sector Name (e.g. Sector 912 North)'}
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              className="rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 text-white"
-            />
-            <input
-              placeholder={isAr ? 'اسم البرج (مثلاً: برج الحسينية)' : 'Tower Name'}
-              value={form.towerName}
-              onChange={(e) => setForm({ ...form, towerName: e.target.value })}
-              className="rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 text-white"
-            />
-            <select
-              value={form.vendor}
-              onChange={(e) => setForm({ ...form, vendor: e.target.value, model: e.target.value === 'ubnt' ? 'LiteAP AC' : 'BaseBox 5' })}
-              className="rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 text-white"
-            >
-              <option value="mikrotik">MikroTik (RouterOS API/Script)</option>
-              <option value="ubnt">UBNT / Ubiquiti (SNMP/SSH)</option>
-            </select>
-            <input
-              dir="ltr"
-              placeholder="IP (e.g. 10.88.1.11)"
-              value={form.ipAddress}
-              onChange={(e) => setForm({ ...form, ipAddress: e.target.value })}
-              className="rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 font-mono text-white"
-            />
-            <input
-              dir="ltr"
-              placeholder="Interface (wlan1 / ath0)"
-              value={form.interfaceName}
-              onChange={(e) => setForm({ ...form, interfaceName: e.target.value })}
-              className="rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 font-mono text-white"
-            />
-            <input
-              dir="ltr"
-              type="number"
-              placeholder="Frequency MHz (5240)"
-              value={form.frequencyMhz}
-              onChange={(e) => setForm({ ...form, frequencyMhz: Number(e.target.value) })}
-              className="rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 font-mono text-white"
-            />
-            <select
-              value={form.channelWidthMhz}
-              onChange={(e) => setForm({ ...form, channelWidthMhz: Number(e.target.value) })}
-              className="rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 font-mono text-white"
-            >
-              <option value={10}>10 MHz</option>
-              <option value={20}>20 MHz</option>
-              <option value={40}>40 MHz</option>
-              <option value={80}>80 MHz</option>
-            </select>
-            <div className="flex gap-2">
-              <button type="submit" disabled={saving} className="flex-1 rounded-xl bg-emerald-400 text-slate-950 font-bold py-2">
-                {saving ? '...' : (isAr ? 'حفظ السكتر' : 'Save')}
-              </button>
-              <button type="button" onClick={() => setShowAdd(false)} className="px-3 rounded-xl bg-white/10 text-slate-300">
-                {isAr ? 'إلغاء' : 'Cancel'}
-              </button>
+          <form onSubmit={handleCreate} className="rounded-2xl bg-[#071019] border border-[#38D9FF]/40 p-4 space-y-3 text-xs">
+            <div className="flex items-center justify-between">
+              <div className="font-exo font-bold text-sm text-[#38D9FF]">
+                {isAr ? 'إضافة برج وسكتر (MikroTik أو UBNT)' : 'Register Tower & Sector (MikroTik / UBNT)'}
+              </div>
+              <span className="text-[11px] text-slate-400">
+                {isAr ? 'اكتب اسم برج جديد أو اختر برجاً موجوداً' : 'Type a new tower or pick an existing one'}
+              </span>
             </div>
+
+            <datalist id="isp-existing-towers">
+              {towers.map((t) => <option key={t} value={t} />)}
+            </datalist>
+
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-[#C9D6DF]">{isAr ? 'اسم البرج *' : 'Tower Name *'}</label>
+                <input
+                  required
+                  list="isp-existing-towers"
+                  placeholder={isAr ? 'مثلاً: برج الحسينية' : 'e.g. Main Tower'}
+                  value={form.towerName}
+                  onChange={(e) => setForm({ ...form, towerName: e.target.value })}
+                  className="w-full rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 text-white focus:border-[#38D9FF] focus:outline-none"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-[#C9D6DF]">{isAr ? 'اسم السكتر *' : 'Sector Name *'}</label>
+                <input
+                  required
+                  placeholder={isAr ? 'مثلاً: سكتر 912 شمال' : 'e.g. Sector 912 North'}
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  className="w-full rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 text-white focus:border-[#38D9FF] focus:outline-none"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-[#C9D6DF]">{isAr ? 'نوع الجهاز' : 'Vendor'}</label>
+                <select
+                  value={form.vendor}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      vendor: e.target.value,
+                      interfaceName: e.target.value === 'ubnt' ? 'ath0' : 'wlan1',
+                      model: e.target.value === 'ubnt' ? 'LiteAP AC' : 'BaseBox 5'
+                    })
+                  }
+                  className="w-full rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 text-white"
+                >
+                  <option value="mikrotik">MikroTik (RouterOS)</option>
+                  <option value="ubnt">UBNT / Ubiquiti (SNMP/SSH)</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-[#C9D6DF]">{isAr ? 'عنوان IP السكتر' : 'Sector IP'}</label>
+                <input
+                  dir="ltr"
+                  placeholder="10.88.1.11"
+                  value={form.ipAddress}
+                  onChange={(e) => setForm({ ...form, ipAddress: e.target.value })}
+                  className="w-full rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 font-mono text-white"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-[#C9D6DF]">{isAr ? 'واجهة الوايرلس' : 'Wireless Interface'}</label>
+                <input
+                  dir="ltr"
+                  placeholder="wlan1 / ath0"
+                  value={form.interfaceName}
+                  onChange={(e) => setForm({ ...form, interfaceName: e.target.value })}
+                  className="w-full rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 font-mono text-white"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-[#C9D6DF]">{isAr ? 'التردد (MHz)' : 'Frequency (MHz)'}</label>
+                <input
+                  dir="ltr"
+                  type="number"
+                  placeholder="5240"
+                  value={form.frequencyMhz}
+                  onChange={(e) => setForm({ ...form, frequencyMhz: Number(e.target.value) })}
+                  className="w-full rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 font-mono text-white"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-[#C9D6DF]">{isAr ? 'عرض القناة' : 'Channel Width'}</label>
+                <select
+                  value={form.channelWidthMhz}
+                  onChange={(e) => setForm({ ...form, channelWidthMhz: Number(e.target.value) })}
+                  className="w-full rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 font-mono text-white"
+                >
+                  <option value={10}>10 MHz</option>
+                  <option value={20}>20 MHz</option>
+                  <option value={40}>40 MHz</option>
+                  <option value={80}>80 MHz</option>
+                </select>
+              </div>
+              <div className="flex items-end gap-2">
+                <button type="submit" disabled={saving} className="flex-1 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-bold py-2">
+                  {saving ? '...' : (isAr ? 'حفظ البرج والسكتر' : 'Save Sector')}
+                </button>
+                <button type="button" onClick={() => setShowAdd(false)} className="px-3 py-2 rounded-xl bg-white/10 text-slate-300">
+                  {isAr ? 'إلغاء' : 'Cancel'}
+                </button>
+              </div>
+            </div>
+
+            {formErr && (
+              <div className="rounded-xl bg-rose-500/15 border border-rose-500/40 px-3 py-2 text-rose-200 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{formErr}</span>
+              </div>
+            )}
           </form>
         )}
       </div>
@@ -312,7 +382,7 @@ export function IspSectorHealthView({
             : 0;
           return (
             <div key={towerName} className="space-y-3">
-              <div className="flex items-center justify-between px-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                 <div className="flex items-center gap-2">
                   <Radio className="w-4 h-4 text-[#38D9FF]" />
                   <h3 className="font-exo font-bold text-base text-white">{towerName}</h3>
@@ -320,15 +390,25 @@ export function IspSectorHealthView({
                     ({list.length} {isAr ? 'سكتر' : 'sectors'})
                   </span>
                 </div>
-                <span className={`px-3 py-1 rounded-full text-xs font-mono font-bold border ${
-                  avgScore >= 80
-                    ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
-                    : avgScore >= 55
-                      ? 'bg-[#D97845]/15 border-[#D97845]/40 text-amber-200'
-                      : 'bg-rose-500/15 border-rose-400/40 text-rose-300'
-                }`}>
-                  {isAr ? `متوسط الصحة: ${avgScore}` : `Avg Health: ${avgScore}`}
-                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openAddForTower(towerName)}
+                    className="px-3 py-1 rounded-full text-[11px] font-bold bg-[#38D9FF]/15 hover:bg-[#38D9FF]/25 border border-[#38D9FF]/40 text-[#38D9FF] inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{isAr ? 'إضافة سكتر للبرج' : 'Add Sector'}</span>
+                  </button>
+                  <span className={`px-3 py-1 rounded-full text-xs font-mono font-bold border ${
+                    avgScore >= 80
+                      ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
+                      : avgScore >= 55
+                        ? 'bg-[#D97845]/15 border-[#D97845]/40 text-amber-200'
+                        : 'bg-rose-500/15 border-rose-400/40 text-rose-300'
+                  }`}>
+                    {isAr ? `متوسط الصحة: ${avgScore}` : `Avg Health: ${avgScore}`}
+                  </span>
+                </div>
               </div>
 
               <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">

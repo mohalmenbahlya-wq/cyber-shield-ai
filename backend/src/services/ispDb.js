@@ -662,8 +662,16 @@ export async function listIspAlerts(limit = 60) {
 
 // ---------- Sectors (MikroTik & UBNT Registry) ----------
 export async function upsertIspSector(sector) {
-  const id = String(sector.id || '').trim().slice(0, 64);
-  if (!id) throw new Error('Sector id is required.');
+  let id = String(sector.id || '').trim().slice(0, 64);
+  if (!id) {
+    const baseSlug = String(sector.name || sector.ipAddress || 'sector')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 24);
+    const rand = Math.random().toString(36).slice(2, 8);
+    id = `sec-${baseSlug || 'node'}-${rand}`;
+  }
   const clean = {
     id,
     name: String(sector.name || id).trim().slice(0, 120),

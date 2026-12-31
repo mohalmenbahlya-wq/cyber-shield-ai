@@ -33,7 +33,8 @@ import {
   applySectorSafeChange,
   evaluateRollbackMonitor,
   rollbackSectorChangeById,
-  pollPendingSectorCommands
+  pollPendingSectorCommands,
+  upsertIspSector
 } from '../src/services/ispSectorEngine.js';
 import {
   resetTelegramStateForTests,
@@ -407,6 +408,18 @@ test('Sector Diagnostics & Self-Healing Engine detects tower <10MHz interference
   resetSectorEngineForTests();
 
   try {
+    // 0) Manual UI creation without explicit id auto-generates an id cleanly
+    const manualCreated = await upsertIspSector({
+      name: 'سكتر تجريبي',
+      towerName: 'برج المعملجي',
+      vendor: 'mikrotik',
+      ipAddress: '10.88.2.10',
+      frequencyMhz: 5180,
+      channelWidthMhz: 20
+    });
+    assert.ok(manualCreated.id && manualCreated.id.startsWith('sec-'));
+    assert.equal(manualCreated.tower_name, 'برج المعملجي');
+
     // 1) Channel edge gap math (< 10 MHz overlap)
     assert.equal(computeChannelEdgeGapMhz(5240, 20, 5240, 20), -20); // exact co-channel
     assert.equal(computeChannelEdgeGapMhz(5240, 20, 5260, 20), 0);   // adjacent edges (< 10 MHz!)

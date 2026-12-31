@@ -554,10 +554,15 @@ export function IspCommandCenterPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
-    if (res.ok) {
-      flashToast(isAr ? 'تم حفظ السكتر في لوحة الصحة.' : 'Sector registered.');
-      await loadSectors();
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = json.error || (isAr ? 'تعذر حفظ السكتر، تحقق من البيانات.' : 'Failed to save sector.');
+      flashToast(msg);
+      throw new Error(msg);
     }
+    flashToast(isAr ? '✓ تم حفظ البرج والسكتر بنجاح.' : '✓ Tower & sector saved.');
+    await loadSectors();
+    return true;
   };
 
   const handleDeleteSector = async (id) => {
