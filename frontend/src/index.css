@@ -450,7 +450,7 @@
 }
 
 .circuit-wings-breathe {
-  transform-origin: 600px 230px;
+  transform-origin: 600px 250px;
   animation: circuitWingBreathe 5.6s ease-in-out infinite;
   will-change: transform, opacity;
 }
