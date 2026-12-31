@@ -133,16 +133,16 @@ const FINDING_STANDARDS_MAP = [
   },
   {
     match: /spf|dmarc|dns|caa|spoof/i,
-    type: 'DNS & Email Anti-Spoofing',
-    cvssScore: 5.3,
-    cvssVector: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:N',
-    cweId: 'CWE-290',
-    cweName: 'Authentication Bypass by Spoofing (Missing SPF/DMARC)',
-    owaspId: 'A07:2021',
-    impactAr: 'يسمح بانتحال نطاق المؤسسة لإرسال رسائل تصيّد احتيالية باسمها.',
-    impactEn: 'Allows attackers to spoof the organization domain in phishing emails.',
-    verify: (host) => `dig +short TXT ${host} && dig +short TXT _dmarc.${host}`,
-    secureCodeFix: `; DNS TXT Records\n@       IN TXT "v=spf1 include:_spf.yourmail.com -all"\n_dmarc  IN TXT "v=DMARC1; p=reject; rua=mailto:security@${'yourdomain.com'}; pct=100"`
+    type: 'DNS & Email Sender Authenticity',
+    cvssScore: 3.1,
+    cvssVector: 'CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:N/I:L/A:N',
+    cweId: 'CWE-345',
+    cweName: 'Insufficient Verification of Data Authenticity',
+    owaspId: 'A05:2021',
+    impactAr: 'قد يقلل غياب أو ضعف ضوابط التحقق من هوية المرسل (SPF/DMARC/DKIM) من قدرة الخوادم المستقبلة على التحقق من الرسائل، وذلك فقط في حال وجود خدمة بريد فعّالة وغياب DMARC الصارم.',
+    impactEn: 'Incomplete email sender authenticity controls (SPF/DMARC/DKIM) may reduce sender verification strength only if active mail services exist and DMARC enforcement is absent.',
+    verify: (host) => `dig +short TXT ${host} && dig +short MX ${host} && dig +short TXT _dmarc.${host}`,
+    secureCodeFix: `; Advisory note only — applies strictly to authoritative domain owners after verifying email service usage.\n; Do NOT modify DNS records on third-party or shared domains.`
   },
   {
     match: /sri|integrity|mixed|form|html|referrer|permissions/i,
@@ -179,33 +179,37 @@ function defaultStandardForSeverity(sev, host) {
 export function enrichFindingWithStandards(finding, hostname, scannedAtIso) {
   const hay = `${finding.id || ''} ${finding.title?.en || finding.name || ''} ${finding.evidence || ''}`;
   const spec = FINDING_STANDARDS_MAP.find((r) => r.match.test(hay)) || defaultStandardForSeverity(finding.severity, hostname);
-  const owaspObj = OWASP_TOP_10_2021.find((o) => o.id === spec.owaspId) || OWASP_TOP_10_2021[4];
+  const resolvedOwaspId = finding.owaspId || spec.owaspId;
+  const owaspObj = OWASP_TOP_10_2021.find((o) => o.id === resolvedOwaspId) || OWASP_TOP_10_2021[4];
   const sevUpper = String(finding.severity || 'LOW').toUpperCase();
+  const cvssScore = finding.cvssScore !== undefined ? Number(finding.cvssScore) : spec.cvssScore;
 
   return {
     id: finding.id || `f-${crypto.randomBytes(4).toString('hex')}`,
     nameEn: finding.title?.en || finding.name || 'Security Finding',
     nameAr: finding.title?.ar || finding.title?.en || finding.name || 'ملاحظة أمنية',
-    type: spec.type,
+    type: finding.type || spec.type,
     location: finding.affectedUrl || finding.url || `https://${hostname}/`,
     severity: sevUpper,
-    cvssScore: spec.cvssScore,
-    cvssVector: spec.cvssVector,
-    cweId: spec.cweId,
-    cweName: spec.cweName,
+    cvssScore,
+    cvssVector: finding.cvssVector || spec.cvssVector,
+    cweId: finding.cweId || spec.cweId,
+    cweName: finding.cweName || spec.cweName,
     owaspId: owaspObj.id,
     owaspLabelEn: `${owaspObj.id}: ${owaspObj.nameEn}`,
     owaspLabelAr: `${owaspObj.id}: ${owaspObj.nameAr}`,
     evidence: String(finding.evidence || finding.description || 'Observed during passive HTTP/TLS inspection.'),
-    impactAr: spec.impactAr,
-    impactEn: spec.impactEn,
-    safeVerification: typeof spec.verify === 'function' ? spec.verify(hostname) : `curl -sI https://${hostname}`,
+    impactAr: finding.impactAr || spec.impactAr,
+    impactEn: finding.impactEn || spec.impactEn,
+    safeVerification:
+      finding.safeVerification || (typeof spec.verify === 'function' ? spec.verify(hostname) : `curl -sI https://${hostname}`),
     remediationAr: finding.remediation?.ar || finding.solution || 'راجع إعدادات الأمان القياسية وطبّق التحصين المقترح.',
     remediationEn: finding.remediation?.en || finding.solution || 'Apply OWASP defensive hardening recommendations.',
-    secureCodeFix: spec.secureCodeFix,
+    secureCodeFix: finding.secureCodeFix || spec.secureCodeFix,
     status: finding.confidence || 'Confirmed',
     scannedAt: scannedAtIso,
-    rescanSupported: true
+    rescanSupported: true,
+    ...(finding.dnsEvidence ? { dnsEvidence: finding.dnsEvidence } : {})
   };
 }
 
@@ -396,18 +400,35 @@ export async function listEnterpriseAuditHistory(limit = 15) {
   return memAuditHistory.slice(0, lim);
 }
 
-export function buildExpertMarkdownReport({ title, target, grade, score, scannedAt, findings = [] }) {
+export function buildExpertMarkdownReport({ title, target, grade, score, scannedAt, findings = [], observations = [], dnsEmailAudit = null }) {
   const lines = [
     `# ${title}`,
     '',
     `- **الهدف / Target**: \`${target}\``,
     `- **التقييم العام / Grade**: **${grade}** (${score}/100)`,
     `- **عدد الملاحظات / Findings**: ${findings.length}`,
+    `- **ملاحظات معلوماتية / Informational Observations**: ${observations.length}`,
     `- **تاريخ الفحص / Date**: ${scannedAt}`,
     '',
     '---',
     ''
   ];
+
+  if (dnsEmailAudit?.domains?.target) {
+    const t = dnsEmailAudit.domains.target;
+    const r = dnsEmailAudit.domains.root;
+    lines.push('## DNS & Email Authenticity Forensics (فحص DNS المستقل)');
+    lines.push(`- **وقت التحقق (UTC)**: \`${dnsEmailAudit.checkedAt}\``);
+    lines.push(`- **مصدر البيانات**: \`${dnsEmailAudit.dataSource?.resolver || 'Node.js DNS Resolver'}\` (${(dnsEmailAudit.dataSource?.servers || []).join(', ') || 'default'})`);
+    lines.push(`- **النطاق المستهدف**: \`${t.domain}\` | TXT (\`${t.txt.status}\`): ${t.txt.records.join(' | ') || 'None'} | MX (\`${t.mx.status}\`): ${t.mx.records.map((m) => `${m.priority} ${m.exchange}`).join(', ') || 'None'} | DMARC (\`${t.dmarc.status}\`): ${t.dmarc.record || 'None'}`);
+    if (r && r.domain !== t.domain) {
+      lines.push(`- **النطاق الرئيسي (Apex)**: \`${r.domain}\` | TXT (\`${r.txt.status}\`): ${r.txt.records.join(' | ') || 'None'} | MX (\`${r.mx.status}\`): ${r.mx.records.map((m) => `${m.priority} ${m.exchange}`).join(', ') || 'None'} | DMARC (\`${r.dmarc.status}\`): ${r.dmarc.record || 'None'}`);
+    }
+    if (dnsEmailAudit.effectiveDmarc) {
+      lines.push(`- **سياسة DMARC الفعلية (RFC 7489)**: \`${dnsEmailAudit.effectiveDmarc.present ? `${dnsEmailAudit.effectiveDmarc.record} (from _dmarc.${dnsEmailAudit.effectiveDmarc.sourceDomain}${dnsEmailAudit.effectiveDmarc.inherited ? ', inherited' : ''})` : 'None'}\``);
+    }
+    lines.push('');
+  }
 
   findings.forEach((f, idx) => {
     lines.push(`## ${idx + 1}. ${f.nameAr} (${f.nameEn})`);
@@ -417,7 +438,7 @@ export function buildExpertMarkdownReport({ title, target, grade, score, scanned
     lines.push(`- **تصنيف CVSS v3.1**: \`${f.cvssScore}\` (${f.cvssVector})`);
     lines.push(`- **تصنيف CWE**: \`${f.cweId}\` — ${f.cweName}`);
     lines.push(`- **معيار OWASP**: ${f.owaspLabelAr}`);
-    lines.push(`- **الحالة**: ${f.status}`);
+    lines.push(`- **الحالة / الثقة**: ${f.status}`);
     lines.push(`- **التأثير المحتمل**: ${f.impactAr}`);
     lines.push(`- **الدليل التقني**:\n\`\`\`\n${f.evidence}\n\`\`\``);
     lines.push(`- **طريقة التحقق الآمن**:\n\`\`\`bash\n${f.safeVerification}\n\`\`\``);
@@ -425,6 +446,17 @@ export function buildExpertMarkdownReport({ title, target, grade, score, scanned
     lines.push(`- **مثال الكود الآمن**:\n\`\`\`javascript\n${f.secureCodeFix}\n\`\`\``);
     lines.push('');
   });
+
+  if (observations.length > 0) {
+    lines.push('---', '', '## ملاحظات معلوماتية (Informational Observations — غير مصنّفة كثغرات مؤكدة)', '');
+    observations.forEach((o, idx) => {
+      lines.push(`### ${idx + 1}. ${o.title?.ar || o.title?.en || o.id}`);
+      lines.push(`- **الحالة**: ${o.confidence || 'Informational'} | **الشدة**: ${o.severity || 'Informational'}`);
+      lines.push(`- **الدليل**:\n\`\`\`\n${o.evidence}\n\`\`\``);
+      if (o.remediation?.ar) lines.push(`- **الملاحظة الاستشارية**: ${o.remediation.ar}`);
+      lines.push('');
+    });
+  }
 
   return lines.join('\n');
 }
@@ -490,7 +522,9 @@ export async function runEnterprisePassiveAudit({ url, authorized = false } = {}
     grade,
     score,
     scannedAt: scannedAtIso,
-    findings: enrichedFindings
+    findings: enrichedFindings,
+    observations: scan.observations || [],
+    dnsEmailAudit: scan.dnsEmailAudit || null
   });
 
   return {
@@ -506,13 +540,16 @@ export async function runEnterprisePassiveAudit({ url, authorized = false } = {}
       high: enrichedFindings.filter((f) => f.severity === 'HIGH').length,
       medium: enrichedFindings.filter((f) => f.severity === 'MEDIUM').length,
       low: enrichedFindings.filter((f) => f.severity === 'LOW').length,
+      informational: (scan.observations || []).length,
       passed: (scan.passedControls || []).length
     },
     techStack,
     ctSubdomains,
+    dnsEmailAudit: scan.dnsEmailAudit || null,
     owaspMatrix,
     regressionDiff,
     findings: enrichedFindings,
+    observations: scan.observations || [],
     passedControls: scan.passedControls || [],
     tls: scan.tls || null,
     markdownReport

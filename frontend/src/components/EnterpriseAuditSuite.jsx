@@ -531,6 +531,65 @@ export function EnterpriseAuditSuite() {
                   </div>
                 </div>
 
+                {/* Independent DNS & Email Authenticity Forensics (Target vs Root) */}
+                {audit.dnsEmailAudit?.domains?.target && (
+                  <div className="space-y-2.5 pt-3 border-t border-slate-200/70 dark:border-white/10">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-slate-700 dark:text-cyan-300">
+                        {isAr
+                          ? 'الأدلة المستقلة لسجلات DNS والبريد (النطاق الفرعي مقابل الرئيسي)'
+                          : 'Independent DNS & Email Authenticity Evidence (Subdomain vs Root)'}
+                      </span>
+                      <span className="font-mono text-[10px] text-slate-500" dir="ltr">
+                        {audit.dnsEmailAudit.dataSource?.resolver || 'Node.js DNS'} • {audit.dnsEmailAudit.checkedAt}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5" dir="ltr">
+                      {[
+                        { label: isAr ? 'النطاق المستهدف (Target)' : 'Target Domain', data: audit.dnsEmailAudit.domains.target },
+                        audit.dnsEmailAudit.domains.root &&
+                        audit.dnsEmailAudit.domains.root.domain !== audit.dnsEmailAudit.domains.target.domain
+                          ? { label: isAr ? 'النطاق الرئيسي (Apex/Root)' : 'Apex / Root Domain', data: audit.dnsEmailAudit.domains.root }
+                          : null
+                      ]
+                        .filter(Boolean)
+                        .map(({ label, data }) => (
+                          <div
+                            key={data.domain}
+                            className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50 dark:bg-black/30 p-3 font-mono text-[11px] space-y-1 text-slate-700 dark:text-slate-300"
+                          >
+                            <div className="font-bold text-cyan-600 dark:text-cyan-300">
+                              {label}: {data.domain}
+                            </div>
+                            <div>TXT ({data.txt?.status}): {data.txt?.records?.length ? data.txt.records.join(' | ') : 'None'}</div>
+                            <div>SPF: {data.spf?.present ? `${data.spf.record} (${data.spf.strength})` : 'Not present'}</div>
+                            <div>
+                              MX ({data.mx?.status}):{' '}
+                              {data.mx?.records?.length ? data.mx.records.map((m) => `${m.priority} ${m.exchange}`).join(', ') : 'None'}
+                            </div>
+                            <div>DMARC ({data.dmarc?.status}): {data.dmarc?.record || 'Not present'}</div>
+                            <div>
+                              DKIM ({data.dkim?.checkedSelectors?.length || 0} selectors):{' '}
+                              {data.dkim?.observed?.length
+                                ? data.dkim.observed.map((d) => d.fqdn).join(', ')
+                                : 'None observed (non-exhaustive)'}
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                    {audit.dnsEmailAudit.effectiveDmarc && (
+                      <div className="text-[11px] font-mono text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-white/[0.04] rounded-lg px-3 py-1.5" dir="ltr">
+                        Effective DMARC (RFC 7489):{' '}
+                        {audit.dnsEmailAudit.effectiveDmarc.present
+                          ? `${audit.dnsEmailAudit.effectiveDmarc.record} (from _dmarc.${audit.dnsEmailAudit.effectiveDmarc.sourceDomain}${
+                              audit.dnsEmailAudit.effectiveDmarc.inherited ? ' — inherited' : ''
+                            })`
+                          : 'None'}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Passive Certificate Transparency Subdomains (crt.sh) */}
                 {audit.ctSubdomains?.subdomains?.length > 0 && (
                   <div className="space-y-2 pt-2 border-t border-slate-200/70 dark:border-white/10">
@@ -579,6 +638,45 @@ export function EnterpriseAuditSuite() {
                   ))
                 )}
               </div>
+
+              {/* Informational / Advisory Observations (Separated from Confirmed Vulnerabilities) */}
+              {Array.isArray(audit.observations) && audit.observations.length > 0 && (
+                <div className="space-y-2.5">
+                  <h3 className="font-display font-bold text-sm text-slate-700 dark:text-slate-200 flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-sky-400" />
+                    <span>
+                      {isAr
+                        ? `ملاحظات معلوماتية واستشارية (${audit.observations.length} — ليست ثغرات مؤكدة)`
+                        : `Informational & Advisory Observations (${audit.observations.length} — Not Confirmed Vulnerabilities)`}
+                    </span>
+                  </h3>
+                  {audit.observations.map((obs) => (
+                    <div
+                      key={obs.id}
+                      className="rounded-2xl border border-sky-400/25 bg-sky-500/[0.05] p-4 space-y-2 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-bold text-slate-900 dark:text-white">
+                          {isAr ? obs.title?.ar || obs.title?.en : obs.title?.en || obs.title?.ar}
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/35 text-sky-600 dark:text-sky-300 font-mono text-[10px] font-bold">
+                          {obs.confidence || 'Informational'} • CVSS {obs.cvssScore ?? '0.0'}
+                        </span>
+                      </div>
+                      {obs.evidence && (
+                        <pre className="p-2.5 rounded-xl bg-slate-900 text-cyan-200 font-mono text-[11px] overflow-x-auto whitespace-pre-wrap" dir="ltr">
+                          {obs.evidence}
+                        </pre>
+                      )}
+                      {obs.remediation && (
+                        <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                          {isAr ? obs.remediation.ar || obs.remediation.en : obs.remediation.en || obs.remediation.ar}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
