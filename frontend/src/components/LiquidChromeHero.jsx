@@ -60,24 +60,24 @@ export function LiquidChromeHero({ lang = 'ar' }) {
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_55%_48%_at_22%_34%,rgba(0,210,255,0.18)_0%,rgba(0,210,255,0.04)_46%,transparent_74%),radial-gradient(ellipse_55%_48%_at_78%_34%,rgba(255,94,26,0.18)_0%,rgba(255,94,26,0.04)_46%,transparent_74%)]"
       />
 
-      <div className="relative z-10 max-w-[1380px] mx-auto px-3 sm:px-6 lg:px-10 pt-4 pb-6 sm:pt-6 sm:pb-9">
-        {/* CENTERPIECE STAGE: Photorealistic Studio Neon Circuit Wings + 3D Brushed-Steel Shield & Crisp Eagle + CYBER SHIELD Below */}
+      <div className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 pt-10 pb-8 sm:pt-8 sm:pb-10 min-h-[calc(100svh-4rem)] sm:min-h-0 flex flex-col justify-between">
+        {/* CENTERPIECE STAGE: Live 60fps Transparent Holographic World Map + Royal-Scale 3D Shield & Eagle + CYBER SHIELD Below */}
         <div
           dir="ltr"
-          className="relative flex flex-col items-center justify-center"
+          className="relative flex-1 flex flex-col items-center justify-center py-2 sm:py-4"
           style={{ perspective: '1200px' }}
         >
           <div
             ref={parallaxRef}
             className="liquid-parallax-layer relative w-full flex flex-col items-center justify-center"
           >
-            {/* Locked-Proportion Emblem Stage (Real Transparent 60fps Holographic World Map + 3D Shield & Eagle) */}
-            <div className="relative w-full max-w-[1220px] min-h-[245px] sm:aspect-[136/58] sm:min-h-[360px] lg:min-h-[465px] flex items-center justify-center">
+            {/* Full-Presence Emblem Stage (Tall Luxury Poster on Mobile, Wide Cinematic Map on Desktop) */}
+            <div className="relative w-full max-w-[1240px] min-h-[340px] sm:aspect-[136/58] sm:min-h-[380px] lg:min-h-[480px] flex items-center justify-center">
               {/* Layer 1: Live 60fps Transparent HTML5 Canvas Holographic Dotted World Map & Global Cyber Arcs */}
-              <CyberWorldMapCanvas className="absolute inset-0 w-full h-full object-cover sm:object-contain scale-[1.15] sm:scale-100" />
+              <CyberWorldMapCanvas className="absolute inset-0 w-full h-full object-cover sm:object-contain scale-[1.2] sm:scale-100" />
 
-              {/* Layer 2: Centered 3D Faceted Brushed-Steel Dual-Tone Shield + Crisp Metallic Eagle */}
-              <div className="chrome-shield-float relative z-10 w-[215px] h-[215px] sm:w-[325px] sm:h-[325px] lg:w-[415px] lg:h-[415px] flex items-center justify-center shrink-0">
+              {/* Layer 2: Centered 3D Faceted Brushed-Steel Dual-Tone Shield + Crisp Metallic Eagle (Original Majestic Scale!) */}
+              <div className="chrome-shield-float relative z-10 w-[260px] h-[260px] sm:w-[345px] sm:h-[345px] lg:w-[435px] lg:h-[435px] flex items-center justify-center shrink-0">
                 {/* Restrained Dual-Tone Shield Aura */}
                 <div
                   aria-hidden="true"
@@ -221,8 +221,8 @@ export function LiquidChromeHero({ lang = 'ar' }) {
             </div>
 
             {/* Clean Bold Metallic "CYBER SHIELD" Typography Below Shield (Zero Overlap) */}
-            <div className="relative z-20 mt-2 sm:mt-3 px-2 text-center">
-              <h1 className="select-none font-display font-black uppercase tracking-[0.1em] sm:tracking-[0.13em] leading-none bg-gradient-to-b from-white via-slate-200 to-slate-400 bg-clip-text text-transparent drop-shadow-[0_8px_24px_rgba(0,0,0,0.9)] text-[clamp(1.85rem,5vw,4.3rem)]">
+            <div className="relative z-20 mt-4 sm:mt-3 px-2 text-center">
+              <h1 className="select-none font-display font-black uppercase tracking-[0.12em] sm:tracking-[0.14em] leading-none bg-gradient-to-b from-white via-slate-200 to-slate-400 bg-clip-text text-transparent drop-shadow-[0_10px_28px_rgba(0,0,0,0.92)] text-[clamp(2rem,5.4vw,4.5rem)]">
                 CYBER SHIELD
               </h1>
             </div>
@@ -232,7 +232,7 @@ export function LiquidChromeHero({ lang = 'ar' }) {
         {/* Clean Responsive Executive Launch Strip Underneath */}
         <div
           dir={isAr ? 'rtl' : 'ltr'}
-          className="mt-6 sm:mt-7 pt-5 sm:pt-6 border-t border-white/[0.08] flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+          className="mt-8 sm:mt-7 pt-6 border-t border-white/[0.08] flex flex-col lg:flex-row lg:items-center justify-between gap-4"
         >
           <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5 sm:gap-3 text-center lg:text-start">
             <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.04] border border-white/10 text-xs font-mono">
