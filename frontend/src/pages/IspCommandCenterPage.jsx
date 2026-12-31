@@ -59,10 +59,12 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
   return `/certificate/settings set builtin-trust-anchors=trusted
 /system script remove [find name="cybershield-isp-push"]
 /system scheduler remove [find name="cybershield-isp-sched"]
+:global csBusy false
 /system script add name="cybershield-isp-push" policy=read,test dont-require-permissions=yes source={
   :global csBusy
   :if ($csBusy = true) do={ :return }
   :set csBusy true
+  :do {
   :global csPingTick
   :global csW1Ping
   :global csW1Loss
@@ -127,15 +129,23 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
   }
   :if (($csPingTick % 3) = 0) do={
     :do {
-      /tool flood-ping 1.1.1.1 count=3 size=56 interface=$wan1Name do={
-        :if ([:len ($"avg-rtt")] > 0) do={ :set csW1Ping ($"avg-rtt") }
-        :set csW1Loss (((3 - $received) * 100) / 3)
+      :local rx1 [/ping 1.1.1.1 interface=$wan1Name count=2 interval=150ms]
+      :set csW1Loss (((2 - $rx1) * 100) / 2)
+      :if ($rx1 > 0) do={
+        /tool flood-ping 1.1.1.1 count=2 size=56 do={
+          :local p1 [:tonum ($"avg-rtt")]
+          :if ([:typeof $p1] = "num") do={ :set csW1Ping $p1 }
+        }
       }
     } on-error={ :set csW1Loss 100 }
     :do {
-      /tool flood-ping 8.8.8.8 count=3 size=56 interface=$wan2Name do={
-        :if ([:len ($"avg-rtt")] > 0) do={ :set csW2Ping ($"avg-rtt") }
-        :set csW2Loss (((3 - $received) * 100) / 3)
+      :local rx2 [/ping 8.8.8.8 interface=$wan2Name count=2 interval=150ms]
+      :set csW2Loss (((2 - $rx2) * 100) / 2)
+      :if ($rx2 > 0) do={
+        /tool flood-ping 8.8.8.8 count=2 size=56 do={
+          :local p2 [:tonum ($"avg-rtt")]
+          :if ([:typeof $p2] = "num") do={ :set csW2Ping $p2 }
+        }
       }
     } on-error={ :set csW2Loss 100 }
   }
@@ -215,17 +225,21 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
   :local failJson "["
   :local fFirst true
   :local fCnt 0
-  :foreach lg in=[/log find where message~"login failure"] do={
-    :if ($fCnt < 12) do={
-      :local lt [:tostr [/log get $lg time]]
-      :local ltp [:tostr [/log get $lg topics]]
-      :local lm [:tostr [/log get $lg message]]
-      :if (!$fFirst) do={ :set failJson ($failJson . ",") }
-      :set fFirst false
-      :set failJson ($failJson . "{\\"time\\":\\"" . $lt . "\\",\\"service\\":\\"" . $ltp . "\\",\\"message\\":\\"" . $lm . "\\"}")
-      :set fCnt ($fCnt + 1)
+  :do {
+    :foreach lg in=[/log find where message~"login failure"] do={
+      :if ($fCnt < 12) do={
+        :local lt [:tostr [/log get $lg time]]
+        :local ltp [:tostr [/log get $lg topics]]
+        :local lm [:tostr [/log get $lg message]]
+        :if (([:typeof [:find $lm "\\""]] = "nil") and ([:typeof [:find $lm "\\\\"]] = "nil")) do={
+          :if (!$fFirst) do={ :set failJson ($failJson . ",") }
+          :set fFirst false
+          :set failJson ($failJson . "{\\"time\\":\\"" . $lt . "\\",\\"service\\":\\"" . $ltp . "\\",\\"message\\":\\"" . $lm . "\\"}")
+          :set fCnt ($fCnt + 1)
+        }
+      }
     }
-  }
+  } on-error={}
   :set failJson ($failJson . "]")
   :local json ("{\\"routerId\\":\\"" . $routerId . "\\",\\"nonce\\":\\"" . $nonce . "\\",")
   :set json ($json . "\\"intervalSeconds\\":" . $pushInterval . ",")
@@ -243,8 +257,7 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
   :set json ($json . "\\"interfaces\\":" . $ifaceJson . ",\\"pppoeUsers\\":" . $pppJson . ",")
   :set json ($json . "\\"topConsumers\\":" . $topJson . ",\\"cyberDefense\\":{\\"blockedIps\\":" . $blkJson . ",\\"failedLogins\\":" . $failJson . "}}")
   :local hdrs {"Content-Type: application/json"; ("Authorization: Bearer " . $apiToken)}
-  :do {
-    /tool fetch mode=https check-certificate=yes http-method=post http-header-field=$hdrs http-data=$json url=$ingestUrl output=none
+  /tool fetch mode=https check-certificate=yes http-method=post http-header-field=$hdrs http-data=$json url=$ingestUrl output=none
   } on-error={}
   :set csBusy false
 }
