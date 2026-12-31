@@ -26,6 +26,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { apiGet } from '../utils/api';
 import { ScanProgressModal } from '../components/ScanProgressModal';
+import { EnterpriseAuditSuite } from '../components/EnterpriseAuditSuite';
 import { downloadJsonReport } from '../utils/downloadReport';
 
 const DEFAULT_SIMPLE_STAGES = [
@@ -65,6 +66,7 @@ const GRADE_STYLE = {
 
 export function WebsiteScannerPage() {
   const { lang, t } = useApp();
+  const [suiteTab, setSuiteTab] = useState('classic'); // 'classic' | 'pro-audit'
   const [url, setUrl] = useState('https://uomus.edu.iq/');
   const [scanMode, setScanMode] = useState('deep'); // 'simple' | 'deep'
   const [authorized, setAuthorized] = useState(false);
@@ -313,6 +315,39 @@ export function WebsiteScannerPage() {
 
   return (
     <div className="space-y-5">
+      {/* Dual-Module Top Switcher inside Website Security Scanner */}
+      <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl border border-slate-200/80 dark:border-cyan-400/20 bg-white/90 dark:bg-[#070d1e]/95 w-fit">
+        <button
+          type="button"
+          onClick={() => setSuiteTab('classic')}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+            suiteTab === 'classic'
+              ? 'bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-md'
+              : 'text-slate-600 dark:text-slate-300 hover:text-cyan-400'
+          }`}
+        >
+          <Globe className="w-4 h-4" />
+          <span>{lang === 'ar' ? 'فاحص أمان المواقع' : 'Website Security Scanner'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSuiteTab('pro-audit')}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+            suiteTab === 'pro-audit'
+              ? 'bg-gradient-to-r from-[#00d2ff] to-indigo-500 text-slate-950 shadow-[0_0_20px_rgba(0,210,255,0.3)]'
+              : 'text-slate-600 dark:text-slate-300 hover:text-cyan-400'
+          }`}
+        >
+          <Award className="w-4 h-4" />
+          <span>{lang === 'ar' ? 'منظومة التدقيق الاحترافي (OWASP / SAST)' : 'Enterprise Audit Suite (OWASP / SAST)'}</span>
+        </button>
+      </div>
+
+      {suiteTab === 'pro-audit' ? (
+        <EnterpriseAuditSuite />
+      ) : (
+        <>
       {/* Unified Executive Header + Dual-Mode Defensive Scanner Shell */}
       <form
         onSubmit={startScan}
@@ -888,6 +923,8 @@ export function WebsiteScannerPage() {
         onCancel={handleCancelScan}
         onClose={() => setModalOpen(false)}
       />
+        </>
+      )}
     </div>
   );
 }

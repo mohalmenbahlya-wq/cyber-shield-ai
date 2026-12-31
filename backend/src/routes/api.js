@@ -17,6 +17,13 @@ import {
   DEEP_SCAN_STAGES,
   checkWebsiteScannerRateLimit
 } from '../services/websiteScanner.js';
+import {
+  runEnterprisePassiveAudit,
+  listEnterpriseAuditHistory,
+  runSastCodeAudit,
+  runAiAutoPatchCode,
+  runAiFindingAdvisor
+} from '../services/enterpriseAuditEngine.js';
 import { generatePassiveScanPdf, generateIpReputationPdf, generateTargetLinkPdf, generateUsbInspectionPdf, generatePasswordSecurityPdf, generateIraqCtiPdf, generateOsintDossierPdf } from '../services/pdfReport.js';
 import {
   checkOsintRateLimit,
@@ -365,6 +372,75 @@ router.post('/scanner/website', async (req, res) => {
     return res.status(statusCode).json({
       error: err.message || 'Passive website scan failed.'
     });
+  }
+});
+
+// Enterprise Defensive Audit Suite (Authorized Passive Audit + 14-Field CVSS/CWE/OWASP + crt.sh + History Diff)
+router.post('/scanner/enterprise-audit', async (req, res) => {
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const limit = checkWebsiteScannerRateLimit(clientIp);
+  if (!limit.ok) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    return res.status(429).json({ error: `Rate limit exceeded. Try again in ${limit.retryAfterSeconds}s.` });
+  }
+  try {
+    const report = await runEnterprisePassiveAudit({
+      url: req.body?.url,
+      authorized: req.body?.authorized === true
+    });
+    return res.json({ ok: true, ...report });
+  } catch (err) {
+    return res.status(err.statusCode || 502).json({ ok: false, error: err.message || 'Enterprise audit failed.' });
+  }
+});
+
+router.get('/scanner/enterprise-history', async (_req, res) => {
+  try {
+    const history = await listEnterpriseAuditHistory(15);
+    return res.json({ ok: true, history });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// Static Source-Code SAST Auditor (12 Vulnerability Classes + 14-Field Expert Report)
+router.post('/scanner/sast-code', async (req, res) => {
+  try {
+    const report = runSastCodeAudit({
+      code: req.body?.code,
+      fileName: req.body?.fileName || 'snippet.js',
+      language: req.body?.language || 'javascript'
+    });
+    return res.json({ ok: true, ...report });
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ ok: false, error: err.message });
+  }
+});
+
+router.post('/scanner/sast-autopatch', async (req, res) => {
+  try {
+    const out = await runAiAutoPatchCode({
+      code: req.body?.code,
+      findings: Array.isArray(req.body?.findings) ? req.body.findings : [],
+      language: req.body?.language || 'javascript',
+      lang: req.body?.lang === 'en' ? 'en' : 'ar'
+    });
+    return res.json({ ok: true, ...out });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ ok: false, error: err.message });
+  }
+});
+
+router.post('/scanner/ai-advisor', async (req, res) => {
+  try {
+    const out = await runAiFindingAdvisor({
+      finding: req.body?.finding || {},
+      stack: req.body?.stack || 'Node.js / Express / Nginx',
+      lang: req.body?.lang === 'en' ? 'en' : 'ar'
+    });
+    return res.json({ ok: true, ...out });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ ok: false, error: err.message });
   }
 });
 
