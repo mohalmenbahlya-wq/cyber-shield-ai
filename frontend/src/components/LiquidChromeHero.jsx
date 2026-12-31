@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Bot, FlaskConical, Radar, Server, ShieldCheck } from 'lucide-react';
-import { CyberCircuitWingsCanvas } from './CyberCircuitWingsCanvas';
+import { CyberWorldMapCanvas } from './CyberWorldMapCanvas';
 import { apiGet } from '../utils/api';
 
 export function LiquidChromeHero({ lang = 'ar' }) {
@@ -75,13 +75,13 @@ export function LiquidChromeHero({ lang = 'ar' }) {
             ref={parallaxRef}
             className="liquid-parallax-layer relative w-full flex flex-col items-center justify-center"
           >
-            {/* Locked-Proportion Emblem Stage (Real Transparent 60fps Live Canvas Wings + 3D Shield & Eagle) */}
-            <div className="relative w-full max-w-[1120px] aspect-[12/5.2] flex items-center justify-center">
-              {/* Layer 1: Live 60fps Transparent HTML5 Canvas Neon PCB Circuit Wings (Zero Pasted Image!) */}
-              <CyberCircuitWingsCanvas className="circuit-wings-img absolute inset-0 w-full h-full object-contain" />
+            {/* Locked-Proportion Emblem Stage (Real Transparent 60fps Holographic World Map + 3D Shield & Eagle) */}
+            <div className="relative w-full max-w-[1220px] aspect-[136/58] min-h-[220px] sm:min-h-[360px] lg:min-h-[465px] flex items-center justify-center">
+              {/* Layer 1: Live 60fps Transparent HTML5 Canvas Holographic Dotted World Map & Global Cyber Arcs */}
+              <CyberWorldMapCanvas className="absolute inset-0 w-full h-full object-contain" />
 
               {/* Layer 2: Centered 3D Faceted Brushed-Steel Dual-Tone Shield + Crisp Metallic Eagle */}
-              <div className="chrome-shield-float relative z-10 w-[37%] aspect-square flex items-center justify-center shrink-0">
+              <div className="chrome-shield-float relative z-10 w-[195px] h-[195px] sm:w-[325px] sm:h-[325px] lg:w-[415px] lg:h-[415px] flex items-center justify-center shrink-0">
                 {/* Restrained Dual-Tone Shield Aura */}
                 <div
                   aria-hidden="true"
