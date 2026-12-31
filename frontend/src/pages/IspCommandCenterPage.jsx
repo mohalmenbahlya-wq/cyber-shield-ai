@@ -456,7 +456,7 @@ export function IspCommandCenterPage() {
                 agentInfo: msg.agentInfo || base.agentInfo,
                 telemetry: msg.sample,
                 peaks: msg.peaks ?? base.peaks,
-                wanBalance: msg.wanBalance ?? base.wanBalance,
+                monthCycle: msg.monthCycle ?? base.monthCycle,
                 pppoeUsers: nextPpp,
                 pppoeEvents: msg.pppoeEvents ?? base.pppoeEvents ?? [],
                 flappingUsers: nextPpp.filter((u) => u.flapping),
@@ -813,7 +813,7 @@ export function IspCommandCenterPage() {
       status: connStatus,
       telemetry: tel,
       peaks: overview?.peaks,
-      wanBalance: overview?.wanBalance,
+      monthCycle: overview?.monthCycle,
       hardware: overview?.hardware,
       cyberDefense: overview?.cyberDefense,
       pppoeActiveCount: pppoeUsers.length,
@@ -992,12 +992,12 @@ export function IspCommandCenterPage() {
             isAr={isAr}
           />
 
-          {/* 24h Peak Traffic for ether1 & ether3 + Dual-WAN Load Balance */}
+          {/* Monthly Peak Traffic for ether1 & ether3 (Auto-resets every 1st of month + Day Counter) */}
           <DualWanPeaksAndBalanceCard
             connected={connected}
             telemetry={tel}
             peaks={overview?.peaks}
-            wanBalance={overview?.wanBalance}
+            monthCycle={overview?.monthCycle}
             isAr={isAr}
           />
 

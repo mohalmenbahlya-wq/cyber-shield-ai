@@ -1,6 +1,8 @@
 import {
   insertIspTelemetry,
   queryIspHistory,
+  getMonthlyCycleInfo,
+  queryCurrentMonthPeaks,
   recordWanOutageStart,
   closeOpenWanOutage,
   listWanOutages,
@@ -61,6 +63,7 @@ const state = {
   latestHardware: null,
   latestCyberDefense: null,
   peaks: {
+    monthKey: null,
     wan1PeakRxBps: 0,
     wan1PeakTxBps: 0,
     wan1PeakAt: null,
@@ -100,6 +103,7 @@ export function resetIspEngineForTests() {
   state.latestHardware = null;
   state.latestCyberDefense = null;
   state.peaks = {
+    monthKey: null,
     wan1PeakRxBps: 0,
     wan1PeakTxBps: 0,
     wan1PeakAt: null,
@@ -637,38 +641,50 @@ export async function handleAgentDisconnected({ ipAddress = 'lan-agent', reason 
   broadcast({ type: 'isp_status', connected: false, agentInfo: state.agentInfo, at: new Date().toISOString() });
 }
 
-function updatePeaksFromSample(sample) {
+function updatePeaksFromSample(sample, nowMs = Date.now()) {
+  const cycle = getMonthlyCycleInfo(nowMs);
+  // Automatic monthly reset on the 1st of every calendar month!
+  if (state.peaks.monthKey && state.peaks.monthKey !== cycle.monthKey) {
+    state.peaks = {
+      monthKey: cycle.monthKey,
+      wan1PeakRxBps: 0,
+      wan1PeakTxBps: 0,
+      wan1PeakAt: null,
+      wan2PeakRxBps: 0,
+      wan2PeakTxBps: 0,
+      wan2PeakAt: null,
+      totalPeakRxBps: 0,
+      totalPeakTxBps: 0,
+      totalPeakAt: null,
+      peakPppoeActive: 0,
+      peakCpuLoad: 0
+    };
+  }
   const p = state.peaks;
-  if (sample.wan1RxBps >= p.wan1PeakRxBps && sample.wan1RxBps > 0) {
-    p.wan1PeakRxBps = sample.wan1RxBps;
+  p.monthKey = cycle.monthKey;
+
+  const w1Max = Math.max(sample.wan1RxBps || 0, sample.wan1TxBps || 0);
+  if (w1Max >= Math.max(p.wan1PeakRxBps, p.wan1PeakTxBps) && w1Max > 0) {
     p.wan1PeakAt = sample.recordedAt;
   }
-  if (sample.wan1TxBps > p.wan1PeakTxBps) p.wan1PeakTxBps = sample.wan1TxBps;
-  if (sample.wan2RxBps >= p.wan2PeakRxBps && sample.wan2RxBps > 0) {
-    p.wan2PeakRxBps = sample.wan2RxBps;
+  if ((sample.wan1RxBps || 0) > p.wan1PeakRxBps) p.wan1PeakRxBps = sample.wan1RxBps;
+  if ((sample.wan1TxBps || 0) > p.wan1PeakTxBps) p.wan1PeakTxBps = sample.wan1TxBps;
+
+  const w2Max = Math.max(sample.wan2RxBps || 0, sample.wan2TxBps || 0);
+  if (w2Max >= Math.max(p.wan2PeakRxBps, p.wan2PeakTxBps) && w2Max > 0) {
     p.wan2PeakAt = sample.recordedAt;
   }
-  if (sample.wan2TxBps > p.wan2PeakTxBps) p.wan2PeakTxBps = sample.wan2TxBps;
-  if (sample.totalRxBps >= p.totalPeakRxBps && sample.totalRxBps > 0) {
+  if ((sample.wan2RxBps || 0) > p.wan2PeakRxBps) p.wan2PeakRxBps = sample.wan2RxBps;
+  if ((sample.wan2TxBps || 0) > p.wan2PeakTxBps) p.wan2PeakTxBps = sample.wan2TxBps;
+
+  if ((sample.totalRxBps || 0) >= p.totalPeakRxBps && (sample.totalRxBps || 0) > 0) {
     p.totalPeakRxBps = sample.totalRxBps;
     p.totalPeakAt = sample.recordedAt;
   }
-  if (sample.totalTxBps > p.totalPeakTxBps) p.totalPeakTxBps = sample.totalTxBps;
+  if ((sample.totalTxBps || 0) > p.totalPeakTxBps) p.totalPeakTxBps = sample.totalTxBps;
   if (sample.pppoeActive > p.peakPppoeActive) p.peakPppoeActive = sample.pppoeActive;
   if (sample.cpuLoad > p.peakCpuLoad) p.peakCpuLoad = sample.cpuLoad;
-  return { ...p };
-}
-
-function computeWanBalance(sample) {
-  if (!sample) return { wan1SharePct: 50, wan2SharePct: 50, imbalanced: false };
-  const w1 = (sample.wan1RxBps || 0) + (sample.wan1TxBps || 0);
-  const w2 = (sample.wan2RxBps || 0) + (sample.wan2TxBps || 0);
-  const sum = w1 + w2;
-  if (sum <= 0) return { wan1SharePct: 0, wan2SharePct: 0, imbalanced: false };
-  const wan1SharePct = Math.round((w1 / sum) * 100);
-  const wan2SharePct = 100 - wan1SharePct;
-  const imbalanced = Boolean(sample.wan1Up && sample.wan2Up && sum >= 10e6 && (wan1SharePct >= 82 || wan2SharePct >= 82));
-  return { wan1SharePct, wan2SharePct, imbalanced };
+  return { peaks: { ...p }, monthCycle: cycle };
 }
 
 export async function ingestAgentTelemetry(rawPayload = {}, meta = {}) {
@@ -678,8 +694,7 @@ export async function ingestAgentTelemetry(rawPayload = {}, meta = {}) {
   state.agentConnected = true;
   state.agentLastSeenAt = sample.recordedAt;
   state.latest = sample;
-  const peaks = updatePeaksFromSample(sample);
-  const wanBalance = computeWanBalance(sample);
+  const { peaks, monthCycle } = updatePeaksFromSample(sample, nowMs);
 
   const pppoeUsers = processPppoeSubscribers(rawPayload.pppoeUsers, nowMs);
   const topConsumers = processTopConsumers(rawPayload.topConsumers);
@@ -906,13 +921,13 @@ export async function ingestAgentTelemetry(rawPayload = {}, meta = {}) {
     hardware,
     cyberDefense,
     peaks,
-    wanBalance,
+    monthCycle,
     agentInfo: state.agentInfo,
     connected: true
   });
   for (const a of newAlerts) broadcast({ type: 'isp_alert', alert: a });
 
-  return { sample, newAlerts, pppoeUsers, pppoeEvents: state.pppoeEvents, topConsumers, hardware, cyberDefense, peaks, wanBalance };
+  return { sample, newAlerts, pppoeUsers, pppoeEvents: state.pppoeEvents, topConsumers, hardware, cyberDefense, peaks, monthCycle };
 }
 
 export function isAgentActuallyOnline() {
@@ -936,10 +951,12 @@ export function getRouterConnectionStatus() {
 export async function getIspOverview() {
   const connected = isAgentActuallyOnline();
   const status = getRouterConnectionStatus();
-  const [alerts, outages, historyDaily, sectorsOverview] = await Promise.all([
+  const monthCycle = getMonthlyCycleInfo();
+  const [alerts, outages, historyDaily, monthDbPeaks, sectorsOverview] = await Promise.all([
     listIspAlerts(40),
     listWanOutages(30),
     queryIspHistory('daily'),
+    queryCurrentMonthPeaks(),
     getSectorsOverview()
   ]);
 
@@ -949,27 +966,28 @@ export async function getIspOverview() {
     : 0;
   const pppoeUsers = connected ? state.latestPppoeUsers : [];
 
-  // Hydrate peaks with 24h database history so highest ether1 / ether3 traffic survives server restarts
-  const mergedPeaks = { ...state.peaks };
-  for (const pt of historyDaily) {
-    if ((pt.wan1RxBps || 0) > mergedPeaks.wan1PeakRxBps) {
-      mergedPeaks.wan1PeakRxBps = pt.wan1RxBps;
-      mergedPeaks.wan1PeakAt = pt.ts;
-    }
-    if ((pt.wan1TxBps || 0) > mergedPeaks.wan1PeakTxBps) mergedPeaks.wan1PeakTxBps = pt.wan1TxBps;
-    if ((pt.wan2RxBps || 0) > mergedPeaks.wan2PeakRxBps) {
-      mergedPeaks.wan2PeakRxBps = pt.wan2RxBps;
-      mergedPeaks.wan2PeakAt = pt.ts;
-    }
-    if ((pt.wan2TxBps || 0) > mergedPeaks.wan2PeakTxBps) mergedPeaks.wan2PeakTxBps = pt.wan2TxBps;
-    if ((pt.totalRxBps || 0) > mergedPeaks.totalPeakRxBps) {
-      mergedPeaks.totalPeakRxBps = pt.totalRxBps;
-      mergedPeaks.totalPeakAt = pt.ts;
-    }
-    if ((pt.totalTxBps || 0) > mergedPeaks.totalPeakTxBps) mergedPeaks.totalPeakTxBps = pt.totalTxBps;
-    if ((pt.pppoeActive || 0) > mergedPeaks.peakPppoeActive) mergedPeaks.peakPppoeActive = pt.pppoeActive;
-    if ((pt.cpuLoad || 0) > mergedPeaks.peakCpuLoad) mergedPeaks.peakCpuLoad = pt.cpuLoad;
-  }
+  // Merge current-month DB peaks with live in-memory peaks (auto-reset whenever month changes!)
+  const memMatchesMonth = state.peaks.monthKey === monthCycle.monthKey;
+  const mergedPeaks = {
+    monthKey: monthCycle.monthKey,
+    wan1PeakRxBps: Math.max(monthDbPeaks.wan1PeakRxBps, memMatchesMonth ? state.peaks.wan1PeakRxBps : 0),
+    wan1PeakTxBps: Math.max(monthDbPeaks.wan1PeakTxBps, memMatchesMonth ? state.peaks.wan1PeakTxBps : 0),
+    wan1PeakAt: (memMatchesMonth && Math.max(state.peaks.wan1PeakRxBps, state.peaks.wan1PeakTxBps) > Math.max(monthDbPeaks.wan1PeakRxBps, monthDbPeaks.wan1PeakTxBps))
+      ? state.peaks.wan1PeakAt
+      : (monthDbPeaks.wan1PeakAt || (memMatchesMonth ? state.peaks.wan1PeakAt : null)),
+    wan2PeakRxBps: Math.max(monthDbPeaks.wan2PeakRxBps, memMatchesMonth ? state.peaks.wan2PeakRxBps : 0),
+    wan2PeakTxBps: Math.max(monthDbPeaks.wan2PeakTxBps, memMatchesMonth ? state.peaks.wan2PeakTxBps : 0),
+    wan2PeakAt: (memMatchesMonth && Math.max(state.peaks.wan2PeakRxBps, state.peaks.wan2PeakTxBps) > Math.max(monthDbPeaks.wan2PeakRxBps, monthDbPeaks.wan2PeakTxBps))
+      ? state.peaks.wan2PeakAt
+      : (monthDbPeaks.wan2PeakAt || (memMatchesMonth ? state.peaks.wan2PeakAt : null)),
+    totalPeakRxBps: Math.max(monthDbPeaks.totalPeakRxBps, memMatchesMonth ? state.peaks.totalPeakRxBps : 0),
+    totalPeakTxBps: Math.max(monthDbPeaks.totalPeakTxBps, memMatchesMonth ? state.peaks.totalPeakTxBps : 0),
+    totalPeakAt: (memMatchesMonth && state.peaks.totalPeakRxBps > monthDbPeaks.totalPeakRxBps)
+      ? state.peaks.totalPeakAt
+      : (monthDbPeaks.totalPeakAt || (memMatchesMonth ? state.peaks.totalPeakAt : null)),
+    peakPppoeActive: Math.max(monthDbPeaks.peakPppoeActive, memMatchesMonth ? state.peaks.peakPppoeActive : 0),
+    peakCpuLoad: Math.max(monthDbPeaks.peakCpuLoad, memMatchesMonth ? state.peaks.peakCpuLoad : 0)
+  };
 
   return {
     connected,
@@ -991,7 +1009,7 @@ export async function getIspOverview() {
     },
     telemetry: connected ? state.latest : null,
     peaks: mergedPeaks,
-    wanBalance: computeWanBalance(connected ? state.latest : null),
+    monthCycle,
     pppoeUsers,
     pppoeEvents: state.pppoeEvents.slice(0, 25),
     flappingUsers: pppoeUsers.filter((u) => u.flapping),

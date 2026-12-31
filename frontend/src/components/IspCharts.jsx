@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowUp, Cpu, Clock, Zap, Thermometer, Radio, WifiOff, TrendingUp, Network, Scale } from 'lucide-react';
+import { ArrowDown, ArrowUp, Cpu, Clock, Zap, Thermometer, Radio, WifiOff, TrendingUp, Network, CalendarDays } from 'lucide-react';
 
 export function formatBps(bps = 0) {
   const n = Math.max(0, Number(bps) || 0);
@@ -463,108 +463,144 @@ export function MikroTikRackHeroCard({
 }
 
 // =========================================================================
-// DUAL WAN PEAKS (أعلى ترفك وصل له ether1 و ether3) + LOAD BALANCE RATIO
+// MONTHLY PEAK TRAFFIC TRACKER (أعلى ترفك خلال الشهر مع عدّاد الأيام وتصفير شهري)
 // =========================================================================
 export function DualWanPeaksAndBalanceCard({
   connected = false,
   telemetry = null,
   peaks = null,
-  wanBalance = null,
+  monthCycle = null,
   isAr = true
 }) {
   const p = peaks || {};
-  const bal = wanBalance || { wan1SharePct: 0, wan2SharePct: 0, imbalanced: false };
+  const now = new Date();
+  const fallbackDays = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const cycle = monthCycle || {
+    monthKey: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`,
+    dayOfMonth: now.getDate(),
+    daysInMonth: fallbackDays,
+    daysRemaining: Math.max(0, fallbackDays - now.getDate()),
+    progressPct: Math.round((now.getDate() / fallbackDays) * 100),
+    nextResetDate: `${now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear()}-${String(((now.getMonth() + 1) % 12) + 1).padStart(2, '0')}-01`
+  };
   const w1Name = telemetry?.wan1Name || 'ether1';
   const w2Name = telemetry?.wan2Name || 'ether3';
+  const w1PeakBest = Math.max(p.wan1PeakRxBps || 0, p.wan1PeakTxBps || 0);
+  const w2PeakBest = Math.max(p.wan2PeakRxBps || 0, p.wan2PeakTxBps || 0);
+  const totPeakBest = Math.max(p.totalPeakRxBps || 0, p.totalPeakTxBps || 0);
+
+  const fmtPeakDate = (iso) => {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    return `${d.toLocaleDateString([], { day: '2-digit', month: '2-digit' })} • ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  };
 
   return (
-    <div className="isp-noc-surface rounded-3xl p-5 sm:p-6 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="isp-noc-surface rounded-3xl p-5 sm:p-6 space-y-5">
+      {/* Header + Monthly Day Counter & Auto-Reset Bar */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <div className="text-[10px] font-mono uppercase tracking-[0.22em] text-[#38D9FF]">
-            24H PEAK TRAFFIC TRACKER & DUAL-WAN BALANCE
+            MONTHLY PEAK TRAFFIC TRACKER • AUTO-RESET EVERY MONTH
           </div>
           <h2 className="font-exo font-bold text-base sm:text-lg text-white flex items-center gap-2 mt-0.5">
             <TrendingUp className="w-5 h-5 text-[#38D9FF]" />
-            {isAr ? `أعلى ترفك وصل له ${w1Name} و ${w2Name} + توازن الخطين` : `Peak Traffic (${w1Name} & ${w2Name}) & Load Balance`}
+            {isAr ? `أعلى ترفك شهري لـ ${w1Name} و ${w2Name}` : `Monthly Peak Traffic (${w1Name} & ${w2Name})`}
           </h2>
         </div>
-        {bal.imbalanced && (
-          <span className="px-3 py-1 rounded-full bg-[#D97845]/20 border border-[#D97845]/50 text-amber-200 text-[11px] font-bold">
-            ⚠ {isAr ? 'عدم توازن بالحمل بين الخطين!' : 'Dual-WAN Load Imbalance'}
+
+        {/* Sleek Day Counter Pill Strip */}
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#071019] border border-[#38D9FF]/35 text-[#38D9FF] font-bold">
+            <CalendarDays className="w-3.5 h-3.5" />
+            <span>{isAr ? `اليوم ${cycle.dayOfMonth} من ${cycle.daysInMonth}` : `Day ${cycle.dayOfMonth} of ${cycle.daysInMonth}`}</span>
           </span>
-        )}
+          <span className="px-3 py-1.5 rounded-xl bg-[#071019] border border-white/10 text-[#C9D6DF] font-mono text-[11px]">
+            {isAr ? `متبقي ${cycle.daysRemaining} يوم للتصفير` : `${cycle.daysRemaining}d to reset`}
+          </span>
+          <span dir="ltr" className="px-3 py-1.5 rounded-xl bg-[#D97845]/10 border border-[#D97845]/35 text-amber-200 font-mono text-[11px]">
+            Reset: {cycle.nextResetDate}
+          </span>
+        </div>
       </div>
 
+      {/* Monthly Day Progress Strip */}
+      <div className="rounded-2xl bg-[#071019] border border-white/[0.08] p-3 space-y-1.5">
+        <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+          <span>{isAr ? `دورة شهر ${cycle.monthKey} (تصفير تلقائي يوم 1 بالشهر)` : `Cycle ${cycle.monthKey} (auto-resets on 1st)`}</span>
+          <span className="text-[#38D9FF] font-bold">{cycle.progressPct}%</span>
+        </div>
+        <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-[#38D9FF] via-emerald-400 to-[#D97845] transition-all duration-700"
+            style={{ width: `${cycle.progressPct}%` }}
+          />
+        </div>
+      </div>
+
+      {/* 3 Clean Monthly Peak Cards */}
       <div className="grid md:grid-cols-3 gap-4">
-        {/* Peak ether1 */}
-        <div className="isp-noc-card rounded-2xl p-4 space-y-2 border-[#38D9FF]/30">
+        {/* Monthly Peak ether1 */}
+        <div className="isp-noc-card rounded-2xl p-4 sm:p-5 space-y-3 border-[#38D9FF]/35">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-exo font-bold text-[#38D9FF]">{isAr ? `أعلى ترفك وصل له ${w1Name}` : `Peak ${w1Name}`}</span>
-            <span className="font-mono text-[10px] text-slate-400">
-              {p.wan1PeakAt ? new Date(p.wan1PeakAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
+            <span className="font-exo font-bold text-sm text-[#38D9FF]">{isAr ? `أعلى ترفك وصل له ${w1Name}` : `Monthly Peak ${w1Name}`}</span>
+            <span dir="ltr" className="font-mono text-[10px] text-slate-400 bg-white/[0.05] px-2 py-0.5 rounded-md">
+              {fmtPeakDate(p.wan1PeakAt)}
             </span>
           </div>
-          <div dir="ltr" className="font-exo font-black text-2xl sm:text-3xl text-white">
-            {Math.max(p.wan1PeakRxBps || 0, p.wan1PeakTxBps || 0) > 0 ? formatBps(Math.max(p.wan1PeakRxBps || 0, p.wan1PeakTxBps || 0)) : '—'}
+          <div dir="ltr" className="font-exo font-black text-3xl text-white tracking-tight">
+            {w1PeakBest > 0 ? formatBps(w1PeakBest) : '—'}
           </div>
-          <div dir="ltr" className="flex items-center justify-between text-[11px] font-mono text-slate-400">
-            <span>↓ RX: <strong className="text-emerald-300">{connected ? formatBps(telemetry?.wan1RxBps || 0) : '—'}</strong></span>
-            <span>↑ TX: <strong className="text-[#38D9FF]">{connected ? formatBps(telemetry?.wan1TxBps || 0) : '—'}</strong></span>
+          <div dir="ltr" className="grid grid-cols-2 gap-2 pt-2 border-t border-white/[0.07] text-[11px] font-mono">
+            <div className="text-slate-400">
+              Peak RX: <strong className="text-emerald-300 block">{p.wan1PeakRxBps > 0 ? formatBps(p.wan1PeakRxBps) : '—'}</strong>
+            </div>
+            <div className="text-slate-400">
+              Peak TX: <strong className="text-[#38D9FF] block">{p.wan1PeakTxBps > 0 ? formatBps(p.wan1PeakTxBps) : '—'}</strong>
+            </div>
           </div>
         </div>
 
-        {/* Peak ether3 */}
-        <div className="isp-noc-card rounded-2xl p-4 space-y-2 border-emerald-400/30">
+        {/* Monthly Peak ether3 */}
+        <div className="isp-noc-card rounded-2xl p-4 sm:p-5 space-y-3 border-emerald-400/35">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-exo font-bold text-emerald-300">{isAr ? `أعلى ترفك وصل له ${w2Name}` : `Peak ${w2Name}`}</span>
-            <span className="font-mono text-[10px] text-slate-400">
-              {p.wan2PeakAt ? new Date(p.wan2PeakAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
+            <span className="font-exo font-bold text-sm text-emerald-300">{isAr ? `أعلى ترفك وصل له ${w2Name}` : `Monthly Peak ${w2Name}`}</span>
+            <span dir="ltr" className="font-mono text-[10px] text-slate-400 bg-white/[0.05] px-2 py-0.5 rounded-md">
+              {fmtPeakDate(p.wan2PeakAt)}
             </span>
           </div>
-          <div dir="ltr" className="font-exo font-black text-2xl sm:text-3xl text-white">
-            {Math.max(p.wan2PeakRxBps || 0, p.wan2PeakTxBps || 0) > 0 ? formatBps(Math.max(p.wan2PeakRxBps || 0, p.wan2PeakTxBps || 0)) : '—'}
+          <div dir="ltr" className="font-exo font-black text-3xl text-white tracking-tight">
+            {w2PeakBest > 0 ? formatBps(w2PeakBest) : '—'}
           </div>
-          <div dir="ltr" className="flex items-center justify-between text-[11px] font-mono text-slate-400">
-            <span>↓ RX: <strong className="text-emerald-300">{connected ? formatBps(telemetry?.wan2RxBps || 0) : '—'}</strong></span>
-            <span>↑ TX: <strong className="text-[#38D9FF]">{connected ? formatBps(telemetry?.wan2TxBps || 0) : '—'}</strong></span>
+          <div dir="ltr" className="grid grid-cols-2 gap-2 pt-2 border-t border-white/[0.07] text-[11px] font-mono">
+            <div className="text-slate-400">
+              Peak RX: <strong className="text-emerald-300 block">{p.wan2PeakRxBps > 0 ? formatBps(p.wan2PeakRxBps) : '—'}</strong>
+            </div>
+            <div className="text-slate-400">
+              Peak TX: <strong className="text-[#38D9FF] block">{p.wan2PeakTxBps > 0 ? formatBps(p.wan2PeakTxBps) : '—'}</strong>
+            </div>
           </div>
         </div>
 
-        {/* Total Peak + Peak PPPoE */}
-        <div className="isp-noc-card rounded-2xl p-4 space-y-2 border-[#D97845]/30">
+        {/* Monthly Total Peak + Subscribers + CPU */}
+        <div className="isp-noc-card rounded-2xl p-4 sm:p-5 space-y-3 border-[#D97845]/35">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-exo font-bold text-[#D97845]">{isAr ? 'أعلى ترفك كلي ومشتركين' : 'Total Peak & Subscribers'}</span>
-            <span className="font-mono text-[10px] text-slate-400">
-              {p.totalPeakAt ? new Date(p.totalPeakAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
+            <span className="font-exo font-bold text-sm text-[#D97845]">{isAr ? 'أعلى ذروة شهرية كلية' : 'Monthly Aggregate Peak'}</span>
+            <span dir="ltr" className="font-mono text-[10px] text-slate-400 bg-white/[0.05] px-2 py-0.5 rounded-md">
+              {fmtPeakDate(p.totalPeakAt)}
             </span>
           </div>
-          <div dir="ltr" className="font-exo font-black text-2xl sm:text-3xl text-white">
-            {p.totalPeakRxBps > 0 ? formatBps(p.totalPeakRxBps) : '—'}
+          <div dir="ltr" className="font-exo font-black text-3xl text-white tracking-tight">
+            {totPeakBest > 0 ? formatBps(totPeakBest) : '—'}
           </div>
-          <div dir="ltr" className="flex items-center justify-between text-[11px] font-mono text-slate-400">
-            <span>Peak PPPoE: <strong className="text-emerald-300">{p.peakPppoeActive || 0}</strong></span>
-            <span>Peak CPU: <strong className="text-amber-300">{p.peakCpuLoad || 0}%</strong></span>
+          <div dir="ltr" className="grid grid-cols-2 gap-2 pt-2 border-t border-white/[0.07] text-[11px] font-mono">
+            <div className="text-slate-400">
+              Peak PPPoE: <strong className="text-emerald-300 block">{p.peakPppoeActive || (connected ? telemetry?.pppoeActive || 0 : 0)}</strong>
+            </div>
+            <div className="text-slate-400">
+              Peak CPU: <strong className="text-amber-300 block">{p.peakCpuLoad || 0}%</strong>
+            </div>
           </div>
-        </div>
-      </div>
-
-      {/* Dual-WAN Load Balance Split Bar */}
-      <div className="rounded-2xl bg-[#071019] border border-white/[0.08] p-3.5 space-y-2">
-        <div className="flex items-center justify-between text-xs">
-          <span className="inline-flex items-center gap-1.5 font-bold text-[#C9D6DF]">
-            <Scale className="w-3.5 h-3.5 text-[#38D9FF]" />
-            {isAr ? `نسبة توزيع الحمل اللحظي (${w1Name} مقابل ${w2Name})` : `Live Load Distribution (${w1Name} vs ${w2Name})`}
-          </span>
-          <span dir="ltr" className="font-mono text-[11px]">
-            <strong className="text-[#38D9FF]">{w1Name}: {bal.wan1SharePct}%</strong>
-            <span className="text-slate-600 mx-2">|</span>
-            <strong className="text-emerald-300">{w2Name}: {bal.wan2SharePct}%</strong>
-          </span>
-        </div>
-        <div className="h-2.5 rounded-full bg-white/10 overflow-hidden flex">
-          <div className="bg-[#38D9FF] h-full transition-all duration-500" style={{ width: `${bal.wan1SharePct}%` }} />
-          <div className="bg-emerald-400 h-full transition-all duration-500" style={{ width: `${bal.wan2SharePct}%` }} />
         </div>
       </div>
     </div>

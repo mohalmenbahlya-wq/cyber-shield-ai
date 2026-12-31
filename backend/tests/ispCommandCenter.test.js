@@ -353,7 +353,8 @@ test('ISP NOC engine monitors ether1 & ether3 only (excludes ether2), detects PP
     assert.equal(res1.peaks.wan1PeakRxBps, 180e6);
     assert.equal(res1.peaks.wan2PeakRxBps, 210e6);
     assert.ok(res1.peaks.wan1PeakAt);
-    assert.equal(res1.wanBalance.wan1SharePct + res1.wanBalance.wan2SharePct, 100);
+    assert.ok(res1.monthCycle.dayOfMonth >= 1 && res1.monthCycle.dayOfMonth <= 31);
+    assert.ok(res1.monthCycle.daysInMonth >= 28 && res1.monthCycle.daysInMonth <= 31);
 
     // Alerts fired for packet loss, hardware, DDoS flood & brute-force logins
     const cats = new Set(res1.newAlerts.map((a) => a.category));

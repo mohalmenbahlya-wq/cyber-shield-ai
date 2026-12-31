@@ -538,6 +538,121 @@ export async function queryIspHistory(range = 'daily') {
     }));
 }
 
+/**
+ * Computes Iraq-local (UTC+3) current calendar month window & day counter
+ * so Monthly Peak Traffic automatically resets on the 1st of every month.
+ */
+export function getMonthlyCycleInfo(nowMs = Date.now()) {
+  const baghdadOffsetMs = 3 * 3600 * 1000;
+  const local = new Date(nowMs + baghdadOffsetMs);
+  const year = local.getUTCFullYear();
+  const monthIdx = local.getUTCMonth(); // 0..11
+  const dayOfMonth = local.getUTCDate();
+  const daysInMonth = new Date(Date.UTC(year, monthIdx + 1, 0)).getUTCDate();
+  const daysRemaining = Math.max(0, daysInMonth - dayOfMonth);
+  const monthNum = String(monthIdx + 1).padStart(2, '0');
+  const monthKey = `${year}-${monthNum}`;
+  const monthStartUtcMs = Date.UTC(year, monthIdx, 1, 0, 0, 0) - baghdadOffsetMs;
+  const nextMonthDate = new Date(Date.UTC(year, monthIdx + 1, 1));
+  const nextResetDate = `${nextMonthDate.getUTCFullYear()}-${String(nextMonthDate.getUTCMonth() + 1).padStart(2, '0')}-01`;
+
+  return {
+    monthKey,
+    year,
+    month: monthIdx + 1,
+    dayOfMonth,
+    daysInMonth,
+    daysRemaining,
+    progressPct: Math.min(100, Math.round((dayOfMonth / daysInMonth) * 100)),
+    monthStartIso: new Date(monthStartUtcMs).toISOString(),
+    nextResetDate
+  };
+}
+
+export async function queryCurrentMonthPeaks(nowMs = Date.now()) {
+  const cycle = getMonthlyCycleInfo(nowMs);
+  const empty = {
+    monthKey: cycle.monthKey,
+    wan1PeakRxBps: 0,
+    wan1PeakTxBps: 0,
+    wan1PeakAt: null,
+    wan2PeakRxBps: 0,
+    wan2PeakTxBps: 0,
+    wan2PeakAt: null,
+    totalPeakRxBps: 0,
+    totalPeakTxBps: 0,
+    totalPeakAt: null,
+    peakPppoeActive: 0,
+    peakCpuLoad: 0
+  };
+
+  if (await ensureIspSchema()) {
+    const pool = getSharedPool();
+    const { rows } = await pool.query(
+      `SELECT
+        COALESCE(MAX(wan1_rx_bps), 0)::bigint AS w1_rx,
+        COALESCE(MAX(wan1_tx_bps), 0)::bigint AS w1_tx,
+        COALESCE(MAX(wan2_rx_bps), 0)::bigint AS w2_rx,
+        COALESCE(MAX(wan2_tx_bps), 0)::bigint AS w2_tx,
+        COALESCE(MAX(total_rx_bps), 0)::bigint AS tot_rx,
+        COALESCE(MAX(total_tx_bps), 0)::bigint AS tot_tx,
+        COALESCE(MAX(pppoe_active), 0)::int AS max_ppp,
+        COALESCE(MAX(cpu_load), 0)::int AS max_cpu,
+        (SELECT recorded_at FROM isp_telemetry_samples WHERE recorded_at >= $1 ORDER BY GREATEST(wan1_rx_bps, wan1_tx_bps) DESC LIMIT 1) AS w1_at,
+        (SELECT recorded_at FROM isp_telemetry_samples WHERE recorded_at >= $1 ORDER BY GREATEST(wan2_rx_bps, wan2_tx_bps) DESC LIMIT 1) AS w2_at,
+        (SELECT recorded_at FROM isp_telemetry_samples WHERE recorded_at >= $1 ORDER BY total_rx_bps DESC LIMIT 1) AS tot_at
+      FROM isp_telemetry_samples
+      WHERE recorded_at >= $1`,
+      [cycle.monthStartIso]
+    );
+    const r = rows[0];
+    if (!r) return empty;
+    return {
+      monthKey: cycle.monthKey,
+      wan1PeakRxBps: Number(r.w1_rx || 0),
+      wan1PeakTxBps: Number(r.w1_tx || 0),
+      wan1PeakAt: r.w1_at ? (r.w1_at instanceof Date ? r.w1_at.toISOString() : String(r.w1_at)) : null,
+      wan2PeakRxBps: Number(r.w2_rx || 0),
+      wan2PeakTxBps: Number(r.w2_tx || 0),
+      wan2PeakAt: r.w2_at ? (r.w2_at instanceof Date ? r.w2_at.toISOString() : String(r.w2_at)) : null,
+      totalPeakRxBps: Number(r.tot_rx || 0),
+      totalPeakTxBps: Number(r.tot_tx || 0),
+      totalPeakAt: r.tot_at ? (r.tot_at instanceof Date ? r.tot_at.toISOString() : String(r.tot_at)) : null,
+      peakPppoeActive: Number(r.max_ppp || 0),
+      peakCpuLoad: Number(r.max_cpu || 0)
+    };
+  }
+
+  const startMs = Date.parse(cycle.monthStartIso);
+  for (const r of mem.telemetry) {
+    if (Date.parse(r.recorded_at) < startMs) continue;
+    const w1Rx = Number(r.wan1_rx_bps || 0);
+    const w1Tx = Number(r.wan1_tx_bps || 0);
+    const w2Rx = Number(r.wan2_rx_bps || 0);
+    const w2Tx = Number(r.wan2_tx_bps || 0);
+    const totRx = Number(r.total_rx_bps || 0);
+    const totTx = Number(r.total_tx_bps || 0);
+    if (Math.max(w1Rx, w1Tx) >= Math.max(empty.wan1PeakRxBps, empty.wan1PeakTxBps) && Math.max(w1Rx, w1Tx) > 0) {
+      empty.wan1PeakAt = r.recorded_at;
+    }
+    if (w1Rx > empty.wan1PeakRxBps) empty.wan1PeakRxBps = w1Rx;
+    if (w1Tx > empty.wan1PeakTxBps) empty.wan1PeakTxBps = w1Tx;
+    if (Math.max(w2Rx, w2Tx) >= Math.max(empty.wan2PeakRxBps, empty.wan2PeakTxBps) && Math.max(w2Rx, w2Tx) > 0) {
+      empty.wan2PeakAt = r.recorded_at;
+    }
+    if (w2Rx > empty.wan2PeakRxBps) empty.wan2PeakRxBps = w2Rx;
+    if (w2Tx > empty.wan2PeakTxBps) empty.wan2PeakTxBps = w2Tx;
+    if (totRx >= empty.totalPeakRxBps && totRx > 0) {
+      empty.totalPeakRxBps = totRx;
+      empty.totalPeakAt = r.recorded_at;
+    }
+    if (totTx > empty.totalPeakTxBps) empty.totalPeakTxBps = totTx;
+    if (Number(r.pppoe_active || 0) > empty.peakPppoeActive) empty.peakPppoeActive = Number(r.pppoe_active || 0);
+    if (Number(r.cpu_load || 0) > empty.peakCpuLoad) empty.peakCpuLoad = Number(r.cpu_load || 0);
+  }
+  return empty;
+}
+
 // ---------- WAN Outages ----------
 export async function recordWanOutageStart({ wanName, reason = 'Link down detected' }) {
   if (await ensureIspSchema()) {
