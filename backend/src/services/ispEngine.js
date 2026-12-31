@@ -30,13 +30,13 @@ import { ingestSectorTelemetry, getSectorsOverview } from './ispSectorEngine.js'
 // - Instant Telegram NOC Alerts with Cooldown (env-only secrets)
 // ============================================================
 
-const DEFAULT_PUSH_INTERVAL_SEC = 30;
+const DEFAULT_PUSH_INTERVAL_SEC = 10;
 const SPIKE_MULTIPLIER = 2.5;
 const SPIKE_MIN_BPS = 25 * 1000 * 1000;
 const REPLAY_TTL_MS = 15 * 60 * 1000;
 const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
 const INGEST_RATE_WINDOW_MS = 60 * 1000;
-const INGEST_RATE_MAX = 120;
+const INGEST_RATE_MAX = 240;
 const FLAP_WINDOW_MS = 30 * 60 * 1000;
 const FLAP_THRESHOLD = 3;
 
@@ -352,26 +352,41 @@ function processPppoeSubscribers(rawList, nowMs) {
   return normalized;
 }
 
-function processTopConsumers(rawConsumers) {
+function cleanConsumerName(raw = '') {
+  return String(raw || '')
+    .trim()
+    .replace(/^<pppoe-(.+)>$/i, '$1')
+    .slice(0, 64);
+}
+
+function processTopConsumers(rawConsumers, nowMs = Date.now()) {
   if (!Array.isArray(rawConsumers)) return state.latestTopConsumers;
   const cleaned = rawConsumers
     .filter((c) => c && !isExcludedInterface(c.name))
-    .slice(0, 60)
+    .slice(0, 80)
     .map((c) => {
-      const rxBps = Math.round(clampNum(c.rxBps ?? c.rx, 0, 1e11, 0));
-      const txBps = Math.round(clampNum(c.txBps ?? c.tx, 0, 1e11, 0));
+      const displayName = cleanConsumerName(c.name || c.target || 'subscriber') || 'subscriber';
+      const rxBytes = Math.round(clampNum(c.rxBytes, 0, 1e16, 0));
+      const txBytes = Math.round(clampNum(c.txBytes, 0, 1e16, 0));
+      const delta = rxBytes > 0 || txBytes > 0
+        ? computeDeltaRate(`top:${displayName}`, rxBytes, txBytes, nowMs)
+        : { rxBps: 0, txBps: 0 };
+      const rxBps = Math.round(clampNum(c.rxBps ?? c.rx, 0, 1e11, 0)) || delta.rxBps;
+      const txBps = Math.round(clampNum(c.txBps ?? c.tx, 0, 1e11, 0)) || delta.txBps;
       const totalBps = rxBps + txBps;
       const maxLimitBps = Math.round(clampNum(c.maxLimitBps ?? c.limitBps, 0, 1e11, 0));
       return {
-        name: String(c.name || c.target || 'subscriber').slice(0, 64),
+        name: displayName,
         target: String(c.target || c.ip || '').slice(0, 64),
         rxBps,
         txBps,
         totalBps,
+        rxBytes,
+        txBytes,
         maxLimitBps
       };
     })
-    .sort((a, b) => b.totalBps - a.totalBps)
+    .sort((a, b) => b.totalBps - a.totalBps || (b.rxBytes + b.txBytes) - (a.rxBytes + a.txBytes))
     .slice(0, 10);
 
   const topPeak = Math.max(1, cleaned[0]?.totalBps || 1);
@@ -379,7 +394,9 @@ function processTopConsumers(rawConsumers) {
     ...c,
     pct: c.maxLimitBps > 0
       ? Math.min(100, Math.round((c.totalBps / c.maxLimitBps) * 100))
-      : Math.min(100, Math.round((c.totalBps / topPeak) * 100))
+      : c.totalBps > 0
+        ? Math.max(4, Math.min(100, Math.round((c.totalBps / topPeak) * 100)))
+        : 0
   }));
   state.latestTopConsumers = withPct;
   return withPct;
@@ -725,7 +742,18 @@ export async function ingestAgentTelemetry(rawPayload = {}, meta = {}) {
   const { peaks, monthCycle } = updatePeaksFromSample(sample, nowMs);
 
   const pppoeUsers = processPppoeSubscribers(rawPayload.pppoeUsers, nowMs);
-  const topConsumers = processTopConsumers(rawPayload.topConsumers);
+  const topConsumers = processTopConsumers(rawPayload.topConsumers, nowMs);
+  // Enrich active PPPoE list with live per-subscriber rxBps / txBps when matched
+  if (topConsumers.length > 0 && pppoeUsers.length > 0) {
+    const rateByName = new Map(topConsumers.map((c) => [c.name.toLowerCase(), c]));
+    for (const u of pppoeUsers) {
+      const m = rateByName.get(String(u.name || '').toLowerCase());
+      if (m) {
+        u.rxBps = m.rxBps;
+        u.txBps = m.txBps;
+      }
+    }
+  }
   const hardware = processHardwareHealth(rawPayload);
   const cyberDefense = processCyberDefense(rawPayload, sample.activeConnections);
 
@@ -747,7 +775,7 @@ export async function ingestAgentTelemetry(rawPayload = {}, meta = {}) {
     }
   }
   const intervalHint = Number(rawPayload.intervalSeconds);
-  if (Number.isFinite(intervalHint) && intervalHint >= 5 && intervalHint <= 300) {
+  if (Number.isFinite(intervalHint) && intervalHint >= 1 && intervalHint <= 300) {
     state.pushIntervalSec = Math.floor(intervalHint);
   }
   if (rawPayload.routerInfo && typeof rawPayload.routerInfo === 'object') {

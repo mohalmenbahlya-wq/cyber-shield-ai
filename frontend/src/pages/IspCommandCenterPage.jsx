@@ -44,7 +44,7 @@ import {
 } from '../components/IspSectorViews';
 import { BorderBeamCard } from '../components/BorderBeamCard';
 
-const DEFAULT_INTERVAL_SEC = 10;
+const DEFAULT_INTERVAL_SEC = 3;
 
 function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, wan2CapMbps, intervalSec }) {
   const safeUrl = String(endpointUrl || 'https://cyber-shield-ai-hdd0.onrender.com/api/isp/ingest').trim().replace(/"/g, '');
@@ -53,12 +53,22 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
   const w2 = String(wan2 || 'ether3').trim().replace(/"/g, '');
   const w1Cap = Math.max(1, Number(wan1CapMbps) || 100) * 1000000;
   const w2Cap = Math.max(1, Number(wan2CapMbps) || 100) * 1000000;
-  const iv = Math.max(5, Number(intervalSec) || 10);
+  const iv = Math.max(2, Number(intervalSec) || 3);
 
   return `/certificate/settings set builtin-trust-anchors=trusted
 /system script remove [find name="cybershield-isp-push"]
 /system scheduler remove [find name="cybershield-isp-sched"]
 /system script add name="cybershield-isp-push" policy=read,test dont-require-permissions=yes source={
+  :global csPingTick
+  :global csW1Ping
+  :global csW1Loss
+  :global csW2Ping
+  :global csW2Loss
+  :if ([:typeof $csPingTick] != "num") do={ :set csPingTick 0 }
+  :if ([:typeof $csW1Ping] != "num") do={ :set csW1Ping 0 }
+  :if ([:typeof $csW1Loss] != "num") do={ :set csW1Loss 0 }
+  :if ([:typeof $csW2Ping] != "num") do={ :set csW2Ping 0 }
+  :if ([:typeof $csW2Loss] != "num") do={ :set csW2Loss 0 }
   :local ingestUrl "${safeUrl}"
   :local apiToken "PASTE_YOUR_ISP_AGENT_TOKEN"
   :local routerId "${safeId}"
@@ -73,79 +83,64 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
   :local ramFree ($res->"free-memory")
   :local hddTotal ($res->"total-hdd-space")
   :local hddFree ($res->"free-hdd-space")
-  :local uptimeStr ($res->"uptime")
-  :local rosVer ($res->"version")
-  :local board ($res->"board-name")
-  :local ident [/system identity get name]
+  :local uptimeStr [:tostr ($res->"uptime")]
+  :local rosVer [:tostr ($res->"version")]
+  :local board [:tostr ($res->"board-name")]
+  :local ident [:tostr [/system identity get name]]
   :local voltage ""
   :local temp ""
   :do {
     :local vId [/system health find where name="voltage"]
-    :if ([:len $vId] > 0) do={ :set voltage [/system health get $vId value] }
+    :if ([:len $vId] > 0) do={ :set voltage [:tostr [/system health get $vId value]] }
     :local tId [/system health find where name="temperature"]
-    :if ([:len $tId] > 0) do={ :set temp [/system health get $tId value] }
+    :if ([:len $tId] > 0) do={ :set temp [:tostr [/system health get $tId value]] }
   } on-error={}
   :local pppActive [/ppp active print count-only]
   :local pppTotal [/ppp secret print count-only]
   :local fwConn [/ip firewall connection print count-only]
   :local qCount [/queue simple print count-only]
-  :local nowDate [/system clock get date]
-  :local nowTime [/system clock get time]
+  :local nowDate [:tostr [/system clock get date]]
+  :local nowTime [:tostr [/system clock get time]]
   :local rnd [:rndnum from=100000 to=999999]
   :local nonce ($routerId . "-" . $nowDate . "-" . $nowTime . "-" . $rnd)
   :local w1Up false
   :local w1RxByte 0
   :local w1TxByte 0
-  :local w1RxBps 0
-  :local w1TxBps 0
-  :local w1Ping 0
-  :local w1Loss 0
   :local w1Id [/interface find where name=$wan1Name]
   :if ([:len $w1Id] > 0) do={
     :set w1Up [/interface get $w1Id running]
     :set w1RxByte [/interface get $w1Id rx-byte]
     :set w1TxByte [/interface get $w1Id tx-byte]
-    :do {
-      :local m1 [/interface monitor-traffic $wan1Name once as-value]
-      :if ([:len ($m1->"rx-bits-per-second")] > 0) do={ :set w1RxBps ($m1->"rx-bits-per-second") }
-      :if ([:len ($m1->"tx-bits-per-second")] > 0) do={ :set w1TxBps ($m1->"tx-bits-per-second") }
-    } on-error={}
-    :do {
-      :local rx1 [/ping 1.1.1.1 interface=$wan1Name count=3 interval=200ms]
-      :set w1Loss (((3 - $rx1) * 100) / 3)
-      :if ($rx1 > 0) do={ :set w1Ping 18 }
-    } on-error={ :set w1Loss 100 }
   }
   :local w2Up false
   :local w2RxByte 0
   :local w2TxByte 0
-  :local w2RxBps 0
-  :local w2TxBps 0
-  :local w2Ping 0
-  :local w2Loss 0
   :local w2Id [/interface find where name=$wan2Name]
   :if ([:len $w2Id] > 0) do={
     :set w2Up [/interface get $w2Id running]
     :set w2RxByte [/interface get $w2Id rx-byte]
     :set w2TxByte [/interface get $w2Id tx-byte]
-    :do {
-      :local m2 [/interface monitor-traffic $wan2Name once as-value]
-      :if ([:len ($m2->"rx-bits-per-second")] > 0) do={ :set w2RxBps ($m2->"rx-bits-per-second") }
-      :if ([:len ($m2->"tx-bits-per-second")] > 0) do={ :set w2TxBps ($m2->"tx-bits-per-second") }
-    } on-error={}
-    :do {
-      :local rx2 [/ping 8.8.8.8 interface=$wan2Name count=3 interval=200ms]
-      :set w2Loss (((3 - $rx2) * 100) / 3)
-      :if ($rx2 > 0) do={ :set w2Ping 24 }
-    } on-error={ :set w2Loss 100 }
   }
+  :if (($csPingTick % 6) = 0) do={
+    :do {
+      :local rx1 [/ping 1.1.1.1 interface=$wan1Name count=2 interval=150ms]
+      :set csW1Loss (((2 - $rx1) * 100) / 2)
+      :if ($rx1 > 0) do={ :set csW1Ping 18 }
+    } on-error={ :set csW1Loss 100 }
+    :do {
+      :local rx2 [/ping 8.8.8.8 interface=$wan2Name count=2 interval=150ms]
+      :set csW2Loss (((2 - $rx2) * 100) / 2)
+      :if ($rx2 > 0) do={ :set csW2Ping 24 }
+    } on-error={ :set csW2Loss 100 }
+  }
+  :set csPingTick ($csPingTick + 1)
   :local ifaceJson "["
   :local first true
   :local count 0
   :foreach i in=[/interface find where type="ether" or type="sfp" or type="bridge" or type="pppoe-out" or type="vlan"] do={
     :if ($count < 24) do={
-      :local n [/interface get $i name]
-      :local t [/interface get $i type]
+      :local n [:tostr [/interface get $i name]]
+      :local t [:tostr [/interface get $i type]]
       :local r [/interface get $i running]
       :local d [/interface get $i disabled]
       :local rb [/interface get $i rx-byte]
@@ -168,10 +163,10 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
   :local pCnt 0
   :foreach u in=[/ppp active find] do={
     :if ($pCnt < 60) do={
-      :local un [/ppp active get $u name]
-      :local uip [/ppp active get $u address]
-      :local ucid [/ppp active get $u caller-id]
-      :local uup [/ppp active get $u uptime]
+      :local un [:tostr [/ppp active get $u name]]
+      :local uip [:tostr [/ppp active get $u address]]
+      :local ucid [:tostr [/ppp active get $u caller-id]]
+      :local uup [:tostr [/ppp active get $u uptime]]
       :if (!$pFirst) do={ :set pppJson ($pppJson . ",") }
       :set pFirst false
       :set pppJson ($pppJson . "{\\"name\\":\\"" . $un . "\\",\\"ip\\":\\"" . $uip . "\\",")
@@ -183,24 +178,16 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
   :local topJson "["
   :local qFirst true
   :local qCnt 0
-  :foreach q in=[/queue simple find where disabled=no] do={
-    :if ($qCnt < 20) do={
-      :local qn [/queue simple get $q name]
-      :local qt [/queue simple get $q target]
-      :local qr [/queue simple get $q rate]
-      :local qtx 0
-      :local qrx 0
-      :local sl [:find $qr "/"]
-      :if ([:typeof $sl] = "num") do={
-        :set qtx [:tonum [:pick $qr 0 $sl]]
-        :set qrx [:tonum [:pick $qr ($sl + 1) [:len $qr]]]
-      }
-      :if ([:typeof $qtx] != "num") do={ :set qtx 0 }
-      :if ([:typeof $qrx] != "num") do={ :set qrx 0 }
+  :foreach pi in=[/interface find where type="pppoe-in" and running=yes] do={
+    :if ($qCnt < 40) do={
+      :local pn [:tostr [/interface get $pi name]]
+      :local prx [/interface get $pi tx-byte]
+      :local ptx [/interface get $pi rx-byte]
+      :if ([:len $prx] = 0) do={ :set prx 0 }
+      :if ([:len $ptx] = 0) do={ :set ptx 0 }
       :if (!$qFirst) do={ :set topJson ($topJson . ",") }
       :set qFirst false
-      :set topJson ($topJson . "{\\"name\\":\\"" . $qn . "\\",\\"target\\":\\"" . $qt . "\\",")
-      :set topJson ($topJson . "\\"rxBps\\":" . $qrx . ",\\"txBps\\":" . $qtx . "}")
+      :set topJson ($topJson . "{\\"name\\":\\"" . $pn . "\\",\\"rxBytes\\":" . $prx . ",\\"txBytes\\":" . $ptx . "}")
       :set qCnt ($qCnt + 1)
     }
   }
@@ -210,8 +197,8 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
   :local bCnt 0
   :foreach b in=[/ip firewall address-list find where list~"block|black|ddos|brute|drop"] do={
     :if ($bCnt < 20) do={
-      :local bip [/ip firewall address-list get $b address]
-      :local bl [/ip firewall address-list get $b list]
+      :local bip [:tostr [/ip firewall address-list get $b address]]
+      :local bl [:tostr [/ip firewall address-list get $b list]]
       :if (!$bFirst) do={ :set blkJson ($blkJson . ",") }
       :set bFirst false
       :set blkJson ($blkJson . "{\\"ip\\":\\"" . $bip . "\\",\\"list\\":\\"" . $bl . "\\"}")
@@ -229,11 +216,9 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
   :set json ($json . "\\"hardware\\":{\\"voltage\\":\\"" . $voltage . "\\",\\"temperature\\":\\"" . $temp . "\\",")
   :set json ($json . "\\"storageTotalBytes\\":" . $hddTotal . ",\\"storageFreeBytes\\":" . $hddFree . ",\\"queuesCount\\":" . $qCount . "},")
   :set json ($json . "\\"wan1\\":{\\"name\\":\\"" . $wan1Name . "\\",\\"up\\":" . $w1Up . ",\\"rxBytes\\":" . $w1RxByte . ",")
-  :set json ($json . "\\"txBytes\\":" . $w1TxByte . ",\\"rxBps\\":" . $w1RxBps . ",\\"txBps\\":" . $w1TxBps . ",")
-  :set json ($json . "\\"pingMs\\":" . $w1Ping . ",\\"lossPct\\":" . $w1Loss . ",\\"capacityBps\\":" . $wan1Cap . "},")
+  :set json ($json . "\\"txBytes\\":" . $w1TxByte . ",\\"pingMs\\":" . $csW1Ping . ",\\"lossPct\\":" . $csW1Loss . ",\\"capacityBps\\":" . $wan1Cap . "},")
   :set json ($json . "\\"wan2\\":{\\"name\\":\\"" . $wan2Name . "\\",\\"up\\":" . $w2Up . ",\\"rxBytes\\":" . $w2RxByte . ",")
-  :set json ($json . "\\"txBytes\\":" . $w2TxByte . ",\\"rxBps\\":" . $w2RxBps . ",\\"txBps\\":" . $w2TxBps . ",")
-  :set json ($json . "\\"pingMs\\":" . $w2Ping . ",\\"lossPct\\":" . $w2Loss . ",\\"capacityBps\\":" . $wan2Cap . "},")
+  :set json ($json . "\\"txBytes\\":" . $w2TxByte . ",\\"pingMs\\":" . $csW2Ping . ",\\"lossPct\\":" . $csW2Loss . ",\\"capacityBps\\":" . $wan2Cap . "},")
   :set json ($json . "\\"interfaces\\":" . $ifaceJson . ",\\"pppoeUsers\\":" . $pppJson . ",")
   :set json ($json . "\\"topConsumers\\":" . $topJson . ",\\"cyberDefense\\":{\\"blockedIps\\":" . $blkJson . "}}")
   :local hdrs {"Content-Type: application/json"; ("Authorization: Bearer " . $apiToken)}
@@ -1070,10 +1055,10 @@ export function IspCommandCenterPage() {
                   <div className="overflow-x-auto flex-1 max-h-[360px]">
                     <table className="w-full text-xs">
                       <thead className="bg-[#071019] text-slate-400 font-mono uppercase text-[10px] sticky top-0">
-                        <tr>
+                        <tr className="bg-[#071019] text-slate-400 font-mono uppercase text-[10px] sticky top-0">
                           <th className="px-4 py-2.5 text-start">{isAr ? 'المشترك' : 'User'}</th>
                           <th className="px-4 py-2.5 text-start">IP</th>
-                          <th className="px-4 py-2.5 text-start">MAC</th>
+                          <th className="px-4 py-2.5 text-start">{isAr ? 'السرعة الآن' : 'Live Rate'}</th>
                           <th className="px-4 py-2.5 text-start">Uptime</th>
                           <th className="px-4 py-2.5 text-start">{isAr ? 'الحالة' : 'State'}</th>
                         </tr>
@@ -1084,7 +1069,9 @@ export function IspCommandCenterPage() {
                             <tr key={`${u.name}-${u.ip}`} className="hover:bg-white/[0.02]">
                               <td className="px-4 py-2.5 text-white font-sans font-bold">{u.name}</td>
                               <td className="px-4 py-2.5 text-[#38D9FF]">{u.ip}</td>
-                              <td className="px-4 py-2.5 text-slate-400">{u.callerId}</td>
+                              <td dir="ltr" className="px-4 py-2.5 text-emerald-300 font-bold whitespace-nowrap">
+                                {u.rxBps || u.txBps ? `↓ ${formatBps(u.rxBps)} • ↑ ${formatBps(u.txBps)}` : u.callerId}
+                              </td>
                               <td className="px-4 py-2.5 text-slate-300">{u.uptime}</td>
                               <td className="px-4 py-2.5">
                                 {u.flapping ? (
@@ -1483,11 +1470,11 @@ export function IspCommandCenterPage() {
                   <div className="space-y-1">
                     <label className="text-slate-400">{isAr ? 'سرعة البث' : 'Interval'}</label>
                     <select value={cfgInterval} onChange={(e) => setCfgInterval(Number(e.target.value))} className="w-full rounded-xl bg-[#0B1726] border border-white/15 px-3 py-2 font-mono text-white">
-                      <option value={5}>5s ⚡</option>
+                      <option value={2}>2s ⚡⚡ (مباشر فائق)</option>
+                      <option value={3}>3s ⚡ (مباشر سريع)</option>
+                      <option value={5}>5s</option>
                       <option value={10}>10s</option>
-                      <option value={15}>15s</option>
                       <option value={30}>30s</option>
-                      <option value={60}>60s</option>
                     </select>
                   </div>
                   <div className="space-y-1">

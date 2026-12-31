@@ -171,7 +171,7 @@ function hitRateWindow(store, key, max, now = Date.now()) {
 }
 
 app.use('/api', (req, res, next) => {
-  if (req.path === '/health') return next();
+  if (req.path === '/health' || req.path === '/isp/ingest' || req.path === '/isp/sectors/ingest') return next();
   const clientIp = String(req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress || 'unknown')
     .split(',')[0]
     .trim();
