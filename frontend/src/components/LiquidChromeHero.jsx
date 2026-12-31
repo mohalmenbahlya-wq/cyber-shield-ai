@@ -37,7 +37,7 @@ export function LiquidChromeHero({ lang = 'ar' }) {
     const r = el.getBoundingClientRect();
     const nx = (e.clientX - r.left) / r.width - 0.5;
     const ny = (e.clientY - r.top) / r.height - 0.5;
-    layer.style.transform = `rotateY(${(nx * 8).toFixed(2)}deg) rotateX(${(-ny * 6).toFixed(2)}deg)`;
+    layer.style.transform = `rotateY(${(nx * 10).toFixed(2)}deg) rotateX(${(-ny * 8).toFixed(2)}deg)`;
   };
 
   const handlePointerLeave = () => {
@@ -65,26 +65,28 @@ export function LiquidChromeHero({ lang = 'ar' }) {
       />
 
       <div className="relative z-10 max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 pt-10 pb-8 sm:pt-14 sm:pb-10">
-        {/* Clean Uncluttered Centerpiece: CYBER  [3D Living Shield + Eagle]  SHIELD (Zero Overlap!) */}
+        {/* Clean Uncluttered Centerpiece: Giant CYBER SHIELD Behind Living 3D Shield + Eagle (Original Scale) */}
         <div
           dir="ltr"
-          className="relative flex flex-col items-center justify-center py-4 sm:py-8 lg:py-10"
+          className="relative min-h-[360px] sm:min-h-[460px] lg:min-h-[520px] flex items-center justify-center py-6 sm:py-8"
           style={{ perspective: '1200px' }}
         >
           <div
             ref={parallaxRef}
-            className="liquid-parallax-layer flex flex-col md:flex-row items-center justify-center gap-5 md:gap-6 lg:gap-9"
+            className="liquid-parallax-layer relative w-full flex items-center justify-center"
           >
-            {/* Left Crisp Word (Desktop — 100% unobstructed, zero overlap with eagle or shield) */}
-            <span
-              aria-hidden="true"
-              className="hidden md:block select-none font-display font-black uppercase tracking-[-0.035em] leading-none text-white drop-shadow-[0_14px_40px_rgba(0,0,0,0.9)] text-[clamp(3rem,6.4vw,6.2rem)]"
+            {/* Monumental Background Swiss Display Typography Behind the Shield */}
+            <h1
+              aria-label="CYBER SHIELD AI"
+              className="pointer-events-none select-none font-display font-black uppercase flex items-center justify-center gap-3 sm:gap-8 lg:gap-12 whitespace-nowrap tracking-[-0.04em] leading-[0.88] text-white drop-shadow-[0_14px_45px_rgba(0,0,0,0.95)] text-[clamp(2.1rem,9.8vw,9.4rem)]"
             >
-              CYBER
-            </span>
+              <span>CYBER</span>
+              <span>SHIELD</span>
+            </h1>
 
-            {/* Centerpiece: Sculpted Living 3D Cyber Shield + Swooping Liquid-Titanium Eagle #3 */}
-            <div className="chrome-shield-float relative w-[240px] h-[240px] sm:w-[300px] sm:h-[300px] lg:w-[360px] lg:h-[360px] flex items-center justify-center shrink-0">
+            {/* Overlapping Centerpiece: Sculpted Living 3D Cyber Shield + Swooping Liquid-Titanium Eagle #3 */}
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <div className="chrome-shield-float relative w-[250px] h-[250px] sm:w-[360px] sm:h-[360px] lg:w-[445px] lg:h-[445px] flex items-center justify-center shrink-0">
               {/* Living Breathing Volumetric Ice-Cyan & Molten-Lava Aura */}
               <div
                 aria-hidden="true"
@@ -188,7 +190,7 @@ export function LiquidChromeHero({ lang = 'ar' }) {
               <span aria-hidden="true" className="cyber-ember-dot absolute z-15 w-1.5 h-1.5 rounded-full bg-cyan-200 shadow-[0_0_8px_#00E5FF]" style={{ left: '68%', bottom: '18%', '--edur': '5.1s', '--edel': '-0.9s', '--ex': '10px' }} />
 
               {/* Front Independent 3D Layer: Living Swooping Liquid-Titanium Eagle #3 */}
-              <div className="eagle-living-flight absolute inset-[-6%] z-20 flex items-center justify-center pointer-events-none">
+              <div className="eagle-living-flight absolute inset-[-7%] z-20 flex items-center justify-center pointer-events-none">
                 <img
                   src="/hero/cyber-eagle-3.png"
                   alt="CYBER SHIELD AI Living Liquid-Titanium Cyber Eagle"
@@ -205,23 +207,7 @@ export function LiquidChromeHero({ lang = 'ar' }) {
                   style={{ left: '65.3%', top: '54.4%' }}
                 />
               </div>
-            </div>
-
-            {/* Right Crisp Word (Desktop — 100% unobstructed, zero overlap with eagle or shield) */}
-            <span
-              aria-hidden="true"
-              className="hidden md:block select-none font-display font-black uppercase tracking-[-0.035em] leading-none text-white drop-shadow-[0_14px_40px_rgba(0,0,0,0.9)] text-[clamp(3rem,6.4vw,6.2rem)]"
-            >
-              SHIELD
-            </span>
-
-            {/* Mobile Clean Full Title Below Shield (Zero Overlap!) */}
-            <h1 className="sr-only">CYBER SHIELD AI</h1>
-            <div
-              aria-hidden="true"
-              className="md:hidden select-none font-display font-black uppercase tracking-[-0.03em] leading-none text-white text-[clamp(2.2rem,10vw,3.4rem)] text-center"
-            >
-              CYBER SHIELD
+              </div>
             </div>
           </div>
         </div>
