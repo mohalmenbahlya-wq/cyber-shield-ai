@@ -62,6 +62,7 @@ const state = {
   latestTopConsumers: [],
   latestHardware: null,
   latestCyberDefense: null,
+  peaksHydratedMonth: null,
   peaks: {
     monthKey: null,
     wan1PeakRxBps: 0,
@@ -102,6 +103,7 @@ export function resetIspEngineForTests() {
   state.latestTopConsumers = [];
   state.latestHardware = null;
   state.latestCyberDefense = null;
+  state.peaksHydratedMonth = null;
   state.peaks = {
     monthKey: null,
     wan1PeakRxBps: 0,
@@ -687,8 +689,34 @@ function updatePeaksFromSample(sample, nowMs = Date.now()) {
   return { peaks: { ...p }, monthCycle: cycle };
 }
 
+async function ensureMonthlyPeaksHydrated(nowMs = Date.now()) {
+  const cycle = getMonthlyCycleInfo(nowMs);
+  if (state.peaksHydratedMonth === cycle.monthKey && state.peaks.monthKey === cycle.monthKey) {
+    return cycle;
+  }
+  const dbPeaks = await queryCurrentMonthPeaks(nowMs);
+  const sameMonth = state.peaks.monthKey === cycle.monthKey;
+  state.peaks = {
+    monthKey: cycle.monthKey,
+    wan1PeakRxBps: Math.max(dbPeaks.wan1PeakRxBps, sameMonth ? state.peaks.wan1PeakRxBps : 0),
+    wan1PeakTxBps: Math.max(dbPeaks.wan1PeakTxBps, sameMonth ? state.peaks.wan1PeakTxBps : 0),
+    wan1PeakAt: dbPeaks.wan1PeakAt || (sameMonth ? state.peaks.wan1PeakAt : null),
+    wan2PeakRxBps: Math.max(dbPeaks.wan2PeakRxBps, sameMonth ? state.peaks.wan2PeakRxBps : 0),
+    wan2PeakTxBps: Math.max(dbPeaks.wan2PeakTxBps, sameMonth ? state.peaks.wan2PeakTxBps : 0),
+    wan2PeakAt: dbPeaks.wan2PeakAt || (sameMonth ? state.peaks.wan2PeakAt : null),
+    totalPeakRxBps: Math.max(dbPeaks.totalPeakRxBps, sameMonth ? state.peaks.totalPeakRxBps : 0),
+    totalPeakTxBps: Math.max(dbPeaks.totalPeakTxBps, sameMonth ? state.peaks.totalPeakTxBps : 0),
+    totalPeakAt: dbPeaks.totalPeakAt || (sameMonth ? state.peaks.totalPeakAt : null),
+    peakPppoeActive: Math.max(dbPeaks.peakPppoeActive, sameMonth ? state.peaks.peakPppoeActive : 0),
+    peakCpuLoad: Math.max(dbPeaks.peakCpuLoad, sameMonth ? state.peaks.peakCpuLoad : 0)
+  };
+  state.peaksHydratedMonth = cycle.monthKey;
+  return cycle;
+}
+
 export async function ingestAgentTelemetry(rawPayload = {}, meta = {}) {
   const nowMs = Date.now();
+  await ensureMonthlyPeaksHydrated(nowMs);
   const sample = sanitizeAgentTelemetry(rawPayload);
   const wasOnline = isAgentActuallyOnline();
   state.agentConnected = true;
@@ -966,7 +994,7 @@ export async function getIspOverview() {
     : 0;
   const pppoeUsers = connected ? state.latestPppoeUsers : [];
 
-  // Merge current-month DB peaks with live in-memory peaks (auto-reset whenever month changes!)
+  // Merge current-month DB peaks with live in-memory peaks & sync RAM so WS never drops below DB peak!
   const memMatchesMonth = state.peaks.monthKey === monthCycle.monthKey;
   const mergedPeaks = {
     monthKey: monthCycle.monthKey,
@@ -988,6 +1016,8 @@ export async function getIspOverview() {
     peakPppoeActive: Math.max(monthDbPeaks.peakPppoeActive, memMatchesMonth ? state.peaks.peakPppoeActive : 0),
     peakCpuLoad: Math.max(monthDbPeaks.peakCpuLoad, memMatchesMonth ? state.peaks.peakCpuLoad : 0)
   };
+  state.peaks = { ...mergedPeaks };
+  state.peaksHydratedMonth = monthCycle.monthKey;
 
   return {
     connected,

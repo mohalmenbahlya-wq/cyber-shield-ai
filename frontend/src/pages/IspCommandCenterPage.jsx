@@ -449,13 +449,31 @@ export function IspCommandCenterPage() {
               const base = prev || { alerts: [], outages: [], recentSeries: [] };
               const nextSeries = [...(base.recentSeries || []).slice(-47), { ts: msg.sample.recordedAt, ...msg.sample }];
               const nextPpp = msg.pppoeUsers ?? base.pppoeUsers ?? [];
+              const prevP = base.peaks;
+              const incP = msg.peaks;
+              const mergedP = incP && prevP && prevP.monthKey === incP.monthKey
+                ? {
+                    ...incP,
+                    wan1PeakRxBps: Math.max(prevP.wan1PeakRxBps || 0, incP.wan1PeakRxBps || 0),
+                    wan1PeakTxBps: Math.max(prevP.wan1PeakTxBps || 0, incP.wan1PeakTxBps || 0),
+                    wan1PeakAt: (incP.wan1PeakRxBps || 0) >= (prevP.wan1PeakRxBps || 0) ? (incP.wan1PeakAt || prevP.wan1PeakAt) : prevP.wan1PeakAt,
+                    wan2PeakRxBps: Math.max(prevP.wan2PeakRxBps || 0, incP.wan2PeakRxBps || 0),
+                    wan2PeakTxBps: Math.max(prevP.wan2PeakTxBps || 0, incP.wan2PeakTxBps || 0),
+                    wan2PeakAt: (incP.wan2PeakRxBps || 0) >= (prevP.wan2PeakRxBps || 0) ? (incP.wan2PeakAt || prevP.wan2PeakAt) : prevP.wan2PeakAt,
+                    totalPeakRxBps: Math.max(prevP.totalPeakRxBps || 0, incP.totalPeakRxBps || 0),
+                    totalPeakTxBps: Math.max(prevP.totalPeakTxBps || 0, incP.totalPeakTxBps || 0),
+                    totalPeakAt: (incP.totalPeakRxBps || 0) >= (prevP.totalPeakRxBps || 0) ? (incP.totalPeakAt || prevP.totalPeakAt) : prevP.totalPeakAt,
+                    peakPppoeActive: Math.max(prevP.peakPppoeActive || 0, incP.peakPppoeActive || 0),
+                    peakCpuLoad: Math.max(prevP.peakCpuLoad || 0, incP.peakCpuLoad || 0)
+                  }
+                : (incP ?? prevP);
               return {
                 ...base,
                 connected: true,
                 status: 'connected',
                 agentInfo: msg.agentInfo || base.agentInfo,
                 telemetry: msg.sample,
-                peaks: msg.peaks ?? base.peaks,
+                peaks: mergedP,
                 monthCycle: msg.monthCycle ?? base.monthCycle,
                 pppoeUsers: nextPpp,
                 pppoeEvents: msg.pppoeEvents ?? base.pppoeEvents ?? [],

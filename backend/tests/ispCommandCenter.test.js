@@ -400,6 +400,16 @@ test('ISP NOC engine monitors ether1 & ether3 only (excludes ether2), detects PP
     assert.equal(ov.flappingUsers[0].name, 'flappy_user');
     assert.equal(ov.cyberDefense.readOnly, true);
     assert.equal(ov.cyberDefense.blockedIps[0].ip, '185.220.101.4');
+
+    // Simulate a server RAM reset mid-month + a LOWER traffic push (35 Mbps) -> monthly peak MUST stay 180 Mbps (never drop to 35!)
+    resetIspEngineForTests();
+    const resLower = await ingestAgentTelemetry({
+      cpuLoad: 15,
+      wan1: { name: 'ether1', up: true, rxBps: 35e6, txBps: 2e6 },
+      wan2: { name: 'ether3', up: true, rxBps: 40e6, txBps: 1e6 }
+    });
+    assert.equal(resLower.peaks.wan1PeakRxBps, 180e6);
+    assert.equal(resLower.peaks.wan2PeakRxBps, 210e6);
   } finally {
     resetIspMemoryForTests();
     resetIspEngineForTests();
