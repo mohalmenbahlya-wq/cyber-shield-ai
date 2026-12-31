@@ -32,7 +32,6 @@ import {
   Radar
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { CyberEagleWaterShield } from '../components/CyberEagleWaterShield';
 
 const TOKEN_STORAGE_KEY = 'cs_admin_token';
 
@@ -428,8 +427,25 @@ export function TargetLinkPage() {
           <div className="pointer-events-none absolute -bottom-20 -start-20 w-48 h-48 rounded-full bg-purple-500/15 blur-3xl" />
 
           <div className="relative z-10 flex flex-col items-center text-center pb-5 border-b border-slate-400/20">
-            <div className="mb-3 flex justify-center">
-              <CyberEagleWaterShield variant="badge" />
+            <div className="group mb-3">
+              <div
+                className="brand-eagle-stage relative mx-auto flex items-center justify-center"
+                style={{ '--eagle-size-sm': '68px', '--eagle-size-lg': '76px' }}
+              >
+                <span aria-hidden="true" className="brand-eagle-aura" />
+                <div className="brand-eagle-3d relative w-full h-full flex items-center justify-center">
+                  <img
+                    src="/logos/cyber-shield-official-crest.png"
+                    alt="CYBER SHIELD AI Official Crest"
+                    width={76}
+                    height={76}
+                    decoding="async"
+                    draggable="false"
+                    className="brand-eagle-img w-full h-full object-contain select-none"
+                  />
+                  <span aria-hidden="true" className="brand-eagle-sheen" />
+                </div>
+              </div>
             </div>
             <div
               dir="ltr"
