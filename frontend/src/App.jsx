@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
 import { AppShell } from './components/AppShell';
+import { SovereignSecretGateway, PrivateModeGateOverlay } from './components/SovereignSecretGateway';
 import { LandingPage } from './pages/LandingPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { WebsiteScannerPage } from './pages/WebsiteScannerPage';
@@ -74,6 +75,8 @@ export default function App() {
     <AppProvider>
       <BrowserRouter>
         <ScrollToTop />
+        <PrivateModeGateOverlay />
+        <SovereignSecretGateway />
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/t/:token" element={<TargetConsentPage />} />

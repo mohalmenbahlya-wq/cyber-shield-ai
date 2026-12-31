@@ -35,7 +35,7 @@ import { useApp } from '../context/AppContext';
 import { apiGet } from '../utils/api';
 
 export function AppShell() {
-  const { lang, toggleLang, theme, toggleTheme, t } = useApp();
+  const { lang, toggleLang, theme, toggleTheme, t, isModuleHiddenForVisitor } = useApp();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [apiHealthy, setApiHealthy] = useState(true);
   const [quickFilter, setQuickFilter] = useState('');
@@ -91,22 +91,22 @@ export function AppShell() {
   }, []);
 
   const navItems = [
-    { to: '/app', label: t.nav.dashboard, icon: LayoutDashboard, end: true, group: 'overview' },
-    { to: '/app/cyber-shield-lab', label: t.nav.cyberShieldLab || 'Cyber Shield Lab', icon: FlaskConical, group: 'overview' },
-    { to: '/app/osint-engine', label: t.nav.osintEngine || 'OSINT Engine', icon: Radar, group: 'overview' },
-    { to: '/app/isp-command-center', label: t.nav.ispCommandCenter || 'ISP Command Center', icon: Server, group: 'overview' },
-    { to: '/app/ai-analyst', label: t.nav.aiAnalyst || 'AI Security Brain', icon: Bot, group: 'overview' },
-    { to: '/app/website-scanner', label: t.nav.websiteScanner, icon: Globe, group: 'modules' },
-    { to: '/app/password-security', label: t.nav.passwordSecurity, icon: KeyRound, group: 'modules' },
-    { to: '/app/phishing-analyzer', label: t.nav.phishingAnalyzer, icon: Link2, group: 'modules' },
-    { to: '/app/file-hash-analyzer', label: t.nav.fileHashAnalyzer, icon: FileCheck2, group: 'modules' },
-    { to: '/app/log-analyzer', label: t.nav.logAnalyzer, icon: ScrollText, group: 'modules' },
-    { to: '/app/ip-reputation', label: t.nav.ipReputation, icon: Globe2, group: 'modules' },
-    { to: '/app/incident-response', label: t.nav.incidentResponse, icon: ShieldCheck, group: 'modules' },
-    { to: '/app/target-links', label: t.nav.targetLinks, icon: Share2, group: 'modules' },
-    { to: '/app/usb-inspector', label: t.nav.usbInspector, icon: Usb, group: 'modules' },
-    { to: '/app/iraq-threat-map', label: t.nav.iraqThreatMap, icon: Radar, group: 'modules' }
-  ];
+    { id: 'dashboard', to: '/app', label: t.nav.dashboard, icon: LayoutDashboard, end: true, group: 'overview' },
+    { id: 'cyber-shield-lab', to: '/app/cyber-shield-lab', label: t.nav.cyberShieldLab || 'Cyber Shield Lab', icon: FlaskConical, group: 'overview' },
+    { id: 'osint-engine', to: '/app/osint-engine', label: t.nav.osintEngine || 'OSINT Engine', icon: Radar, group: 'overview' },
+    { id: 'isp-command-center', to: '/app/isp-command-center', label: t.nav.ispCommandCenter || 'ISP Command Center', icon: Server, group: 'overview' },
+    { id: 'ai-analyst', to: '/app/ai-analyst', label: t.nav.aiAnalyst || 'AI Security Brain', icon: Bot, group: 'overview' },
+    { id: 'website-scanner', to: '/app/website-scanner', label: t.nav.websiteScanner, icon: Globe, group: 'modules' },
+    { id: 'password-security', to: '/app/password-security', label: t.nav.passwordSecurity, icon: KeyRound, group: 'modules' },
+    { id: 'phishing-analyzer', to: '/app/phishing-analyzer', label: t.nav.phishingAnalyzer, icon: Link2, group: 'modules' },
+    { id: 'file-hash-analyzer', to: '/app/file-hash-analyzer', label: t.nav.fileHashAnalyzer, icon: FileCheck2, group: 'modules' },
+    { id: 'log-analyzer', to: '/app/log-analyzer', label: t.nav.logAnalyzer, icon: ScrollText, group: 'modules' },
+    { id: 'ip-reputation', to: '/app/ip-reputation', label: t.nav.ipReputation, icon: Globe2, group: 'modules' },
+    { id: 'incident-response', to: '/app/incident-response', label: t.nav.incidentResponse, icon: ShieldCheck, group: 'modules' },
+    { id: 'target-links', to: '/app/target-links', label: t.nav.targetLinks, icon: Share2, group: 'modules' },
+    { id: 'usb-inspector', to: '/app/usb-inspector', label: t.nav.usbInspector, icon: Usb, group: 'modules' },
+    { id: 'iraq-threat-map', to: '/app/iraq-threat-map', label: t.nav.iraqThreatMap, icon: Radar, group: 'modules' }
+  ].filter((item) => item.id === 'dashboard' || !isModuleHiddenForVisitor(item.id));
 
   const filteredItems = quickFilter.trim()
     ? navItems.filter((item) => item.label.toLowerCase().includes(quickFilter.toLowerCase()))

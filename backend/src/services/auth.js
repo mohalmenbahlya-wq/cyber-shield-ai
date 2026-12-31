@@ -7,6 +7,8 @@ const DEFAULT_LOCKOUT_MS = 5 * 60 * 1000; // 5 minutes
 const DEFAULT_ATTEMPT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const loginAttemptsByIp = new Map();
 const revokedTokenJtis = new Map(); // jti -> expMs
+let minValidIssuedAtMs = 0;
+let exemptKillSwitchJti = null;
 
 function pruneRevokedTokens(now = Date.now()) {
   if (revokedTokenJtis.size < 200) return;
@@ -103,6 +105,18 @@ function issueAdminSessionToken() {
     user: { username, role: 'admin' },
     expiresAt: new Date(payload.exp).toISOString()
   };
+}
+
+export function revokeAllAdminSessionsExcept(keepJti = null) {
+  minValidIssuedAtMs = Date.now();
+  exemptKillSwitchJti = keepJti ? String(keepJti) : null;
+  return { revokedBefore: new Date(minValidIssuedAtMs).toISOString(), keptCurrent: Boolean(exemptKillSwitchJti) };
+}
+
+export function resetSessionRevocationForTests() {
+  revokedTokenJtis.clear();
+  minValidIssuedAtMs = 0;
+  exemptKillSwitchJti = null;
 }
 
 export function revokeAdminToken(token) {
@@ -220,6 +234,13 @@ export function verifyAdminToken(token) {
       return null;
     }
     if (payload.jti && revokedTokenJtis.has(payload.jti)) {
+      return null;
+    }
+    if (
+      minValidIssuedAtMs > 0 &&
+      Number(payload.iat || 0) < minValidIssuedAtMs &&
+      (!exemptKillSwitchJti || payload.jti !== exemptKillSwitchJti)
+    ) {
       return null;
     }
     return { username: payload.sub, role: payload.role, jti: payload.jti || null };

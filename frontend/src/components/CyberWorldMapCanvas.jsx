@@ -192,7 +192,7 @@ function buildMapAndArcs(dpr) {
   return { baseCanvas: off, arcs };
 }
 
-export function CyberWorldMapCanvas({ className = '' }) {
+export function CyberWorldMapCanvas({ className = '', arcSpeed = 'normal', alertLevel = 'normal' }) {
   const canvasRef = useRef(null);
 
   useEffect(() => {
@@ -205,6 +205,20 @@ export function CyberWorldMapCanvas({ className = '' }) {
     const ctx = canvas.getContext('2d');
 
     const { baseCanvas, arcs } = buildMapAndArcs(dpr);
+    const speedMul = arcSpeed === 'fast' ? 1.85 : arcSpeed === 'calm' ? 0.55 : 1;
+    if (alertLevel === 'critical') {
+      arcs.forEach((a) => {
+        a.color = '#ff2a4b';
+        a.core = '#ffe0e6';
+      });
+    } else if (alertLevel === 'elevated') {
+      arcs.forEach((a, idx) => {
+        if (idx % 2 === 1) {
+          a.color = '#f59e0b';
+          a.core = '#fef3c7';
+        }
+      });
+    }
 
     let rafId = 0;
     let inView = true;
@@ -241,7 +255,7 @@ export function CyberWorldMapCanvas({ className = '' }) {
 
       for (let i = 0; i < arcs.length; i += 1) {
         const arc = arcs[i];
-        arc.phase = (arc.phase + dt * arc.speed) % 1;
+        arc.phase = (arc.phase + dt * arc.speed * speedMul) % 1;
 
         const tHead = arc.phase;
         const tTail = Math.max(0, tHead - 0.16);
@@ -289,7 +303,7 @@ export function CyberWorldMapCanvas({ className = '' }) {
       cancelAnimationFrame(rafId);
       io.disconnect();
     };
-  }, []);
+  }, [arcSpeed, alertLevel]);
 
   return (
     <canvas

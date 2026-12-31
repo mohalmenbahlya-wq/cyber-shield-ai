@@ -33,6 +33,7 @@ if (fs.existsSync(envPath)) {
 
 const { default: apiRouter } = await import('./routes/api.js');
 const { default: ispRouter } = await import('./routes/ispRoutes.js');
+const { default: sovereignRouter } = await import('./routes/sovereignRoutes.js');
 const { verifyAdminToken } = await import('./services/auth.js');
 const { validateIspCookieToken } = await import('./services/ispAuth.js');
 const { setIspLiveBroadcaster } = await import('./services/ispEngine.js');
@@ -195,6 +196,7 @@ app.use('/api', (req, res, next) => {
 });
 
 app.use('/api/isp', ispRouter);
+app.use('/api/sovereign', sovereignRouter);
 app.use('/api', apiRouter);
 
 // Serve built frontend in production with smart immutable browser caching

@@ -35,8 +35,9 @@ const fallbackModules = [
 ];
 
 export function LandingPage() {
-  const { lang, toggleLang, theme, toggleTheme, t, isRTL } = useApp();
+  const { lang, toggleLang, theme, toggleTheme, t, isRTL, isModuleHiddenForVisitor } = useApp();
   const [modules, setModules] = useState(fallbackModules);
+  const visibleModules = modules.filter((m) => !isModuleHiddenForVisitor(m.id));
   const ArrowIcon = isRTL ? ArrowLeft : ArrowRight;
 
   useEffect(() => {
@@ -126,7 +127,7 @@ export function LandingPage() {
       <section id="modules-grid" className="py-10 px-4 sm:px-6 max-w-7xl mx-auto space-y-8">
         <OmegaFlagshipCard lang={lang} />
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {modules.map((mod, idx) => (
+          {visibleModules.map((mod, idx) => (
             <GlowingServiceCard
               key={mod.id}
               to={mod.route}

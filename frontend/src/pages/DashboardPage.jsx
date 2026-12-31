@@ -37,7 +37,7 @@ function getModuleCategory(svc) {
 }
 
 export function DashboardPage() {
-  const { lang, t, isRTL } = useApp();
+  const { lang, t, isRTL, isModuleHiddenForVisitor } = useApp();
   const [data, setData] = useState(null);
   const [moduleFilter, setModuleFilter] = useState('all');
   const [showActivityConsole, setShowActivityConsole] = useState(false);
@@ -69,7 +69,7 @@ export function DashboardPage() {
     }
   };
 
-  const services = data?.services || [];
+  const services = (data?.services || []).filter((svc) => !isModuleHiddenForVisitor(svc.id));
   const filteredServices = useMemo(() => {
     if (moduleFilter === 'all') return services;
     return services.filter((svc) => getModuleCategory(svc) === moduleFilter);
