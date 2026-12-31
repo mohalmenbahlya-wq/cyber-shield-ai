@@ -278,6 +278,7 @@ async function executeStageById(stageId, run, httpClient, options = {}) {
       case 'security_checks': {
         const out = await runStage6SecurityChecks({
           scope: run.scope,
+          httpClient,
           primaryResponse: run.primaryResponse,
           dnsOutput: run.outputs.dns_validation,
           techOutput: run.outputs.tech_detection,
@@ -293,7 +294,7 @@ async function executeStageById(stageId, run, httpClient, options = {}) {
         run.outputs.verification = out;
         run.grade = out.grade;
         run.score = out.score;
-        stageRec.summary = `Confirmed: ${out.counts.confirmed} • Potential: ${out.counts.potential} • Manual: ${out.counts.needsManualReview} • FP: ${out.counts.falsePositive}`;
+        stageRec.summary = `Confirmed: ${out.counts.confirmed} • Potential: ${out.counts.potential} • Info: ${out.counts.informational} • Inconclusive: ${out.counts.inconclusive} • FP: ${out.counts.falsePositive}`;
         break;
       }
       case 'ai_correlation': {

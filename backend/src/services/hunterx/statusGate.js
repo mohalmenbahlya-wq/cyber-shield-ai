@@ -93,6 +93,19 @@ export function isLikelySoft404(response, soft404Baseline) {
   if (response.status === 404 || response.status === 410) return true;
   if (soft404Baseline.status !== response.status) return false;
 
+  // Fix HEAD vs GET Soft-404 comparison: HEAD responses have empty body, so match SPA HTML Content-Type & Content-Length!
+  if (String(response.method || '').toUpperCase() === 'HEAD') {
+    if (soft404Baseline.isSpaFallback && response.status === 200 && response.contentType.includes('text/html')) {
+      const hdrLen = Number(response.headers?.['content-length'] || 0);
+      if (hdrLen === 0) return true;
+      const lenDiff = Math.abs(hdrLen - soft404Baseline.bodyLength);
+      if (soft404Baseline.bodyLength > 0 && lenDiff / soft404Baseline.bodyLength < 0.08) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   const h = hashBodyNormalized(response.body);
   if (h && h === soft404Baseline.bodyHash) return true;
 

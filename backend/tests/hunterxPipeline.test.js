@@ -196,10 +196,13 @@ test('Stage 3, 7 & 8: Tech detection, Verification Soft-404 filtering, and AI Co
           moduleId: 'csp_analysis',
           title: { en: 'Missing CSP', ar: 'غياب CSP' },
           severity: 'Medium',
-          suggestedClassification: 'Confirmed',
+          suggestedClassification: CLASSIFICATIONS.CONFIRMED,
           url: 'https://demo.example.org/',
           evidence: 'Content-Security-Policy header absent',
           evidenceSource: 'HTTP Headers',
+          detectionReason: 'Primary response lacks Content-Security-Policy header.',
+          requestEvidence: { method: 'GET', url: 'https://demo.example.org/', headers: {} },
+          responseEvidence: { status: 200, headers: {} },
           safeVerification: 'curl -sI https://demo.example.org/ | grep -i content-security-policy',
           collectedAt: '2026-12-31T00:00:00Z',
           cweId: 'CWE-693',
@@ -207,14 +210,17 @@ test('Stage 3, 7 & 8: Tech detection, Verification Soft-404 filtering, and AI Co
           cvssScore: 5.4
         },
         {
-          id: 'hx-cookie-flags-incomplete',
+          id: 'hx-cookie-sensitive-flags-incomplete',
           moduleId: 'cookie_security',
           title: { en: 'Insecure Cookies', ar: 'كوكيز غير محصنة' },
           severity: 'Medium',
-          suggestedClassification: 'Confirmed',
+          suggestedClassification: CLASSIFICATIONS.CONFIRMED,
           url: 'https://demo.example.org/',
           evidence: 'Set-Cookie missing HttpOnly',
           evidenceSource: 'HTTP Headers',
+          detectionReason: 'Session cookie lacks HttpOnly attribute.',
+          requestEvidence: { method: 'GET', url: 'https://demo.example.org/', headers: {} },
+          responseEvidence: { status: 200, headers: {} },
           safeVerification: 'curl -sI https://demo.example.org/ | grep -i set-cookie',
           collectedAt: '2026-12-31T00:00:00Z',
           cweId: 'CWE-614',
@@ -281,17 +287,16 @@ test('Full 9-Stage HUNTER X Pipeline end-to-end against Local OWASP Juice Shop L
     assert.ok(run.httpStats.skippedByRobots.includes('/backup.zip'));
     assert.ok(run.surface.blockedAssets.some((b) => b.url.endsWith('/backup.zip')));
 
-    // Verification accurately separated classifications:
-    // - Confirmed: Missing CSP, Insecure Cookies, Public Swagger /api-docs & /swagger.json, /ftp Directory Listing, X-Powered-By
-    // - Potential / Needs Manual Review: SQLITE_ERROR indicator on /api, Unauthenticated JSON on /rest/admin/application-version, Passive XSS sink, Redirect param
-    // - False Positive: /admin SPA Soft-404 (if HEAD returned 200 without HTML body vs GET) — verify zero false admin takeover!
+    // Verification accurately separated 5-tier classifications:
     assert.ok(run.verification.confirmed.some((f) => f.id === 'hx-missing-csp'));
-    assert.ok(run.verification.confirmed.some((f) => f.id === 'hx-cookie-flags-incomplete'));
+    assert.ok(run.verification.confirmed.some((f) => f.id === 'hx-cookie-sensitive-flags-incomplete'));
     assert.ok(run.verification.confirmed.some((f) => f.id === 'hx-public-directory-listing-ftp'));
     assert.ok(run.verification.confirmed.some((f) => f.id.includes('hx-public-openapi')));
-    assert.ok(run.verification.potential.some((f) => f.id.includes('hx-sqli-error-indicator')));
-    assert.ok(run.verification.manualReview.some((f) => f.id.includes('hx-authz-unauth-admin-json')));
-    assert.ok(run.verification.manualReview.some((f) => f.id === 'hx-xss-passive-indicators'));
+    assert.ok(run.verification.potential.some((f) => f.id.includes('hx-db-error-disclosure')));
+    assert.ok(run.verification.potential.some((f) => f.id.includes('hx-authz-unauth-admin-json')));
+    assert.ok(run.verification.potential.some((f) => f.id === 'hx-xss-passive-indicators'));
+    // Soft-404 HEAD /admin MUST now be caught and filtered as False Positive!
+    assert.ok(run.verification.falsePositives.some((f) => f.id.includes('hx-authz-soft404')));
 
     // Every single verified/potential/manual item MUST carry evidence + source + UTC timestamp + audit trail recorded
     assert.ok(Array.isArray(run.auditTrail) && run.auditTrail.length >= 5);
@@ -410,7 +415,7 @@ test('6 Safety Guardrails: Read-only blocks POST/DELETE, exact-host scope lock b
   assert.doesNotMatch(redacted, /tok999/);
   assert.match(redacted, /\[REDACTED/);
 
-  // 5. Reproducible-Evidence Gate downgrades Confirmed without safeVerification
+  // 5. Reproducible-Evidence Gate downgrades Confirmed without safeVerification -> Potential Vulnerability
   const v = runStage7Verification(
     {
       rawCandidates: [
@@ -419,10 +424,13 @@ test('6 Safety Guardrails: Read-only blocks POST/DELETE, exact-host scope lock b
           moduleId: 'http_headers',
           title: { en: 'Unverified Claim', ar: 'ادعاء بدون خطوة تحقق' },
           severity: 'High',
-          suggestedClassification: 'Confirmed',
+          suggestedClassification: CLASSIFICATIONS.CONFIRMED,
           url: 'https://cybersec.esys.uomus.edu.iq/',
           evidence: 'Some observation without reproduction steps',
           evidenceSource: 'Test',
+          detectionReason: 'Observation without reproduction step.',
+          requestEvidence: { method: 'GET', url: 'https://cybersec.esys.uomus.edu.iq/', headers: {} },
+          responseEvidence: { status: 200, headers: {} },
           safeVerification: '',
           collectedAt: '2026-12-31T00:00:00Z',
           cweId: 'CWE-693',
@@ -434,5 +442,5 @@ test('6 Safety Guardrails: Read-only blocks POST/DELETE, exact-host scope lock b
     { primaryGate: { state: ASSET_STATES.ACCESSIBLE, shouldHaltProbing: false, allowConfirmedFindings: true } }
   );
   assert.equal(v.counts.confirmed, 0);
-  assert.equal(v.counts.needsManualReview, 1);
+  assert.equal(v.counts.potential, 1);
 });

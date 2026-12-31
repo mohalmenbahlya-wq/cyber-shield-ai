@@ -1,89 +1,105 @@
 import { OWASP_TOP_10_2021 } from '../enterpriseAuditEngine.js';
 import { runCyberShieldAiChat } from '../aiEngine.js';
-import { redactSensitiveEvidence } from './scopeAndHttp.js';
+import {
+  CANONICAL_CLASSIFICATIONS,
+  validateCandidateEvidence
+} from './evidenceValidator.js';
 
 // =========================================================================
-// HUNTER X — Stages 7, 8 & 9:
-//   Stage 7: Central Verification & Evidence Engine
+// HUNTER X — Stages 7, 8 & 9 (Stage 1 Upgrade):
+//   Stage 7: Central Evidence Validation & 5-Tier Classification Engine
 //   Stage 8: AI Correlation Engine (Dedup, Risk Chains, Prioritization)
-//   Stage 9: Automated 11-Section Executive & Technical Reporting Engine
+//   Stage 9: Automated Executive & Technical Report with Honest OWASP Coverage
+//
+// Core Guarantees:
+// - Canonical 5-tier taxonomy:
+//   Confirmed Vulnerability | Potential Vulnerability | Informational | False Positive | Inconclusive
+// - Absence of findings is NEVER treated as proof of zero vulnerabilities!
+// - Every OWASP Top 10 category explicitly lists testsExecuted & testsNotExecuted.
+// - Never claims Zero-Day or unproven exploitation.
 // =========================================================================
 
-export const CLASSIFICATIONS = {
-  CONFIRMED: 'Confirmed',
-  POTENTIAL: 'Potential',
-  INFORMATIONAL: 'Informational',
-  FALSE_POSITIVE: 'False Positive',
-  NEEDS_MANUAL_REVIEW: 'Needs Manual Review'
+export const CLASSIFICATIONS = CANONICAL_CLASSIFICATIONS;
+
+// Explicit transparent OWASP Top 10 (2021) coverage definition for HUNTER X Stage 1
+export const OWASP_COVERAGE_SPEC = {
+  'A01:2021': {
+    coverageLevel: 'partially_tested',
+    testsExecuted: ['Unauthenticated admin-route boundary check (401/403 vs JSON)', 'SPA Soft-404 baseline cross-check', 'Passive redirect query-parameter & 3xx Location review'],
+    testsNotExecuted: ['Authenticated horizontal/vertical privilege escalation', 'IDOR object-level authorization testing with multi-user sessions', 'Dynamic CSRF state-change exploitation']
+  },
+  'A02:2021': {
+    coverageLevel: 'tested_passive',
+    testsExecuted: ['TLS protocol & cipher handshake inspection', 'X.509 certificate trust & expiration check', 'HSTS max-age / includeSubDomains / preload validation'],
+    testsNotExecuted: ['At-rest database encryption & key-management audit', 'Server-side password hashing algorithm verification']
+  },
+  'A03:2021': {
+    coverageLevel: 'partially_tested',
+    testsExecuted: ['Passive HTML DOM sink indicators (innerHTML, document.write, eval)', 'Passive raw DB error disclosure scan (CWE-209)'],
+    testsNotExecuted: ['Active Reflected/Stored/DOM XSS payload execution', 'Active SQLi / NoSQLi / Command Injection fuzzing', 'Server-side template injection (SSTI) testing']
+  },
+  'A04:2021': {
+    coverageLevel: 'not_tested',
+    testsExecuted: [],
+    testsNotExecuted: ['Threat modeling & architecture design review', 'Business logic flaw & abuse-case testing', 'Rate-limiting stress verification on critical workflows']
+  },
+  'A05:2021': {
+    coverageLevel: 'tested_passive',
+    testsExecuted: ['HTTP security headers (Clickjacking, nosniff, Referrer-Policy)', 'Script-level CSP analysis', 'CORS wildcard & read-only Origin reflection check', 'Public Swagger/OpenAPI & directory listing check', 'Independent DNS SPF/DMARC/DKIM posture'],
+    testsNotExecuted: ['Internal cloud IAM / container / firewall configuration review', 'Default credential verification']
+  },
+  'A06:2021': {
+    coverageLevel: 'not_tested',
+    testsExecuted: [],
+    testsNotExecuted: ['SBOM / dependency lockfile CVE audit (npm/pip/maven)', 'Server OS package & binary patch-level verification']
+  },
+  'A07:2021': {
+    coverageLevel: 'partially_tested',
+    testsExecuted: ['Functional Cookie classification (Session/Auth/CSRF/Functional) & flags across endpoints', 'Password form HTTP method inspection (GET vs POST)'],
+    testsNotExecuted: ['Credential stuffing / lockout / MFA enforcement testing', 'JWT signature & session fixation dynamic verification', 'Password policy & account recovery flow audit']
+  },
+  'A08:2021': {
+    coverageLevel: 'partially_tested',
+    testsExecuted: ['Contextual Subresource Integrity (SRI) check on static external scripts with CSP correlation'],
+    testsNotExecuted: ['CI/CD pipeline & artifact signing verification', 'Insecure deserialization runtime testing']
+  },
+  'A09:2021': {
+    coverageLevel: 'not_tested',
+    testsExecuted: [],
+    testsNotExecuted: ['SIEM / security audit log completeness verification', 'Alerting & incident detection latency testing']
+  },
+  'A10:2021': {
+    coverageLevel: 'not_tested',
+    testsExecuted: [],
+    testsNotExecuted: ['Active Server-Side Request Forgery (SSRF) callback verification', 'Internal metadata service reachability testing']
+  }
 };
 
-// Stage 7: Central Verification & Evidence Engine
-// Pipeline per candidate:
-// Detection -> Verification -> Evidence Collection -> Confidence Assessment -> Risk Calculation -> Final Classification
+// Stage 7: Central Evidence Validation & 5-Tier Classification Engine
 export function runStage7Verification(securityOutput, statusGateOutput) {
   const startedAt = new Date().toISOString();
   const candidates = securityOutput?.rawCandidates || [];
   const primaryBlocked = Boolean(statusGateOutput?.primaryGate?.shouldHaltProbing || !statusGateOutput?.primaryGate?.allowConfirmedFindings);
+  const primaryGateState = statusGateOutput?.primaryGate?.state || 'Unknown';
 
   const verifiedItems = candidates.map((c) => {
-    const verificationLog = [];
-    verificationLog.push(`Detected by module '${c.moduleId}' at ${c.collectedAt}`);
+    const validated = validateCandidateEvidence(c, { primaryBlocked, primaryGateState });
+    const finalClass = validated.classification;
 
-    // Step 1: Evidence & Reproducibility Presence Check (Guardrail #6)
-    const sanitizedEvidence = redactSensitiveEvidence(c.evidence || '');
-    const hasEvidence = Boolean(sanitizedEvidence.trim().length >= 8 && c.evidenceSource);
-    const hasReproducibleSteps = Boolean(c.safeVerification && String(c.safeVerification).trim().length >= 6);
-    let finalClass = c.suggestedClassification || CLASSIFICATIONS.POTENTIAL;
-    let confidenceScore = 50;
-
-    // Step 2: Soft-404 False Positive Filtering
-    if (c.soft404Candidate) {
-      finalClass = CLASSIFICATIONS.FALSE_POSITIVE;
-      confidenceScore = 95;
-      verificationLog.push('Matched SPA Soft-404 baseline → filtered as False Positive.');
-    } else if (!hasEvidence) {
-      finalClass = CLASSIFICATIONS.NEEDS_MANUAL_REVIEW;
-      confidenceScore = 20;
-      verificationLog.push('Insufficient technical evidence → downgraded to Needs Manual Review.');
-    } else if (finalClass === CLASSIFICATIONS.CONFIRMED && !hasReproducibleSteps) {
-      finalClass = CLASSIFICATIONS.NEEDS_MANUAL_REVIEW;
-      confidenceScore = 40;
-      verificationLog.push('Missing reproducible verification step → downgraded from Confirmed to Needs Manual Review.');
-    } else if (primaryBlocked && finalClass === CLASSIFICATIONS.CONFIRMED && c.moduleId !== 'dns_email_authenticity') {
-      // Never issue Confirmed findings when target is blocked by WAF / 429 / CAPTCHA!
-      finalClass = CLASSIFICATIONS.NEEDS_MANUAL_REVIEW;
-      confidenceScore = 30;
-      verificationLog.push(`Status/WAF Gate restricted (${statusGateOutput?.primaryGate?.state}) → downgraded from Confirmed to Needs Manual Review.`);
-    } else if (c.requiresManualVerification && finalClass === CLASSIFICATIONS.CONFIRMED) {
-      finalClass = CLASSIFICATIONS.NEEDS_MANUAL_REVIEW;
-      confidenceScore = 45;
-      verificationLog.push('Passive indicator requires manual/authorized verification → Needs Manual Review.');
-    } else {
-      if (finalClass === CLASSIFICATIONS.CONFIRMED) {
-        confidenceScore = 90;
-        verificationLog.push('Direct verifiable passive evidence confirmed.');
-      } else if (finalClass === CLASSIFICATIONS.POTENTIAL) {
-        confidenceScore = 60;
-        verificationLog.push('Partial/indirect evidence verified → Potential.');
-      } else if (finalClass === CLASSIFICATIONS.NEEDS_MANUAL_REVIEW) {
-        confidenceScore = 45;
-        verificationLog.push('Indicator observed; manual review required to confirm exploitability.');
-      } else {
-        confidenceScore = 85;
-        verificationLog.push('Verified informational/posture observation.');
-      }
-    }
-
-    // Step 3: Risk Calculation (never inflate severity or CVSS for Informational/False Positive!)
+    // Risk Calculation (never inflate severity or CVSS for Informational / False Positive / Inconclusive!)
     let finalSeverity = String(c.severity || 'Informational');
     let finalCvss = Number(c.cvssScore ?? 0);
 
-    if (finalClass === CLASSIFICATIONS.FALSE_POSITIVE || finalClass === CLASSIFICATIONS.INFORMATIONAL) {
+    if (
+      finalClass === CANONICAL_CLASSIFICATIONS.FALSE_POSITIVE ||
+      finalClass === CANONICAL_CLASSIFICATIONS.INFORMATIONAL ||
+      finalClass === CANONICAL_CLASSIFICATIONS.INCONCLUSIVE
+    ) {
       finalSeverity = 'Informational';
       finalCvss = 0.0;
-    } else if (finalClass === CLASSIFICATIONS.NEEDS_MANUAL_REVIEW && finalCvss > 5.3) {
-      finalCvss = 5.3;
-      if (finalSeverity === 'Critical' || finalSeverity === 'High') finalSeverity = 'Medium';
+    } else if (finalClass === CANONICAL_CLASSIFICATIONS.POTENTIAL && finalCvss > 6.5) {
+      finalCvss = 6.5;
+      if (finalSeverity === 'Critical') finalSeverity = 'Medium';
     }
 
     const owaspObj = OWASP_TOP_10_2021.find((o) => o.id === c.owaspId) || OWASP_TOP_10_2021[4];
@@ -96,7 +112,7 @@ export function runStage7Verification(securityOutput, statusGateOutput) {
       url: c.url,
       severity: finalSeverity.toUpperCase(),
       classification: finalClass,
-      confidenceScore,
+      confidenceScore: validated.confidenceScore,
       cvssScore: Number(finalCvss.toFixed(1)),
       cvssVector: c.cvssVector || 'CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:N/I:N/A:N',
       cweId: c.cweId || 'N/A',
@@ -104,25 +120,29 @@ export function runStage7Verification(securityOutput, statusGateOutput) {
       owaspId: owaspObj.id,
       owaspLabelEn: `${owaspObj.id}: ${owaspObj.nameEn}`,
       owaspLabelAr: `${owaspObj.id}: ${owaspObj.nameAr}`,
-      evidence: sanitizedEvidence,
-      evidenceSource: c.evidenceSource,
-      collectedAt: c.collectedAt,
+      evidence: validated.structuredEvidence.summary,
+      structuredEvidence: validated.structuredEvidence,
+      detectionReason: validated.detectionReason,
+      evidenceSource: validated.structuredEvidence.source,
+      collectedAt: validated.structuredEvidence.collectedAt,
+      rulesPassed: validated.rulesPassed,
+      rulesFailed: validated.rulesFailed,
       impactEn: c.impact?.en || '',
       impactAr: c.impact?.ar || '',
       remediationEn: c.remediation?.en || '',
       remediationAr: c.remediation?.ar || '',
       safeVerification: c.safeVerification || '',
-      verificationLog
+      verificationLog: validated.validationLog
     };
   });
 
-  const confirmed = verifiedItems.filter((i) => i.classification === CLASSIFICATIONS.CONFIRMED);
-  const potential = verifiedItems.filter((i) => i.classification === CLASSIFICATIONS.POTENTIAL);
-  const manualReview = verifiedItems.filter((i) => i.classification === CLASSIFICATIONS.NEEDS_MANUAL_REVIEW);
-  const informational = verifiedItems.filter((i) => i.classification === CLASSIFICATIONS.INFORMATIONAL);
-  const falsePositives = verifiedItems.filter((i) => i.classification === CLASSIFICATIONS.FALSE_POSITIVE);
+  const confirmed = verifiedItems.filter((i) => i.classification === CANONICAL_CLASSIFICATIONS.CONFIRMED);
+  const potential = verifiedItems.filter((i) => i.classification === CANONICAL_CLASSIFICATIONS.POTENTIAL);
+  const informational = verifiedItems.filter((i) => i.classification === CANONICAL_CLASSIFICATIONS.INFORMATIONAL);
+  const falsePositives = verifiedItems.filter((i) => i.classification === CANONICAL_CLASSIFICATIONS.FALSE_POSITIVE);
+  const inconclusive = verifiedItems.filter((i) => i.classification === CANONICAL_CLASSIFICATIONS.INCONCLUSIVE);
 
-  // Transparent score computed strictly from Confirmed (full weight) & Potential (half weight) findings
+  // Transparent defensive posture score computed strictly from Confirmed (full weight) & Potential (half weight)
   let score = 100;
   for (const f of confirmed) {
     if (f.severity === 'CRITICAL') score -= 24;
@@ -151,17 +171,36 @@ export function runStage7Verification(securityOutput, statusGateOutput) {
                 ? 'D'
                 : 'F';
 
-  // OWASP Top 10 coverage matrix (excluding False Positives and pure Informational)
-  const scoredItems = [...confirmed, ...potential, ...manualReview];
+  // Honest OWASP Top 10 (2021) Coverage Matrix — NEVER marks untested categories as "pass"!
+  const scoredItems = [...confirmed, ...potential];
   const owaspMatrix = OWASP_TOP_10_2021.map((cat) => {
+    const spec = OWASP_COVERAGE_SPEC[cat.id] || { coverageLevel: 'not_tested', testsExecuted: [], testsNotExecuted: [] };
     const hits = scoredItems.filter((i) => i.owaspId === cat.id);
+    const incHits = inconclusive.filter((i) => i.owaspId === cat.id);
     const maxCvss = hits.reduce((m, i) => Math.max(m, Number(i.cvssScore || 0)), 0);
-    const hasHigh = hits.some((i) => i.severity === 'CRITICAL' || i.severity === 'HIGH');
+
+    let status;
+    if (hits.length > 0) {
+      status = 'findings_detected';
+    } else if (primaryBlocked || incHits.length > 0) {
+      status = 'inconclusive';
+    } else if (spec.coverageLevel === 'not_tested') {
+      status = 'not_tested';
+    } else if (spec.coverageLevel === 'partially_tested') {
+      status = 'partially_tested';
+    } else {
+      status = 'tested_no_issues_observed';
+    }
+
     return {
       ...cat,
+      coverageLevel: spec.coverageLevel,
+      testsExecuted: spec.testsExecuted,
+      testsNotExecuted: spec.testsNotExecuted,
       findingsCount: hits.length,
+      inconclusiveCount: incHits.length,
       maxCvss,
-      status: hits.length === 0 ? 'pass' : hasHigh ? 'fail' : 'warning'
+      status
     };
   });
 
@@ -175,26 +214,26 @@ export function runStage7Verification(securityOutput, statusGateOutput) {
       totalEvaluated: verifiedItems.length,
       confirmed: confirmed.length,
       potential: potential.length,
-      needsManualReview: manualReview.length,
       informational: informational.length,
-      falsePositive: falsePositives.length
+      falsePositive: falsePositives.length,
+      inconclusive: inconclusive.length
     },
     owaspMatrix,
     allItems: verifiedItems,
     confirmed,
     potential,
-    manualReview,
     informational,
-    falsePositives
+    falsePositives,
+    inconclusive
   };
 }
 
-// Stage 8: AI Correlation Engine (Deduplication, Risk Chains, Prioritization & Guarded AI Interpretation)
+// Stage 8: AI Correlation Engine (Deduplication, Risk Chains, Prioritization & Anti-Hallucination Narrative)
 export async function runStage8AiCorrelation(verificationOutput, techOutput, { enableAiNarrative = false } = {}) {
   const startedAt = new Date().toISOString();
   const items = verificationOutput?.allItems || [];
 
-  // 1. Deduplication by (cweId + url + titleEn)
+  // 1. Deduplication by (classification + cweId + url + titleEn)
   const dedupMap = new Map();
   let duplicatesRemoved = 0;
   for (const item of items) {
@@ -207,13 +246,18 @@ export async function runStage8AiCorrelation(verificationOutput, techOutput, { e
   }
   const uniqueItems = [...dedupMap.values()];
 
-  // 2. Deterministic Risk Chain Detection (strictly based on actually observed items — zero fabrication!)
-  const hasId = (re) => uniqueItems.find((i) => i.classification !== CLASSIFICATIONS.FALSE_POSITIVE && re.test(i.id));
+  // 2. Deterministic Risk Chain Detection (strictly excludes False Positive & Inconclusive; zero fabrication!)
+  const activeHit = (re) =>
+    uniqueItems.find(
+      (i) =>
+        (i.classification === CANONICAL_CLASSIFICATIONS.CONFIRMED || i.classification === CANONICAL_CLASSIFICATIONS.POTENTIAL) &&
+        re.test(i.id)
+    );
   const riskChains = [];
 
-  const missingCsp = hasId(/hx-missing-csp|hx-weak-csp-script/);
-  const weakCookies = hasId(/hx-cookie-flags-incomplete/);
-  const xssInd = hasId(/hx-xss-passive-indicators/);
+  const missingCsp = activeHit(/hx-missing-csp|hx-weak-csp-script/);
+  const weakCookies = activeHit(/hx-cookie-sensitive-flags-incomplete/);
+  const xssInd = activeHit(/hx-xss-passive-indicators/);
   if (missingCsp && (weakCookies || xssInd)) {
     const linked = [missingCsp, weakCookies, xssInd].filter(Boolean);
     riskChains.push({
@@ -222,34 +266,34 @@ export async function runStage8AiCorrelation(verificationOutput, techOutput, { e
       titleEn: 'Weakened Client-Side XSS & Session Defense Chain',
       titleAr: 'سلسلة ضعف حماية الجلسات والسكربتات من جهة العميل',
       linkedFindingIds: linked.map((x) => x.id),
-      explanationEn: 'Missing/weak script CSP combined with incomplete cookie protection or client-side DOM sinks increases the potential blast radius IF an XSS bug exists. No active XSS exploit was proven.',
-      explanationAr: 'اجتماع ضعف/غياب CSP مع نقص حماية الكوكيز أو وجود دوال DOM حساسة يرفع الأثر المحتمل في حال وجود XSS. ملاحظة: لم يتم إثبات استغلال فعلي.',
-      developerActionEn: 'Enforce strict script-src CSP and HttpOnly/Secure/SameSite cookie flags together.',
-      developerActionAr: 'فعّل سياسة CSP صارمة للسكربتات مع خصائص HttpOnly و Secure و SameSite للكوكيز معاً.'
+      explanationEn: 'Missing/weak script CSP combined with insecure Session/Auth cookies or client-side DOM sinks increases potential blast radius IF an XSS bug exists. No active XSS exploit was proven.',
+      explanationAr: 'اجتماع ضعف/غياب CSP مع نقص حماية كوكيز الجلسات أو وجود دوال DOM حساسة يرفع الأثر المحتمل في حال وجود XSS. ملاحظة: لم يتم إثبات استغلال فعلي.',
+      developerActionEn: 'Enforce strict script-src CSP and HttpOnly/Secure/SameSite attributes on Session/Auth cookies together.',
+      developerActionAr: 'فعّل سياسة CSP صارمة للسكربتات مع خصائص HttpOnly و Secure و SameSite لكوكيز الجلسات والمصادقة.'
     });
   }
 
-  const publicApiSpec = hasId(/hx-public-openapi/);
-  const corsWildcard = hasId(/hx-cors-wildcard/);
-  const unauthAdminJson = hasId(/hx-authz-unauth-admin-json/);
-  if (publicApiSpec && (corsWildcard || unauthAdminJson)) {
-    const linked = [publicApiSpec, corsWildcard, unauthAdminJson].filter(Boolean);
+  const publicApiSpec = activeHit(/hx-public-openapi/);
+  const corsReflection = activeHit(/hx-cors-origin-reflection-credentials/);
+  const unauthAdminJson = activeHit(/hx-authz-unauth-admin-json/);
+  if (publicApiSpec && (corsReflection || unauthAdminJson)) {
+    const linked = [publicApiSpec, corsReflection, unauthAdminJson].filter(Boolean);
     riskChains.push({
       id: 'chain-api-surface-exposure',
       severity: 'MEDIUM',
-      titleEn: 'Public API Schema & Broad Access Surface Correlation',
-      titleAr: 'ارتباط انكشاف وثائق الـ API مع توسّع سطح الوصول العام',
+      titleEn: 'Public API Schema & Access Surface Correlation',
+      titleAr: 'ارتباط انكشاف وثائق الـ API مع توسّع سطح الوصول',
       linkedFindingIds: linked.map((x) => x.id),
-      explanationEn: 'Exposed OpenAPI/Swagger documentation paired with wildcard CORS or unauthenticated metadata endpoints makes API discovery effortless for external callers.',
-      explanationAr: 'انكشاف وثائق Swagger/OpenAPI بالتزامن مع CORS مفتوح أو مسارات metadata غير مقيدة يسهّل استكشاف كامل نقاط الـ API.',
-      developerActionEn: 'Restrict Swagger/OpenAPI in production, tighten CORS allowlists on sensitive APIs, and verify authentication on admin-prefixed endpoints.',
-      developerActionAr: 'قيّد وصول Swagger في الإنتاج، وحدد قائمة نطاقات CORS المسموحة، وراجع مصادقة جميع المسارات الإدارية.'
+      explanationEn: 'Exposed OpenAPI/Swagger documentation paired with CORS Origin reflection or unauthenticated metadata endpoints increases API discovery and review priority.',
+      explanationAr: 'انكشاف وثائق Swagger/OpenAPI بالتزامن مع انعكاس CORS Origin أو مسارات metadata غير مقيدة يرفع أولوية مراجعة الـ API.',
+      developerActionEn: 'Restrict Swagger/OpenAPI in production, validate CORS Origin against a strict allowlist, and verify auth on admin-prefixed routes.',
+      developerActionAr: 'قيّد وصول Swagger في الإنتاج، وتحقّق من CORS Origin مقابل قائمة سماح صارمة، وراجع مصادقة المسارات الإدارية.'
     });
   }
 
-  const dbErr = hasId(/hx-sqli-error-indicator/);
-  const xPowered = hasId(/hx-header-x-powered-by/);
-  const dirList = hasId(/hx-public-directory-listing/);
+  const dbErr = activeHit(/hx-db-error-disclosure/);
+  const xPowered = activeHit(/hx-header-x-powered-by/);
+  const dirList = activeHit(/hx-public-directory-listing/);
   if (dbErr || (xPowered && dirList)) {
     const linked = [dbErr, xPowered, dirList].filter(Boolean);
     riskChains.push({
@@ -258,23 +302,27 @@ export async function runStage8AiCorrelation(verificationOutput, techOutput, { e
       titleEn: 'Compounded Information Disclosure & Reconnaissance Surface',
       titleAr: 'تراكم انكشاف المعلومات التقنية وسطح الاستطلاع',
       linkedFindingIds: linked.map((x) => x.id),
-      explanationEn: 'Multiple passive disclosures (framework banners, directory listings, or verbose DB errors) provide attackers with stack details without triggering alerts.',
+      explanationEn: 'Multiple passive disclosures (framework banners, directory listings, or verbose DB errors) expose stack details to unauthenticated observers.',
       explanationAr: 'اجتماع عدة تسريبات معلوماتية (ترويسة إطار العمل، فهرسة المجلدات، أو أخطاء قواعد البيانات) يكشف البنية الداخلية للتطبيق.',
-      developerActionEn: 'Disable verbose error responses, disable auto-indexing, and remove framework version headers.',
-      developerActionAr: 'أخفِ رسائل الأخطاء التفصيلية وعطّل فهرسة المجلدات وأزل ترويسات الكشف عن الإصدارات.'
+      developerActionEn: 'Suppress verbose database errors, disable directory auto-indexing, and remove framework version headers.',
+      developerActionAr: 'أخفِ رسائل أخطاء قاعدة البيانات وعطّل فهرسة المجلدات وأزل ترويسات الكشف عن الإصدارات.'
     });
   }
 
-  // 3. Priority Queue (strictly excludes False Positives; Confirmed sorted above Potential/Manual Review)
+  // 3. Priority Queue (Confirmed > Potential; excludes False Positives & Informational)
   const classRank = {
-    [CLASSIFICATIONS.CONFIRMED]: 4,
-    [CLASSIFICATIONS.POTENTIAL]: 3,
-    [CLASSIFICATIONS.NEEDS_MANUAL_REVIEW]: 2,
-    [CLASSIFICATIONS.INFORMATIONAL]: 1,
-    [CLASSIFICATIONS.FALSE_POSITIVE]: 0
+    [CANONICAL_CLASSIFICATIONS.CONFIRMED]: 4,
+    [CANONICAL_CLASSIFICATIONS.POTENTIAL]: 3,
+    [CANONICAL_CLASSIFICATIONS.INCONCLUSIVE]: 2,
+    [CANONICAL_CLASSIFICATIONS.INFORMATIONAL]: 1,
+    [CANONICAL_CLASSIFICATIONS.FALSE_POSITIVE]: 0
   };
   const prioritizedActions = uniqueItems
-    .filter((i) => i.classification !== CLASSIFICATIONS.FALSE_POSITIVE && i.classification !== CLASSIFICATIONS.INFORMATIONAL)
+    .filter(
+      (i) =>
+        i.classification === CANONICAL_CLASSIFICATIONS.CONFIRMED ||
+        i.classification === CANONICAL_CLASSIFICATIONS.POTENTIAL
+    )
     .sort((a, b) => (b.cvssScore - a.cvssScore) || ((classRank[b.classification] || 0) - (classRank[a.classification] || 0)))
     .map((item, idx) => ({
       priority: idx + 1,
@@ -289,7 +337,7 @@ export async function runStage8AiCorrelation(verificationOutput, techOutput, { e
       remediationAr: item.remediationAr
     }));
 
-  // 4. Optional Guarded AI Executive Narrative (strictly grounded in verified JSON — NO hallucinated evidence!)
+  // 4. Optional Guarded AI Executive Narrative (anti-hallucination, zero Zero-Day claims!)
   let aiExecutiveSummaryAr = '';
   let aiExecutiveSummaryEn = '';
   let aiUsed = false;
@@ -305,8 +353,9 @@ export async function runStage8AiCorrelation(verificationOutput, techOutput, { e
       }));
       const prompt = `You are a defensive AppSec architect summarizing ONLY the verified passive audit results below.
 STRICT RULES:
-- NEVER invent findings, URLs, or evidence not present in the JSON.
-- NEVER claim exploitation was proven for Potential or Needs Manual Review items.
+- NEVER invent findings, URLs, Zero-Days, or evidence not present in the JSON.
+- NEVER claim exploitation was proven for Potential Vulnerability or Inconclusive items.
+- Explicitly note that absence of findings does not prove the absence of vulnerabilities in untested OWASP categories.
 - Provide a concise 4-bullet Arabic developer priority summary.
 Tech Stack: ${(techOutput?.technologies || []).map((t) => t.name).join(', ') || 'Unknown'}
 Findings: ${JSON.stringify(compactFacts)}
@@ -323,12 +372,12 @@ Risk Chains: ${JSON.stringify(riskChains.map((c) => c.titleEn))}`;
 
   if (!aiExecutiveSummaryAr) {
     aiExecutiveSummaryAr = verificationOutput.primaryBlocked
-      ? `تم إيقاف الفحص التلقائي التزاماً بسياسة الحماية لأن الهدف محمي أو مقيد (${verificationOutput.counts.needsManualReview} عنصر للمراجعة اليدوية). لم تُسجّل أي ثغرة Confirmed بدون دليل.`
-      : `تم تحليل ${verificationOutput.counts.totalEvaluated} مؤشر أمني وتصفية ${verificationOutput.counts.falsePositive} إيجابية كاذبة (Soft-404) وإزالة ${duplicatesRemoved} تكرار. النتائج: ${verificationOutput.counts.confirmed} مؤكدة، ${verificationOutput.counts.potential} محتملة، ${verificationOutput.counts.needsManualReview} للمراجعة اليدوية، و${riskChains.length} سلسلة مخاطر مرتبطة.`;
+      ? `تم إيقاف الفحص التلقائي التزاماً بسياسة الحماية لأن الهدف محمي أو مقيد (${verificationOutput.counts.inconclusive} نتيجة Inconclusive). لم تُسجّل أي Confirmed Vulnerability بدون دليل قابل لإعادة الإنتاج.`
+      : `تم تحليل ${verificationOutput.counts.totalEvaluated} مؤشر أمني عبر Evidence Validation Engine وتصفية ${verificationOutput.counts.falsePositive} إيجابية كاذبة (Soft-404) وإزالة ${duplicatesRemoved} تكرار. النتائج: ${verificationOutput.counts.confirmed} Confirmed Vulnerability، ${verificationOutput.counts.potential} Potential Vulnerability، ${verificationOutput.counts.informational} Informational، و${verificationOutput.counts.inconclusive} Inconclusive. ملاحظة: غياب نتائج في الفئات غير المختبرة لا يعني خلو النظام من الثغرات.`;
   }
   aiExecutiveSummaryEn = verificationOutput.primaryBlocked
-    ? `Automated probing paused cleanly due to target protection/rate-limiting. Zero Confirmed findings were issued without direct evidence.`
-    : `Evaluated ${verificationOutput.counts.totalEvaluated} signals, filtered ${verificationOutput.counts.falsePositive} False Positives (Soft-404), and removed ${duplicatesRemoved} duplicates. Summary: ${verificationOutput.counts.confirmed} Confirmed, ${verificationOutput.counts.potential} Potential, ${verificationOutput.counts.needsManualReview} Needs Manual Review, and ${riskChains.length} correlated Risk Chain(s).`;
+    ? `Automated probing halted safely due to target protection/rate-limiting. Zero Confirmed Vulnerabilities were issued without reproducible evidence.`
+    : `Validated ${verificationOutput.counts.totalEvaluated} signals via Evidence Validation Engine, filtered ${verificationOutput.counts.falsePositive} False Positives (Soft-404), and removed ${duplicatesRemoved} duplicates. Summary: ${verificationOutput.counts.confirmed} Confirmed, ${verificationOutput.counts.potential} Potential, ${verificationOutput.counts.informational} Informational, ${verificationOutput.counts.inconclusive} Inconclusive. Note: absence of findings never proves absence of vulnerabilities in untested OWASP categories.`;
 
   return {
     startedAt,
@@ -344,17 +393,18 @@ Risk Chains: ${JSON.stringify(riskChains.map((c) => c.titleEn))}`;
   };
 }
 
-// Stage 9: Automated 11-Section Executive & Technical Reporting Engine
+// Stage 9: Automated Executive & Technical Reporting Engine (with Explicit OWASP Coverage Transparency)
 export function runStage9Reporting(runContext) {
   const startedAt = new Date().toISOString();
   const { scope, httpStats, auditTrail = [], discovery, dns, tech, statusGate, surface, security, verification, correlation } = runContext;
 
   const limitations = [
     'Strictly passive, read-only (GET/HEAD/OPTIONS only) and non-destructive assessment within the authorized scope only.',
-    'Zero data modification or deletion, zero password/credential guessing, zero private user data extraction, and automatic secret/token redaction in evidence.',
+    'Absence of findings in any category does NOT prove the target is free of vulnerabilities — see OWASP Coverage table for tests executed vs not executed.',
+    'Zero data modification or deletion, zero password/credential guessing, zero private user data extraction, and mandatory redaction of Authorization, Cookie, Set-Cookie, API keys, Tokens, Passwords & PII.',
     `Strict Exact-Host Scope Lock: ${scope.strictHostOnly !== false ? `ENABLED (${scope.hostname} only — sibling/parent subdomains not probed)` : `Root domain (${scope.rootDomain})`}.`,
     'Service-Impact Circuit Breaker active: automatically halts on HTTP 429, consecutive 5xx/timeouts, or sustained latency spikes.',
-    'DKIM selectors are domain-specific; absence of common selectors does not prove DKIM is unconfigured.'
+    'No Zero-Day or unproven exploitation claims are ever generated.'
   ];
   if (httpStats?.skippedByRobotsCount > 0) {
     limitations.push(`Respected robots.txt: ${httpStats.skippedByRobotsCount} path(s) skipped (${httpStats.skippedByRobots.join(', ')}).`);
@@ -363,7 +413,7 @@ export function runStage9Reporting(runContext) {
     limitations.push(`Probing halted safely: ${httpStats.haltReason}`);
   }
   if (statusGate?.soft404Baseline?.isSpaFallback) {
-    limitations.push('SPA Soft-404 fallback detected on unknown routes; matching HTTP 200 HTML shells were filtered as False Positive.');
+    limitations.push('SPA Soft-404 fallback detected on unknown routes; matching HTTP 200 HTML shells (GET & HEAD) were filtered as False Positive.');
   }
 
   const blockedAssets = surface?.blockedAssets || [];
@@ -375,11 +425,11 @@ export function runStage9Reporting(runContext) {
     `- **Authorized Target**: \`${scope.targetUrl}\` (\`${scope.hostname}\`)`,
     `- **Status & WAF Gate**: **${statusGate?.primaryGate?.state || 'Unknown'}** (HTTP ${statusGate?.primaryGate?.httpStatus || 0})`,
     `- **Defensive Posture Grade**: **${verification?.grade || 'N/A'}**${verification?.score !== null ? ` (${verification.score}/100)` : ' (Restricted/Incomplete)'}`,
-    `- **Verified (Confirmed) Findings**: ${verification?.counts?.confirmed || 0}`,
-    `- **Potential Findings**: ${verification?.counts?.potential || 0}`,
-    `- **Needs Manual Review**: ${verification?.counts?.needsManualReview || 0}`,
+    `- **Confirmed Vulnerabilities**: ${verification?.counts?.confirmed || 0}`,
+    `- **Potential Vulnerabilities**: ${verification?.counts?.potential || 0}`,
     `- **Informational Observations**: ${verification?.counts?.informational || 0}`,
-    `- **Filtered False Positives (Soft-404)**: ${verification?.counts?.falsePositive || 0}`,
+    `- **False Positives (Filtered)**: ${verification?.counts?.falsePositive || 0}`,
+    `- **Inconclusive Checks**: ${verification?.counts?.inconclusive || 0}`,
     `- **Generated At (UTC)**: \`${startedAt}\``,
     '',
     `> ${correlation?.executiveNarrative?.ar || ''}`,
@@ -398,21 +448,20 @@ export function runStage9Reporting(runContext) {
     '---',
     '## 3. Scan Coverage & Resource Governance',
     `- **Requests Sent**: ${httpStats?.requestsSent || 0} / ${httpStats?.maxRequests || 0} max budget`,
-    `- **Concurrency / Rate Pacing**: max ${httpStats?.maxConcurrency || 2} concurrent, >= ${httpStats?.minDelayMs || 120}ms delay`,
     `- **robots.txt Respected**: ${httpStats?.respectRobotsTxt ? 'Yes' : 'No'} (Skipped: ${httpStats?.skippedByRobotsCount || 0})`,
     `- **Security Modules Executed**: ${security?.modulesExecuted || 0}`,
     `- **Discovered Surface Endpoints**: ${(surface?.endpoints || []).length}`,
     '',
     '---',
-    '## 4. Verified Findings (Confirmed)',
+    '## 4. Confirmed Vulnerabilities (Reproducible Evidence Validated)',
     ...((verification?.confirmed || []).length
       ? verification.confirmed.flatMap((f, i) => [
           `### 4.${i + 1} ${f.titleAr} (${f.titleEn})`,
           `- **Severity**: **${f.severity}** | **Classification**: \`${f.classification}\` (${f.confidenceScore}%)`,
           `- **CVSS v3.1**: \`${f.cvssScore}\` (\`${f.cvssVector}\`) | **CWE**: \`${f.cweId}\` | **OWASP**: ${f.owaspLabelEn}`,
-          `- **URL**: \`${f.url}\``,
-          `- **Evidence Source**: ${f.evidenceSource} | **Collected At**: \`${f.collectedAt}\``,
-          `- **Technical Evidence**:\n\`\`\`\n${f.evidence}\n\`\`\``,
+          `- **Detection Reason**: ${f.detectionReason}`,
+          `- **Request/Response**: \`${f.structuredEvidence?.request?.method || 'GET'} ${f.structuredEvidence?.request?.url || f.url}\` → HTTP ${f.structuredEvidence?.response?.status ?? 'N/A'}`,
+          `- **Technical Evidence (Redacted, Source: ${f.evidenceSource} @ ${f.collectedAt})**:\n\`\`\`\n${f.evidence}\n\`\`\``,
           `- **Safe Verification**: \`${f.safeVerification}\``,
           `- **Remediation**: ${f.remediationAr}`,
           ''
@@ -420,12 +469,13 @@ export function runStage9Reporting(runContext) {
       : ['- None observed.']),
     '',
     '---',
-    '## 5. Potential Findings & Manual Review Items',
-    ...([...(verification?.potential || []), ...(verification?.manualReview || [])].length
-      ? [...(verification?.potential || []), ...(verification?.manualReview || [])].flatMap((f, i) => [
+    '## 5. Potential Vulnerabilities (Require Further Authorized Verification)',
+    ...((verification?.potential || []).length
+      ? verification.potential.flatMap((f, i) => [
           `### 5.${i + 1} ${f.titleAr} (${f.titleEn})`,
           `- **Severity**: **${f.severity}** | **Classification**: \`${f.classification}\` (${f.confidenceScore}%)`,
           `- **CVSS v3.1**: \`${f.cvssScore}\` | **CWE**: \`${f.cweId}\` — ${f.cweName}`,
+          `- **Detection Reason**: ${f.detectionReason}`,
           `- **Evidence (${f.evidenceSource} @ ${f.collectedAt})**:\n\`\`\`\n${f.evidence}\n\`\`\``,
           `- **Safe Verification**: \`${f.safeVerification}\``,
           `- **Remediation**: ${f.remediationAr}`,
@@ -434,26 +484,26 @@ export function runStage9Reporting(runContext) {
       : ['- None observed.']),
     '',
     '---',
-    '## 6. Informational Findings & DNS Forensics',
+    '## 6. Informational Observations & Hardening Advice',
     ...((verification?.informational || []).length
       ? verification.informational.map(
-          (f, i) => `${i + 1}. **${f.titleAr}** (\`${f.cweId}\`, CVSS \`${f.cvssScore}\`) — Source: ${f.evidenceSource} @ \`${f.collectedAt}\`\n   - Evidence: \`${String(f.evidence).replace(/\n/g, ' ; ')}\`\n   - Advisory: ${f.remediationAr}`
+          (f, i) => `${i + 1}. **${f.titleAr}** (\`${f.cweId}\`, CVSS \`0.0\`) — Source: ${f.evidenceSource} @ \`${f.collectedAt}\`\n   - Evidence: \`${String(f.evidence).replace(/\n/g, ' ; ')}\`\n   - Advisory: ${f.remediationAr}`
         )
       : ['- None observed.']),
     '',
     '---',
-    '## 7. CVSS / CWE / OWASP Top 10 (2021) Matrix',
-    '| OWASP Category | Findings | Max CVSS | Status |',
-    '|---|---:|---:|---|',
-    ...(verification?.owaspMatrix || []).map((o) => `| ${o.id} ${o.nameEn} | ${o.findingsCount} | ${o.maxCvss} | ${o.status.toUpperCase()} |`),
+    '## 7. Inconclusive Checks & Filtered False Positives',
+    `- **Inconclusive (${(verification?.inconclusive || []).length})**: ${(verification?.inconclusive || []).map((x) => `${x.titleEn} (${x.verificationLog.at(-1)})`).join(' ; ') || 'None'}`,
+    `- **False Positives Filtered (${(verification?.falsePositives || []).length})**: ${(verification?.falsePositives || []).map((x) => x.titleEn).join(' ; ') || 'None'}`,
     '',
     '---',
-    '## 8. AI Risk Chains & Prioritized Developer Remediation',
-    ...((correlation?.riskChains || []).length
-      ? correlation.riskChains.map(
-          (c, i) => `${i + 1}. **[${c.severity}] ${c.titleAr}** (${c.linkedFindingIds.join(', ')})\n   - ${c.explanationAr}\n   - **الحل المقترح**: ${c.developerActionAr}`
-        )
-      : ['- No multi-finding risk chains identified.']),
+    '## 8. OWASP Top 10 (2021) Coverage Transparency (Tested vs Not Tested)',
+    '| OWASP Category | Status | Findings | Tests Executed | Tests NOT Executed |',
+    '|---|---|---:|---|---|',
+    ...(verification?.owaspMatrix || []).map(
+      (o) =>
+        `| ${o.id} ${o.nameEn} | **${o.status}** | ${o.findingsCount} | ${o.testsExecuted.join('; ') || 'None'} | ${o.testsNotExecuted.join('; ') || 'None'} |`
+    ),
     '',
     '---',
     '## 9. Limitations, Safety Guardrails & Blocked Assets',
@@ -491,9 +541,10 @@ export function runStage9Reporting(runContext) {
         robotsTxtFound: Boolean(surface?.robotsTxt?.found)
       },
       verifiedFindings: verification?.confirmed || [],
-      potentialFindings: [...(verification?.potential || []), ...(verification?.manualReview || [])],
+      potentialFindings: verification?.potential || [],
       informationalFindings: verification?.informational || [],
       falsePositives: verification?.falsePositives || [],
+      inconclusiveChecks: verification?.inconclusive || [],
       owaspMatrix: verification?.owaspMatrix || [],
       riskChains: correlation?.riskChains || [],
       prioritizedRemediation: correlation?.prioritizedActions || [],

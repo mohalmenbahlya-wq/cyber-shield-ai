@@ -24,17 +24,59 @@ export const DEFAULT_RESOURCE_POLICY = {
   userAgent: 'CyberShieldAI-HunterX-DefensiveAuditor/2.0'
 };
 
+const SENSITIVE_HEADER_NAMES = new Set([
+  'authorization',
+  'proxy-authorization',
+  'cookie',
+  'x-api-key',
+  'x-auth-token',
+  'x-access-token',
+  'x-session-token',
+  'x-csrf-token'
+]);
+
+export function redactSetCookieValue(rawCookie) {
+  return String(rawCookie || '').replace(/^([^=;\r\n]+)=([^;\r\n]*)/, '$1=[REDACTED_COOKIE]');
+}
+
+export function redactHeadersMap(headers = {}) {
+  const safe = {};
+  for (const [rawKey, rawVal] of Object.entries(headers || {})) {
+    const k = String(rawKey).toLowerCase();
+    if (k === 'set-cookie') {
+      safe[k] = Array.isArray(rawVal)
+        ? rawVal.map(redactSetCookieValue)
+        : redactSetCookieValue(rawVal);
+    } else if (SENSITIVE_HEADER_NAMES.has(k)) {
+      safe[k] = '[REDACTED_HEADER]';
+    } else {
+      safe[k] = redactSensitiveEvidence(String(rawVal ?? ''));
+    }
+  }
+  return safe;
+}
+
 export function redactSensitiveEvidence(input) {
   let text = String(input || '');
   if (!text) return '';
   // Mask JWTs
   text = text.replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\b/g, '[REDACTED_JWT]');
+  // Mask known API key prefixes (AWS, GCP, OpenAI, Stripe, GitHub)
+  text = text.replace(/\b(?:AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|pk_live_[A-Za-z0-9]{16,})\b/g, '[REDACTED_API_KEY]');
   // Mask Authorization Bearer / Basic credentials
-  text = text.replace(/(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [REDACTED_TOKEN]');
-  // Mask key=value secret/password/token patterns
-  text = text.replace(/\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token)\s*[:=]\s*["']?[^"'\s;,&]{3,}["']?/gi, '$1=[REDACTED]');
-  // Mask Set-Cookie raw values while preserving cookie names and security flags
-  text = text.replace(/(Set-Cookie:\s*[A-Za-z0-9_.-]+=)([^;\r\n]+)/gi, '$1[REDACTED]');
+  text = text.replace(/(Authorization\s*:\s*)([^\r\n]+)/gi, '$1[REDACTED_AUTH]');
+  text = text.replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [REDACTED_TOKEN]');
+  // Mask Cookie / Set-Cookie raw values while preserving cookie names and flags
+  text = text.replace(/(Set-Cookie\s*:\s*[A-Za-z0-9_.-]+=)([^;\r\n]+)/gi, '$1[REDACTED_COOKIE]');
+  text = text.replace(/(Cookie\s*:\s*)([^\r\n]+)/gi, '$1[REDACTED_COOKIE_HEADER]');
+  // Mask key=value secret/password/token/api_key patterns
+  text = text.replace(/\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|session[_-]?id|token)\s*[:=]\s*["']?[^"'\s;,&|]{3,}["']?/gi, '$1=[REDACTED]');
+  // Mask personal email addresses (preserve obvious RFC/placeholder security@example or mailto:security@ disclosures? No — redact all emails except @yourdomain.com / @example.com)
+  text = text.replace(/\b[A-Za-z0-9._%+-]+@(?!example\.(?:com|org|net)\b|yourdomain\.com\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/gi, '[REDACTED_EMAIL]');
+  // Mask phone-like international numbers (+XXX XXXXXXX+)
+  text = text.replace(/\+\d{1,3}[\s-]?\(?\d{2,4}\)?[\s-]?\d{3,4}[\s-]?\d{3,4}\b/g, '[REDACTED_PHONE]');
+  // Mask credit-card-like 13-19 digit sequences separated by spaces/dashes
+  text = text.replace(/\b(?:\d[ -]?){13,19}\b/g, (m) => (m.replace(/\D/g, '').length >= 13 && m.replace(/\D/g, '').length <= 19 ? '[REDACTED_CARD]' : m));
   return text;
 }
 
@@ -260,11 +302,11 @@ export class ResourceManagedHttpClient {
       seq: this.auditLog.length + 1,
       timestamp: new Date().toISOString(),
       method: String(method || 'GET').toUpperCase(),
-      url: String(url || ''),
+      url: redactSensitiveEvidence(String(url || '')),
       status: Number(status || 0),
       latencyMs: Number(latencyMs || 0),
       outcome,
-      reason
+      reason: redactSensitiveEvidence(reason)
     });
   }
 

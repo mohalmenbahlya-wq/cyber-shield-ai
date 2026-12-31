@@ -35,11 +35,19 @@ const GATE_STATE_BADGE = {
 };
 
 const CLASS_BADGE = {
-  Confirmed: 'bg-rose-500/15 text-rose-400 border-rose-500/40',
-  Potential: 'bg-amber-500/15 text-amber-300 border-amber-400/40',
-  'Needs Manual Review': 'bg-orange-500/15 text-orange-300 border-orange-400/40',
+  'Confirmed Vulnerability': 'bg-rose-500/15 text-rose-400 border-rose-500/40',
+  'Potential Vulnerability': 'bg-amber-500/15 text-amber-300 border-amber-400/40',
   Informational: 'bg-sky-500/15 text-sky-300 border-sky-400/40',
-  'False Positive': 'bg-slate-500/15 text-slate-400 border-slate-500/35'
+  'False Positive': 'bg-slate-500/15 text-slate-400 border-slate-500/35',
+  Inconclusive: 'bg-orange-500/15 text-orange-300 border-orange-400/40'
+};
+
+const OWASP_STATUS_STYLE = {
+  findings_detected: 'border-rose-500/40 bg-rose-500/10 text-rose-300',
+  tested_no_issues_observed: 'border-emerald-500/35 bg-emerald-500/[0.06] text-emerald-300',
+  partially_tested: 'border-amber-500/35 bg-amber-500/[0.06] text-amber-300',
+  inconclusive: 'border-orange-500/35 bg-orange-500/10 text-orange-300',
+  not_tested: 'border-slate-500/30 bg-slate-500/[0.06] text-slate-400'
 };
 
 function downloadMarkdown(filename, content) {
@@ -395,14 +403,14 @@ export function HunterXPipelineView() {
           {/* TAB 1: OVERVIEW & AI RISK CHAINS */}
           {activeTab === 'overview' && (
             <div className="space-y-4">
-              {/* KPI Breakdown */}
+              {/* 5-Tier Canonical KPI Breakdown */}
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                 {[
-                  { label: isAr ? 'مؤكدة (Confirmed)' : 'Confirmed', val: run.verification?.counts?.confirmed || 0, cls: 'text-rose-400 border-rose-500/30 bg-rose-500/10' },
-                  { label: isAr ? 'محتملة (Potential)' : 'Potential', val: run.verification?.counts?.potential || 0, cls: 'text-amber-300 border-amber-500/30 bg-amber-500/10' },
-                  { label: isAr ? 'مراجعة يدوية' : 'Manual Review', val: run.verification?.counts?.needsManualReview || 0, cls: 'text-orange-300 border-orange-500/30 bg-orange-500/10' },
-                  { label: isAr ? 'معلوماتية' : 'Informational', val: run.verification?.counts?.informational || 0, cls: 'text-sky-300 border-sky-500/30 bg-sky-500/10' },
-                  { label: isAr ? 'إيجابية كاذبة (Soft-404)' : 'Filtered FP', val: run.verification?.counts?.falsePositive || 0, cls: 'text-slate-400 border-slate-500/30 bg-slate-500/10' }
+                  { label: isAr ? 'ثغرة مؤكدة (Confirmed)' : 'Confirmed Vulnerability', val: run.verification?.counts?.confirmed || 0, cls: 'text-rose-400 border-rose-500/30 bg-rose-500/10' },
+                  { label: isAr ? 'ثغرة محتملة (Potential)' : 'Potential Vulnerability', val: run.verification?.counts?.potential || 0, cls: 'text-amber-300 border-amber-500/30 bg-amber-500/10' },
+                  { label: isAr ? 'معلوماتية (Informational)' : 'Informational', val: run.verification?.counts?.informational || 0, cls: 'text-sky-300 border-sky-500/30 bg-sky-500/10' },
+                  { label: isAr ? 'غير حاسم (Inconclusive)' : 'Inconclusive', val: run.verification?.counts?.inconclusive || 0, cls: 'text-orange-300 border-orange-500/30 bg-orange-500/10' },
+                  { label: isAr ? 'إيجابية كاذبة (FP)' : 'False Positive', val: run.verification?.counts?.falsePositive || 0, cls: 'text-slate-400 border-slate-500/30 bg-slate-500/10' }
                 ].map((k, idx) => (
                   <div key={idx} className={`rounded-2xl border p-3.5 text-center ${k.cls}`}>
                     <div className="font-display text-2xl font-black">{k.val}</div>
@@ -410,6 +418,35 @@ export function HunterXPipelineView() {
                   </div>
                 ))}
               </div>
+
+              {/* Honest OWASP Top 10 (2021) Coverage Transparency Matrix */}
+              {(run.verification?.owaspMatrix || []).length > 0 && (
+                <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/95 dark:bg-[#071019] p-4 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-[#38D9FF] flex items-center gap-1.5">
+                      <Layers className="w-4 h-4" />
+                      <span>{isAr ? 'شفافية تغطية OWASP Top 10 (المختبَر مقابل غير المختبَر)' : 'OWASP Top 10 Coverage Transparency (Tested vs Not Tested)'}</span>
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-500">
+                      {isAr ? 'عدم ظهور نتيجة لا يثبت خلو الفئات غير المختبرة' : 'No finding ≠ vulnerability-free in untested categories'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+                    {run.verification.owaspMatrix.map((o) => (
+                      <div key={o.id} className={`rounded-xl border p-2.5 text-[11px] space-y-1 ${OWASP_STATUS_STYLE[o.status] || OWASP_STATUS_STYLE.not_tested}`}>
+                        <div className="flex items-center justify-between font-mono text-[10px] font-bold">
+                          <span>{o.id}</span>
+                          <span>{o.status.replace(/_/g, ' ')}</span>
+                        </div>
+                        <div className="font-semibold text-slate-900 dark:text-white truncate">{isAr ? o.nameAr : o.nameEn}</div>
+                        <div className="text-[10px] text-slate-600 dark:text-slate-300">
+                          {isAr ? `مُنفّذ: ${o.testsExecuted?.length || 0} • غير منفّذ: ${o.testsNotExecuted?.length || 0}` : `Tested: ${o.testsExecuted?.length || 0} • Untested: ${o.testsNotExecuted?.length || 0}`}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* AI Executive Narrative + Risk Chains */}
               <div className="rounded-2xl border border-[#38D9FF]/25 bg-white/95 dark:bg-[#071019] p-5 space-y-3">
@@ -540,7 +577,7 @@ export function HunterXPipelineView() {
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 <Filter className="w-3.5 h-3.5 text-[#38D9FF]" />
-                {['ALL', 'Confirmed', 'Potential', 'Needs Manual Review', 'Informational', 'False Positive'].map((cls) => (
+                {['ALL', 'Confirmed Vulnerability', 'Potential Vulnerability', 'Informational', 'Inconclusive', 'False Positive'].map((cls) => (
                   <button
                     key={cls}
                     type="button"
@@ -580,11 +617,16 @@ export function HunterXPipelineView() {
                       </div>
                     </div>
 
-                    <div className="rounded-xl bg-slate-950 border border-white/10 p-3 font-mono text-[11px] text-cyan-200 overflow-x-auto whitespace-pre-wrap" dir="ltr">
-                      <div className="text-[10px] text-slate-400 mb-1">
+                    <div className="rounded-xl bg-slate-950 border border-white/10 p-3 font-mono text-[11px] text-cyan-200 overflow-x-auto whitespace-pre-wrap space-y-1.5" dir="ltr">
+                      <div className="text-[10px] text-slate-400">
                         Source: {f.evidenceSource} • Collected At (UTC): {f.collectedAt}
+                        {f.structuredEvidence?.request ? ` • ${f.structuredEvidence.request.method} ${f.structuredEvidence.request.url}` : ''}
+                        {f.structuredEvidence?.response?.status ? ` → HTTP ${f.structuredEvidence.response.status}` : ''}
                       </div>
-                      {f.evidence}
+                      {f.detectionReason && (
+                        <div className="text-[10px] text-amber-300">Reason: {f.detectionReason}</div>
+                      )}
+                      <div>{f.evidence}</div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
