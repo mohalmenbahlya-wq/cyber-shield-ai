@@ -94,7 +94,7 @@ export function LiquidChromeHero({ lang = 'ar' }) {
   const bannerText = isAr ? sovereignConfig?.bannerTextAr : (sovereignConfig?.bannerTextEn || sovereignConfig?.bannerTextAr);
 
   const leftGlowRgba = alertLevel === 'critical' ? 'rgba(255,42,75,0.22)' : alertLevel === 'elevated' ? 'rgba(245,158,11,0.18)' : 'rgba(0,210,255,0.16)';
-  const rightGlowRgba = alertLevel === 'critical' ? 'rgba(255,42,75,0.22)' : 'rgba(255,42,75,0.16)';
+  const rightGlowRgba = alertLevel === 'critical' ? 'rgba(255,42,75,0.22)' : 'rgba(255,94,26,0.16)';
 
   return (
     <section
@@ -202,10 +202,10 @@ export function LiquidChromeHero({ lang = 'ar' }) {
                 onClick={handleStealthShieldTap}
                 className="chrome-shield-float relative z-10 w-[260px] h-[260px] sm:w-[345px] sm:h-[345px] lg:w-[435px] lg:h-[435px] flex items-center justify-center shrink-0 select-none"
               >
-                {/* Calm Harmonized Blue & Red Ambient Halo Behind Shield */}
+                {/* Calm Harmonized Blue & Orange Ambient Halo Behind Shield */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-4 rounded-full bg-[radial-gradient(circle_at_28%_48%,rgba(0,210,255,0.24),transparent_56%),radial-gradient(circle_at_72%_48%,rgba(255,42,75,0.24),transparent_56%)] blur-2xl"
+                  className="pointer-events-none absolute inset-4 rounded-full bg-[radial-gradient(circle_at_28%_48%,rgba(0,210,255,0.24),transparent_56%),radial-gradient(circle_at_72%_48%,rgba(255,94,26,0.24),transparent_56%)] blur-2xl"
                 />
 
                 {/* Sculpted World-Map Blue-Steel Shield with Steady Fixed Blue (Left) & Crimson Red (Right) Rim */}
@@ -232,10 +232,10 @@ export function LiquidChromeHero({ lang = 'ar' }) {
                       <stop offset="50%" stopColor={alertLevel === 'critical' ? '#ff2a4b' : '#00d2ff'} />
                       <stop offset="100%" stopColor={alertLevel === 'critical' ? '#b91c1c' : '#0284c7'} />
                     </linearGradient>
-                    <linearGradient id="staticRedRim" x1="0%" y1="0%" x2="0%" y2="100%">
-                      <stop offset="0%" stopColor="#fda4af" />
-                      <stop offset="50%" stopColor="#ff2a4b" />
-                      <stop offset="100%" stopColor="#b91c1c" />
+                    <linearGradient id="staticOrangeRim" x1="0%" y1="0%" x2="0%" y2="100%">
+                      <stop offset="0%" stopColor="#fed7aa" />
+                      <stop offset="50%" stopColor="#ff5e1a" />
+                      <stop offset="100%" stopColor="#c2410c" />
                     </linearGradient>
                     <clipPath id="cyberShieldClip">
                       <path d="M210 22 L366 78 V218 C366 322 298 398 210 436 C122 398 54 322 54 218 V78 Z" />
@@ -281,12 +281,12 @@ export function LiquidChromeHero({ lang = 'ar' }) {
                     strokeLinejoin="round"
                   />
 
-                  {/* FIXED STATIC CRIMSON RED OUTLINE — Right Half */}
+                  {/* FIXED STATIC NEON ORANGE OUTLINE — Right Half */}
                   <path
                     d="M210 14 L374 72 V220 C374 328 302 406 210 446"
                     fill="none"
-                    stroke="#ff2a4b"
-                    strokeOpacity="0.22"
+                    stroke="#ff5e1a"
+                    strokeOpacity="0.24"
                     strokeWidth="8"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -294,7 +294,7 @@ export function LiquidChromeHero({ lang = 'ar' }) {
                   <path
                     d="M210 14 L374 72 V220 C374 328 302 406 210 446"
                     fill="none"
-                    stroke="url(#staticRedRim)"
+                    stroke="url(#staticOrangeRim)"
                     strokeWidth="2.8"
                     strokeLinecap="round"
                     strokeLinejoin="round"
