@@ -77,14 +77,14 @@ function buildMapAndArcs(dpr) {
   const ctx = off.getContext('2d');
   ctx.scale(dpr, dpr);
 
-  // Soft dual ambient glow behind center & continents (transparent edges)
-  const ambLeft = ctx.createRadialGradient(VW * 0.36, VH * 0.46, 20, VW * 0.36, VH * 0.46, 380);
+  // Soft dual ambient glow behind center & continents (strictly inside bounds so zero edge clipping)
+  const ambLeft = ctx.createRadialGradient(VW * 0.36, VH * 0.48, 16, VW * 0.36, VH * 0.48, 240);
   ambLeft.addColorStop(0, 'rgba(0, 210, 255, 0.14)');
   ambLeft.addColorStop(1, 'rgba(0, 210, 255, 0)');
   ctx.fillStyle = ambLeft;
   ctx.fillRect(0, 0, VW, VH);
 
-  const ambRight = ctx.createRadialGradient(VW * 0.66, VH * 0.50, 20, VW * 0.66, VH * 0.50, 380);
+  const ambRight = ctx.createRadialGradient(VW * 0.66, VH * 0.48, 16, VW * 0.66, VH * 0.48, 240);
   ambRight.addColorStop(0, 'rgba(255, 94, 26, 0.13)');
   ambRight.addColorStop(1, 'rgba(255, 94, 26, 0)');
   ctx.fillStyle = ambRight;
@@ -93,8 +93,8 @@ function buildMapAndArcs(dpr) {
   // Subtle metallic coastline vector trace for sharp continent silhouettes
   const coastPath = geoPath(projection, ctx);
   ctx.save();
-  ctx.strokeStyle = 'rgba(86, 178, 224, 0.15)';
-  ctx.lineWidth = 0.85;
+  ctx.strokeStyle = 'rgba(86, 178, 224, 0.22)';
+  ctx.lineWidth = 0.95;
   ctx.beginPath();
   coastPath(landOnly);
   ctx.stroke();
@@ -112,14 +112,13 @@ function buildMapAndArcs(dpr) {
       const idx = (y * VW + sx) * 4 + 3;
       if (maskData[idx] > 100) {
         const distNorm = Math.min(1, Math.hypot((sx - cx) / (VW * 0.52), (y - cy) / (VH * 0.55)));
-        const edgeFade = Math.max(0.28, 1 - distNorm * 0.52);
-        // Subtle cyan sheen on left/center continents, warm slate-cyan across globe
+        const edgeFade = Math.max(0.36, 1 - distNorm * 0.44);
         const isWarmHint = sx > VW * 0.62 && y > VH * 0.45;
         ctx.fillStyle = isWarmHint
-          ? `rgba(148, 186, 212, ${(0.44 * edgeFade).toFixed(3)})`
-          : `rgba(116, 198, 236, ${(0.56 * edgeFade).toFixed(3)})`;
+          ? `rgba(170, 206, 232, ${(0.56 * edgeFade).toFixed(3)})`
+          : `rgba(128, 212, 248, ${(0.68 * edgeFade).toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(sx, y, 1.45, 0, Math.PI * 2);
+        ctx.arc(sx, y, 1.6, 0, Math.PI * 2);
         ctx.fill();
       }
     }
