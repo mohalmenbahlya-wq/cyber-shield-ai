@@ -469,7 +469,23 @@ export function sanitizeAgentTelemetry(raw = {}) {
   const ramFreePct = ramTotalBytes > 0 ? Math.max(0, Math.round(((ramTotalBytes - ramUsedBytes) / ramTotalBytes) * 100)) : 0;
 
   const wan1 = raw.wan1 || {};
-  const wan2 = raw.wan2 || {};
+  const rawWan2 = raw.wan2 || {};
+  const rawIfacesList = Array.isArray(raw.interfaces) ? raw.interfaces : [];
+  // If an older RouterOS script still sent wan2="ether2", automatically map wan2 to the real "ether3" interface!
+  const ether3Iface = rawIfacesList.find((i) => i && /^ether3$/i.test(String(i.name || '').trim())) || null;
+  const wan2 = isExcludedInterface(rawWan2.name) && ether3Iface
+    ? {
+        name: 'ether3',
+        up: ether3Iface.running === true || String(ether3Iface.running).toLowerCase() === 'true',
+        rxBytes: ether3Iface.rxBytes,
+        txBytes: ether3Iface.txBytes,
+        rxBps: ether3Iface.rxBps,
+        txBps: ether3Iface.txBps,
+        capacityBps: rawWan2.capacityBps,
+        pingMs: rawWan2.pingMs,
+        lossPct: rawWan2.lossPct
+      }
+    : rawWan2;
   const wan1Name = isExcludedInterface(wan1.name) ? 'ether1' : String(wan1.name || 'ether1').slice(0, 32);
   const wan2Name = isExcludedInterface(wan2.name) ? 'ether3' : String(wan2.name || 'ether3').slice(0, 32);
   const wan1Up = wan1.up === true || String(wan1.up).toLowerCase() === 'true';

@@ -133,9 +133,8 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
       :set w1TxBps ($m1->"tx-bits-per-second")
     } on-error={}
     :do {
-      :local p1 [/ping 1.1.1.1 interface=$wan1Name count=4 interval=200ms as-value]
-      :local rx1 [:len $p1]
-      :set w1Loss (((4 - $rx1) * 100) / 4)
+      :local rx1 [/ping 1.1.1.1 interface=$wan1Name count=3 interval=200ms]
+      :set w1Loss (((3 - $rx1) * 100) / 3)
       :if ($rx1 > 0) do={ :set w1Ping 18 }
     } on-error={ :set w1Loss 100 }
   }
@@ -159,9 +158,8 @@ function buildRouterOsScript({ endpointUrl, routerId, wan1, wan2, wan1CapMbps, w
       :set w2TxBps ($m2->"tx-bits-per-second")
     } on-error={}
     :do {
-      :local p2 [/ping 8.8.8.8 interface=$wan2Name count=4 interval=200ms as-value]
-      :local rx2 [:len $p2]
-      :set w2Loss (((4 - $rx2) * 100) / 4)
+      :local rx2 [/ping 8.8.8.8 interface=$wan2Name count=3 interval=200ms]
+      :set w2Loss (((3 - $rx2) * 100) / 3)
       :if ($rx2 > 0) do={ :set w2Ping 24 }
     } on-error={ :set w2Loss 100 }
   }

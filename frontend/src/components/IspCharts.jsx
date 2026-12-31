@@ -64,7 +64,9 @@ export function MikroTikRackHeroCard({
     {
       name: w1Name,
       sub: 'WAN 1',
-      rateBps: connected ? (telemetry?.wan1RxBps || 0) : 0,
+      rateBps: connected ? Math.max(telemetry?.wan1RxBps || 0, telemetry?.wan1TxBps || 0) : 0,
+      rxBps: connected ? (telemetry?.wan1RxBps || 0) : 0,
+      txBps: connected ? (telemetry?.wan1TxBps || 0) : 0,
       up: connected ? Boolean(telemetry?.wan1Up) : false,
       pingMs: telemetry?.wan1PingMs,
       lossPct: telemetry?.wan1LossPct,
@@ -73,7 +75,9 @@ export function MikroTikRackHeroCard({
     {
       name: w2Name,
       sub: 'WAN 2',
-      rateBps: connected ? (telemetry?.wan2RxBps || 0) : 0,
+      rateBps: connected ? Math.max(telemetry?.wan2RxBps || 0, telemetry?.wan2TxBps || 0) : 0,
+      rxBps: connected ? (telemetry?.wan2RxBps || 0) : 0,
+      txBps: connected ? (telemetry?.wan2TxBps || 0) : 0,
       up: connected ? Boolean(telemetry?.wan2Up) : false,
       pingMs: telemetry?.wan2PingMs,
       lossPct: telemetry?.wan2LossPct,
@@ -502,11 +506,11 @@ export function DualWanPeaksAndBalanceCard({
             </span>
           </div>
           <div dir="ltr" className="font-exo font-black text-2xl sm:text-3xl text-white">
-            {p.wan1PeakRxBps > 0 ? formatBps(p.wan1PeakRxBps) : '—'}
+            {Math.max(p.wan1PeakRxBps || 0, p.wan1PeakTxBps || 0) > 0 ? formatBps(Math.max(p.wan1PeakRxBps || 0, p.wan1PeakTxBps || 0)) : '—'}
           </div>
           <div dir="ltr" className="flex items-center justify-between text-[11px] font-mono text-slate-400">
-            <span>↓ Now: <strong className="text-emerald-300">{connected ? formatBps(telemetry?.wan1RxBps || 0) : '—'}</strong></span>
-            <span>↑ Peak TX: <strong className="text-[#38D9FF]">{p.wan1PeakTxBps > 0 ? formatBps(p.wan1PeakTxBps) : '—'}</strong></span>
+            <span>↓ RX: <strong className="text-emerald-300">{connected ? formatBps(telemetry?.wan1RxBps || 0) : '—'}</strong></span>
+            <span>↑ TX: <strong className="text-[#38D9FF]">{connected ? formatBps(telemetry?.wan1TxBps || 0) : '—'}</strong></span>
           </div>
         </div>
 
@@ -519,11 +523,11 @@ export function DualWanPeaksAndBalanceCard({
             </span>
           </div>
           <div dir="ltr" className="font-exo font-black text-2xl sm:text-3xl text-white">
-            {p.wan2PeakRxBps > 0 ? formatBps(p.wan2PeakRxBps) : '—'}
+            {Math.max(p.wan2PeakRxBps || 0, p.wan2PeakTxBps || 0) > 0 ? formatBps(Math.max(p.wan2PeakRxBps || 0, p.wan2PeakTxBps || 0)) : '—'}
           </div>
           <div dir="ltr" className="flex items-center justify-between text-[11px] font-mono text-slate-400">
-            <span>↓ Now: <strong className="text-emerald-300">{connected ? formatBps(telemetry?.wan2RxBps || 0) : '—'}</strong></span>
-            <span>↑ Peak TX: <strong className="text-[#38D9FF]">{p.wan2PeakTxBps > 0 ? formatBps(p.wan2PeakTxBps) : '—'}</strong></span>
+            <span>↓ RX: <strong className="text-emerald-300">{connected ? formatBps(telemetry?.wan2RxBps || 0) : '—'}</strong></span>
+            <span>↑ TX: <strong className="text-[#38D9FF]">{connected ? formatBps(telemetry?.wan2TxBps || 0) : '—'}</strong></span>
           </div>
         </div>
 
