@@ -20,7 +20,7 @@ import {
   addOfficialSource,
   deleteOfficialSource
 } from '../services/iraqIntegrityDb.js';
-import { runOfficialPublicCollector } from '../services/iraqIntegrityCollector.js';
+import { runOfficialPublicCollector, ensureDirectoryBootstrapped } from '../services/iraqIntegrityCollector.js';
 import { analyzeOfficialWithIntegrityAi } from '../services/iraqIntegrityAi.js';
 
 const router = express.Router();
@@ -31,6 +31,7 @@ const router = express.Router();
 
 router.get('/meta', async (_req, res) => {
   try {
+    await ensureDirectoryBootstrapped();
     const stats = await getDirectoryStats();
     return res.json({
       ok: true,
@@ -50,6 +51,7 @@ router.get('/meta', async (_req, res) => {
 
 router.get('/officials', async (req, res) => {
   try {
+    await ensureDirectoryBootstrapped();
     const officials = await listOfficials({
       q: String(req.query.q || ''),
       category: String(req.query.category || ''),
@@ -250,7 +252,7 @@ router.post('/admin/collect', requireAdminAuth, async (req, res) => {
   try {
     const scopes = Array.isArray(req.body?.scopes) && req.body.scopes.length
       ? req.body.scopes
-      : ['presidents', 'prime_ministers', 'mps'];
+      : ['presidents', 'prime_ministers', 'deputy_pms', 'ministers', 'mps', 'governors'];
     const reviewStatus = req.body?.reviewStatus === 'published' ? 'published' : 'pending_review';
     const report = await runOfficialPublicCollector({ scopes, reviewStatus });
     return res.json({ ok: true, report });
