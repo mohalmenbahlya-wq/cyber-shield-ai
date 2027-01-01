@@ -443,6 +443,23 @@ export function AppShell() {
 
         {/* Page Body */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto flex flex-col">
+          {/* Unified Prominent Sequential Back Bar (Always visible on Mobile & Desktop inside every tool/page) */}
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                playLuxuryToggleTone();
+                goBack();
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl text-xs sm:text-sm font-extrabold border border-cyan-500/45 dark:border-cyan-400/40 bg-gradient-to-r from-cyan-500/15 via-blue-600/15 to-purple-600/15 hover:from-cyan-500/25 hover:to-purple-600/25 text-blue-700 dark:text-cyan-200 shadow-sm transition-all"
+            >
+              <BackArrowIcon className="w-4 h-4 shrink-0" />
+              <span>
+                {lang === 'ar' ? `رجوع إلى ${previousLabel}` : `Back to ${previousLabel}`}
+              </span>
+            </button>
+          </div>
+
           <div key={location.pathname} className="flex-1 page-enter-luxury">
             {currentToolBlocked ? (
               <div className="rounded-3xl border border-amber-400/35 bg-[#070B1E]/95 p-8 text-center space-y-4">
