@@ -87,6 +87,12 @@ import {
   runIncidentAssistant
 } from '../services/securityTools.js';
 import {
+  PHISHING_SCAN_STAGES,
+  runAdvancedPhishingAnalysis,
+  checkPhishingRateLimit,
+  listPhishingScanHistory
+} from '../services/phishing/phishingEngine.js';
+import {
   getAiProvidersStatus,
   runCyberShieldAiChat,
   checkAiRateLimit,
@@ -969,21 +975,92 @@ router.post('/iraq-cti/sync', requireAdminAuth, async (_req, res) => {
   }
 });
 
-// 1. Phishing URL Analyzer
-router.post('/tools/phishing-url', async (req, res) => {
+// 1. Advanced Phishing Intelligence Engine (Standard JSON + Real 8-Stage SSE + History)
+router.get('/tools/phishing-url/stages', (_req, res) => {
+  return res.json({ ok: true, stages: PHISHING_SCAN_STAGES });
+});
+
+router.get('/tools/phishing-url/history', async (req, res) => {
   try {
-    const result = await analyzePhishingUrl(req.body?.url);
+    const history = await listPhishingScanHistory(req.query?.limit || 15);
+    return res.json({ ok: true, history });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+router.post('/tools/phishing-url', async (req, res) => {
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const limit = checkPhishingRateLimit(clientIp);
+  if (!limit.ok) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    return res.status(429).json({ error: `Rate limit exceeded. Try again in ${limit.retryAfterSeconds}s.` });
+  }
+  try {
+    const result = await analyzePhishingUrl(req.body?.url, {
+      forceRefresh: Boolean(req.body?.forceRefresh)
+    });
     recordLiveActivity({
-      moduleEn: 'Phishing URL Analyzer',
-      moduleAr: 'محلل روابط التصيد',
+      moduleEn: 'Phishing Intelligence Engine',
+      moduleAr: 'محرك استخبارات التصيّد',
       route: '/app/phishing-analyzer',
       target: result.hostname || result.defangedUrl,
-      status: `${String(result.riskLevel || 'low').toUpperCase()} (${result.indicatorCount} flags)`,
-      severity: result.riskLevel === 'high' ? 'high' : result.riskLevel === 'medium' ? 'medium' : 'low'
+      status: `${result.riskScore}/100 ${String(result.riskTier || result.riskLevel || 'low').toUpperCase()} (${result.indicatorCount} flags)`,
+      severity: result.riskScore >= 60 ? 'high' : result.riskScore >= 40 ? 'medium' : 'low'
     });
     return res.json(result);
   } catch (err) {
     return res.status(err.statusCode || 502).json({ error: err.message || 'Phishing URL analysis failed.' });
+  }
+});
+
+router.post('/tools/phishing-url/stream', async (req, res) => {
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const limit = checkPhishingRateLimit(clientIp);
+  if (!limit.ok) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    return res.status(429).json({ error: `Rate limit exceeded. Try again in ${limit.retryAfterSeconds}s.` });
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+
+  let closed = false;
+  const sendEvent = (eventName, payload) => {
+    if (closed || res.writableEnded) return;
+    res.write(`event: ${eventName}\n`);
+    res.write(`data: ${JSON.stringify(payload)}\n\n`);
+  };
+
+  res.on('close', () => {
+    if (!res.writableFinished) closed = true;
+  });
+
+  try {
+    const result = await runAdvancedPhishingAnalysis(req.body?.url, {
+      forceRefresh: Boolean(req.body?.forceRefresh),
+      onProgress: (stageUpdate) => sendEvent('stage', stageUpdate)
+    });
+    recordLiveActivity({
+      moduleEn: 'Phishing Intelligence Engine',
+      moduleAr: 'محرك استخبارات التصيّد',
+      route: '/app/phishing-analyzer',
+      target: result.hostname || result.defangedUrl,
+      status: `${result.riskScore}/100 ${String(result.riskTier || 'low').toUpperCase()} (${result.indicatorCount} flags)`,
+      severity: result.riskScore >= 60 ? 'high' : result.riskScore >= 40 ? 'medium' : 'low'
+    });
+    sendEvent('complete', result);
+    res.end();
+  } catch (err) {
+    if (!closed && !res.writableEnded) {
+      sendEvent('scan_error', {
+        statusCode: err.statusCode || 502,
+        error: err.message || 'Phishing URL analysis failed.'
+      });
+      res.end();
+    }
   }
 });
 
