@@ -36,13 +36,28 @@ function getModuleCategory(svc) {
   return 'response';
 }
 
+let cachedDashboardData = null;
+
 export function DashboardPage() {
   const { lang, t, isRTL, controlPlane, isModuleHiddenForVisitor } = useApp();
   const dashboardPlugins = (controlPlane?.plugins || []).filter(
     (p) => p.enabled !== false && p.placement === 'dashboard'
   );
-  const [data, setData] = useState(null);
-  const [moduleFilter, setModuleFilter] = useState('all');
+  const [data, setData] = useState(() => cachedDashboardData);
+  const [moduleFilter, setModuleFilter] = useState(() => {
+    try {
+      return sessionStorage.getItem('cs_dashboard_module_filter') || 'all';
+    } catch {
+      return 'all';
+    }
+  });
+
+  const handleSelectModuleFilter = (nextFilter) => {
+    setModuleFilter(nextFilter);
+    try {
+      sessionStorage.setItem('cs_dashboard_module_filter', nextFilter);
+    } catch {}
+  };
   const [showActivityConsole, setShowActivityConsole] = useState(false);
   const [activeConsoleTab, setActiveConsoleTab] = useState('scans'); // 'scans' | 'threats' | 'ai'
 
@@ -54,7 +69,10 @@ export function DashboardPage() {
 
   useEffect(() => {
     apiGet('/dashboard')
-      .then((res) => setData(res))
+      .then((res) => {
+        cachedDashboardData = res;
+        setData(res);
+      })
       .catch(() => {});
   }, []);
 
@@ -159,7 +177,7 @@ export function DashboardPage() {
                 <button
                   key={key}
                   type="button"
-                  onClick={() => setModuleFilter(key)}
+                  onClick={() => handleSelectModuleFilter(key)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
                     active
                       ? 'border-cyan-400/60 bg-cyan-500/15 text-blue-700 dark:text-cyan-200'

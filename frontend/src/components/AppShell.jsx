@@ -27,7 +27,9 @@ import {
   Sparkles,
   Puzzle,
   Crown,
-  ShieldAlert
+  ShieldAlert,
+  ArrowLeft,
+  ArrowRight
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { AcademicLogos } from './AcademicLogos';
@@ -37,6 +39,7 @@ import { CameraModal } from './CameraModal';
 import { ScrollProgressAndTop, UiSoundToggleButton } from './LuxuryChrome';
 import { playLuxuryToggleTone } from '../utils/luxuryUiSound';
 import { useApp } from '../context/AppContext';
+import { useSmartNavigation } from '../context/NavigationContext';
 import { apiGet } from '../utils/api';
 
 export function AppShell() {
@@ -78,6 +81,15 @@ export function AppShell() {
   });
   const navigate = useNavigate();
   const location = useLocation();
+  const { goBack, canGoBack, previousEntry, getRouteLabel } = useSmartNavigation();
+  const BackArrowIcon = lang === 'ar' ? ArrowRight : ArrowLeft;
+  const previousLabel = canGoBack && previousEntry
+    ? getRouteLabel(previousEntry.pathname, lang)
+    : location.pathname.startsWith('/app/lab/')
+      ? (lang === 'ar' ? 'المختبر المستقل' : 'Security Lab')
+      : location.pathname === '/app'
+        ? (lang === 'ar' ? 'الرئيسية' : 'Home')
+        : (lang === 'ar' ? 'لوحة القيادة' : 'Dashboard');
   const hideFloatingChat = location.pathname === '/app/ai-analyst';
 
   useEffect(() => {
@@ -315,6 +327,27 @@ export function AppShell() {
               aria-label="Open navigation"
             >
               <Menu className="w-5 h-5" />
+            </button>
+
+            {/* Unified Sequential Back Button (Returns to exact previous page + saved scroll position) */}
+            <button
+              type="button"
+              onClick={() => {
+                playLuxuryToggleTone();
+                goBack();
+              }}
+              title={
+                lang === 'ar'
+                  ? `رجوع إلى ${previousLabel}`
+                  : `Back to ${previousLabel}`
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-cyan-500/40 dark:border-cyan-400/35 bg-cyan-500/10 hover:bg-cyan-500/20 text-blue-700 dark:text-cyan-200 shadow-sm transition-all shrink-0 whitespace-nowrap"
+            >
+              <BackArrowIcon className="w-4 h-4 shrink-0" />
+              <span>{lang === 'ar' ? 'رجوع' : 'Back'}</span>
+              <span className="hidden xl:inline text-[11px] font-normal text-slate-500 dark:text-cyan-300/75">
+                • {previousLabel}
+              </span>
             </button>
 
             <div className="relative hidden sm:flex items-center flex-1 max-w-md">

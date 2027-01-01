@@ -9,7 +9,20 @@ export function CyberShieldLabPage() {
   const isAr = lang === 'ar';
   const ArrowIcon = isRTL ? ArrowLeft : ArrowRight;
 
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState(() => {
+    try {
+      return sessionStorage.getItem('cs_lab_status_filter') || 'all';
+    } catch {
+      return 'all';
+    }
+  });
+
+  const handleStatusFilter = (next) => {
+    setStatusFilter(next);
+    try {
+      sessionStorage.setItem('cs_lab_status_filter', next);
+    } catch {}
+  };
 
   const counts = useMemo(() => {
     const available = CYBER_LAB_TOOLS.filter((t) => t.status === 'available').length;
@@ -54,7 +67,7 @@ export function CyberShieldLabPage() {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setStatusFilter(tab.id)}
+                onClick={() => handleStatusFilter(tab.id)}
                 className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
                   statusFilter === tab.id
                     ? 'bg-white dark:bg-white text-slate-950 shadow-sm'
