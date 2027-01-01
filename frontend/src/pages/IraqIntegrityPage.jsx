@@ -78,6 +78,17 @@ export function IraqIntegrityPage() {
     }
   };
 
+  const clearExpiredAdminSession = () => {
+    try {
+      sessionStorage.removeItem('cs_admin_token');
+    } catch {
+      // ignore
+    }
+    window.dispatchEvent(new Event('cs-admin-auth-change'));
+    setAdminToken('');
+    setAdminMode(false);
+  };
+
   const loadOfficials = async () => {
     setLoading(true);
     setErr('');
@@ -92,12 +103,23 @@ export function IraqIntegrityPage() {
 
       if (adminMode && adminToken) {
         params.set('reviewStatus', reviewFilter);
-        const res = await adminApiRequest(`/admin/officials?${params.toString()}`, { token: adminToken });
-        setOfficials(res.officials || []);
-      } else {
-        const res = await adminApiRequest(`/officials?${params.toString()}`);
-        setOfficials(res.officials || []);
+        try {
+          const res = await adminApiRequest(`/admin/officials?${params.toString()}`, { token: adminToken });
+          setOfficials(res.officials || []);
+          return;
+        } catch (adminEx) {
+          if (/admin authentication|unauthorized|401|expired|invalid/i.test(adminEx.message || '')) {
+            clearExpiredAdminSession();
+            params.delete('reviewStatus');
+            const pubRes = await adminApiRequest(`/officials?${params.toString()}`);
+            setOfficials(pubRes.officials || []);
+            return;
+          }
+          throw adminEx;
+        }
       }
+      const res = await adminApiRequest(`/officials?${params.toString()}`);
+      setOfficials(res.officials || []);
     } catch (ex) {
       setErr(ex.message);
     } finally {
@@ -554,7 +576,9 @@ export function IraqIntegrityPage() {
           officialId={selectedDossierId}
           isAr={isAr}
           isAdmin={isAdmin}
+          adminMode={adminMode}
           adminToken={adminToken}
+          onAuthExpired={clearExpiredAdminSession}
           onClose={() => setSelectedDossierId('')}
           onOpenPortraitUpload={(off) => setPortraitTarget(off)}
           onOpenEdit={(off) => setEditorTarget(off)}

@@ -430,7 +430,9 @@ export function OfficialDossierModal({
   officialId,
   isAr,
   isAdmin,
+  adminMode = false,
   adminToken,
+  onAuthExpired,
   onClose,
   onOpenPortraitUpload,
   onOpenEdit,
@@ -461,8 +463,20 @@ export function OfficialDossierModal({
     setLoading(true);
     setErr('');
     try {
-      const path = isAdmin && adminToken ? `/admin/officials/${encodeURIComponent(officialId)}` : `/officials/${encodeURIComponent(officialId)}`;
-      const res = await adminApiRequest(path, { token: isAdmin ? adminToken : '' });
+      if (isAdmin && adminMode && adminToken) {
+        try {
+          const res = await adminApiRequest(`/admin/officials/${encodeURIComponent(officialId)}`, { token: adminToken });
+          setDossier(res.dossier);
+          return;
+        } catch (adminEx) {
+          if (/admin authentication|unauthorized|401|expired|invalid/i.test(adminEx.message || '')) {
+            onAuthExpired?.();
+          } else {
+            throw adminEx;
+          }
+        }
+      }
+      const res = await adminApiRequest(`/officials/${encodeURIComponent(officialId)}`);
       setDossier(res.dossier);
     } catch (ex) {
       setErr(ex.message);
