@@ -3,8 +3,8 @@ import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 
 const NavigationContext = createContext(null);
 
-const SCROLL_STORAGE_KEY = 'cs_nav_scroll_positions_v1';
-const STACK_STORAGE_KEY = 'cs_nav_history_stack_v1';
+const SCROLL_STORAGE_KEY = 'cs_nav_scroll_positions_v2';
+const STACK_STORAGE_KEY = 'cs_nav_history_stack_v2';
 
 const ROUTE_LABELS = {
   '/': { ar: 'الرئيسية', en: 'Home' },
@@ -39,11 +39,10 @@ function loadScrollMap() {
 
 function persistScrollMap(map) {
   try {
-    // Keep the most recent 80 scroll entries so sessionStorage stays compact
-    const entries = [...map.entries()].slice(-80);
+    const entries = [...map.entries()].slice(-100);
     sessionStorage.setItem(SCROLL_STORAGE_KEY, JSON.stringify(Object.fromEntries(entries)));
   } catch {
-    // ignore quota errors
+    // ignore storage quota errors
   }
 }
 
@@ -62,19 +61,26 @@ function persistStack(stack) {
   try {
     sessionStorage.setItem(STACK_STORAGE_KEY, JSON.stringify(stack.slice(-40)));
   } catch {
-    // ignore quota errors
+    // ignore
   }
 }
 
 function getCurrentScrollY() {
-  return window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
+  return Math.max(
+    0,
+    Math.round(window.scrollY || window.pageYOffset || document.documentElement.scrollTop || document.body.scrollTop || 0)
+  );
 }
 
-function setWindowScrollY(y) {
+function applyInstantScrollY(y) {
   const html = document.documentElement;
   const prevBehavior = html.style.scrollBehavior;
   html.style.scrollBehavior = 'auto';
-  window.scrollTo({ top: y, left: 0, behavior: 'auto' });
+  try {
+    window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+  } catch {
+    window.scrollTo(0, y);
+  }
   html.scrollTop = y;
   document.body.scrollTop = y;
   html.style.scrollBehavior = prevBehavior;
@@ -86,8 +92,10 @@ export function NavigationProvider({ children }) {
   const navigate = useNavigate();
 
   const scrollMapRef = useRef(loadScrollMap());
-  const activeKeyRef = useRef({ key: location.key, pathKey: `${location.pathname}${location.search}` });
-  const userScrolledDuringRestoreRef = useRef(false);
+  const activeRouteRef = useRef({ key: location.key, pathKey: `${location.pathname}${location.search}` });
+  // Blocks scroll listener from overwriting saved positions during route transitions & POP restoration
+  const restoringUntilRef = useRef(0);
+  const userInteractedRef = useRef(false);
 
   const [historyStack, setHistoryStack] = useState(() => {
     const existing = loadStack();
@@ -99,43 +107,66 @@ export function NavigationProvider({ children }) {
     return existing;
   });
 
-  // Disable browser's inconsistent native restoration so our deterministic manager handles both SPA & async data pages
+  const saveCurrentPosition = useCallback((yOverride = null) => {
+    const y = yOverride !== null ? yOverride : getCurrentScrollY();
+    const { key, pathKey } = activeRouteRef.current;
+    if (key) scrollMapRef.current.set(`key:${key}`, y);
+    if (pathKey) scrollMapRef.current.set(`path:${pathKey}`, y);
+    persistScrollMap(scrollMapRef.current);
+  }, []);
+
+  // Use manual browser scroll restoration so our deterministic engine controls POP vs PUSH cleanly
   useEffect(() => {
     if (typeof window !== 'undefined' && 'scrollRestoration' in window.history) {
       window.history.scrollRestoration = 'manual';
     }
   }, []);
 
-  // Continuously record exact scroll position for current history entry + route
+  // Detect genuine user scroll gestures (wheel / touch / keyboard) so we never fight the user
   useEffect(() => {
-    activeKeyRef.current = { key: location.key, pathKey: `${location.pathname}${location.search}` };
+    const markUserInteraction = () => {
+      userInteractedRef.current = true;
+      restoringUntilRef.current = 0;
+    };
+    window.addEventListener('wheel', markUserInteraction, { passive: true });
+    window.addEventListener('touchmove', markUserInteraction, { passive: true });
+    window.addEventListener('keydown', markUserInteraction, { passive: true });
 
+    // Capture exact scroll position on pointerdown (BEFORE React Router changes location!)
+    const onPointerDownCapture = () => {
+      if (Date.now() > restoringUntilRef.current) {
+        saveCurrentPosition();
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDownCapture, { capture: true, passive: true });
+
+    return () => {
+      window.removeEventListener('wheel', markUserInteraction);
+      window.removeEventListener('touchmove', markUserInteraction);
+      window.removeEventListener('keydown', markUserInteraction);
+      window.removeEventListener('pointerdown', onPointerDownCapture, { capture: true });
+    };
+  }, [saveCurrentPosition]);
+
+  // Continuously save real scroll position ONLY when NOT restoring or transitioning
+  useEffect(() => {
     let rafPending = false;
     const onScroll = () => {
-      userScrolledDuringRestoreRef.current = true;
+      if (Date.now() < restoringUntilRef.current) return;
       if (rafPending) return;
       rafPending = true;
       window.requestAnimationFrame(() => {
         rafPending = false;
-        const y = getCurrentScrollY();
-        const { key, pathKey } = activeKeyRef.current;
-        if (key) scrollMapRef.current.set(`key:${key}`, y);
-        scrollMapRef.current.set(`path:${pathKey}`, y);
-        persistScrollMap(scrollMapRef.current);
+        if (Date.now() < restoringUntilRef.current) return;
+        saveCurrentPosition();
       });
     };
 
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       window.removeEventListener('scroll', onScroll);
-      // Capture final scroll position right before leaving this route
-      const y = getCurrentScrollY();
-      const { key, pathKey } = activeKeyRef.current;
-      if (key) scrollMapRef.current.set(`key:${key}`, y);
-      scrollMapRef.current.set(`path:${pathKey}`, y);
-      persistScrollMap(scrollMapRef.current);
     };
-  }, [location.key, location.pathname, location.search]);
+  }, [saveCurrentPosition]);
 
   // Maintain real sequential navigation history stack
   useEffect(() => {
@@ -155,7 +186,6 @@ export function NavigationProvider({ children }) {
           const realIdx = prev.length - 1 - matchIdx;
           next = prev.slice(0, realIdx + 1);
         } else {
-          // Fallback: match by pathname if key wasn't in session stack
           const pathIdx = [...prev].reverse().findIndex((item) => item.pathname === entry.pathname);
           if (pathIdx !== -1) {
             const realIdx = prev.length - 1 - pathIdx;
@@ -165,7 +195,6 @@ export function NavigationProvider({ children }) {
           }
         }
       } else {
-        // REPLACE
         next = prev.length > 0 ? [...prev.slice(0, -1), entry] : [entry];
       }
       persistStack(next);
@@ -173,49 +202,60 @@ export function NavigationProvider({ children }) {
     });
   }, [location.key, location.pathname, location.search, navigationType]);
 
-  // Smart Scroll Restoration:
-  // - POP (Back button / Mobile Back / Browser Back-Forward): restore exact saved scroll position!
-  // - PUSH / REPLACE: scroll to #hash target or top (0, 0).
+  // Deterministic Scroll Restoration on route change (runs BEFORE paint!)
   useLayoutEffect(() => {
+    const nextPathKey = `${location.pathname}${location.search}`;
+    activeRouteRef.current = { key: location.key, pathKey: nextPathKey };
+
     const timers = [];
-    let rafId = null;
+    let rafId1 = null;
+    let rafId2 = null;
 
     if (navigationType === 'POP') {
-      const pathKey = `${location.pathname}${location.search}`;
       const savedByKey = scrollMapRef.current.get(`key:${location.key}`);
-      const savedByPath = scrollMapRef.current.get(`path:${pathKey}`);
-      const targetY = typeof savedByKey === 'number' ? savedByKey : typeof savedByPath === 'number' ? savedByPath : null;
+      const savedByPath = scrollMapRef.current.get(`path:${nextPathKey}`);
+      const targetY =
+        typeof savedByKey === 'number' && savedByKey > 0
+          ? savedByKey
+          : typeof savedByPath === 'number' && savedByPath > 0
+            ? savedByPath
+            : 0;
 
-      if (targetY !== null && targetY > 0) {
-        userScrolledDuringRestoreRef.current = false;
+      if (targetY > 0) {
+        userInteractedRef.current = false;
+        restoringUntilRef.current = Date.now() + 700;
 
-        const attemptRestore = () => {
-          if (userScrolledDuringRestoreRef.current) return;
-          setWindowScrollY(targetY);
-          // Re-reset flag because programmatic scroll triggers scroll event
-          userScrolledDuringRestoreRef.current = false;
+        const restoreNow = () => {
+          if (userInteractedRef.current) return;
+          applyInstantScrollY(targetY);
         };
 
-        attemptRestore();
-        rafId = window.requestAnimationFrame(attemptRestore);
-        // Retry briefly after async content (like Dashboard/Landing cards) finishes rendering
-        for (const delay of [60, 180, 380]) {
+        restoreNow();
+        rafId1 = window.requestAnimationFrame(() => {
+          restoreNow();
+          rafId2 = window.requestAnimationFrame(restoreNow);
+        });
+
+        for (const delay of [60, 160, 320, 550]) {
           timers.push(
             window.setTimeout(() => {
-              if (!userScrolledDuringRestoreRef.current && Math.abs(getCurrentScrollY() - targetY) > 6) {
-                attemptRestore();
+              if (!userInteractedRef.current && Math.abs(getCurrentScrollY() - targetY) > 4) {
+                restoreNow();
               }
             }, delay)
           );
         }
       }
+
       return () => {
-        if (rafId) window.cancelAnimationFrame(rafId);
+        if (rafId1) window.cancelAnimationFrame(rafId1);
+        if (rafId2) window.cancelAnimationFrame(rafId2);
         timers.forEach((t) => window.clearTimeout(t));
       };
     }
 
-    // PUSH or REPLACE: scroll to hash anchor if present, else top (0, 0)
+    // PUSH or REPLACE: guard briefly so programmatic scroll to 0 never overwrites anything
+    restoringUntilRef.current = Date.now() + 180;
     if (location.hash) {
       const target = document.getElementById(location.hash.slice(1));
       if (target) {
@@ -224,11 +264,12 @@ export function NavigationProvider({ children }) {
       }
     }
 
-    setWindowScrollY(0);
-    rafId = window.requestAnimationFrame(() => setWindowScrollY(0));
+    applyInstantScrollY(0);
+    rafId1 = window.requestAnimationFrame(() => applyInstantScrollY(0));
 
     return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
+      if (rafId1) window.cancelAnimationFrame(rafId1);
+      if (rafId2) window.cancelAnimationFrame(rafId2);
       timers.forEach((t) => window.clearTimeout(t));
     };
   }, [location.key, location.pathname, location.search, location.hash, navigationType]);
@@ -256,8 +297,6 @@ export function NavigationProvider({ children }) {
         navigate(-1);
         return;
       }
-      // Direct-link fallback (when no previous history exists):
-      // From a nested lab tool -> /app/cyber-shield-lab; from any /app/* tool -> /app; from /app -> /
       if (fallbackPath) {
         navigate(fallbackPath);
         return;

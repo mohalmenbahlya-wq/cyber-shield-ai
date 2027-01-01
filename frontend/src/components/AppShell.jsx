@@ -401,11 +401,11 @@ export function AppShell() {
               <button
                 type="button"
                 onClick={() => navigate('/')}
-                title={lang === 'ar' ? 'خروج إلى الصفحة الرئيسية' : 'Exit to Landing Page'}
+                title={lang === 'ar' ? 'الذهاب إلى الصفحة الرئيسية' : 'Go to Home Page'}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-300/80 dark:border-white/15 bg-white/80 dark:bg-white/[0.06] hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-950 text-slate-800 dark:text-white transition-colors whitespace-nowrap"
               >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>{lang === 'ar' ? 'خروج' : 'Exit'}</span>
+                <Home className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{lang === 'ar' ? 'الرئيسية' : 'Home'}</span>
               </button>
             )}
           </div>
