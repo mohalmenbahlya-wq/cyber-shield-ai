@@ -40,6 +40,13 @@ const { validateIspCookieToken } = await import('./services/ispAuth.js');
 const { setIspLiveBroadcaster } = await import('./services/ispEngine.js');
 const { setSectorLiveBroadcaster } = await import('./services/ispSectorEngine.js');
 const { setTargetLinksBroadcaster } = await import('./services/targetLinks.js');
+const {
+  recordApiTelemetry,
+  isIpBanned,
+  hydrateEncryptedIntegrationKeys
+} = await import('./services/sovereignControlPlane.js');
+
+hydrateEncryptedIntegrationKeys().catch(() => {});
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
@@ -183,10 +190,27 @@ function hitRateWindow(store, key, max, now = Date.now()) {
 }
 
 app.use('/api', (req, res, next) => {
-  if (req.path === '/health' || req.path === '/isp/ingest' || req.path === '/isp/sectors/ingest') return next();
+  const started = Date.now();
   const clientIp = String(req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress || 'unknown')
     .split(',')[0]
     .trim();
+
+  res.on('finish', () => {
+    recordApiTelemetry({
+      method: req.method,
+      path: `/api${req.path || ''}`,
+      statusCode: res.statusCode,
+      latencyMs: Date.now() - started,
+      ip: clientIp
+    });
+  });
+
+  // Enforce Owner IP Banlist (never blocks /sovereign/auth so Owner cannot be locked out accidentally)
+  if (!req.path.startsWith('/sovereign/auth') && isIpBanned(clientIp)) {
+    return res.status(403).json({ error: 'Access denied by Sovereign Security Policy.' });
+  }
+
+  if (req.path === '/health' || req.path === '/isp/ingest' || req.path === '/isp/sectors/ingest') return next();
   const apiLimit = hitRateWindow(apiRateStore, clientIp, GLOBAL_MAX_API);
   if (!apiLimit.ok) {
     res.setHeader('Retry-After', String(apiLimit.retryAfter));

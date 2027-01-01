@@ -23,7 +23,11 @@ import {
   X,
   Search,
   Home,
-  LogOut
+  LogOut,
+  Sparkles,
+  Puzzle,
+  Crown,
+  ShieldAlert
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { AcademicLogos } from './AcademicLogos';
@@ -36,10 +40,35 @@ import { useApp } from '../context/AppContext';
 import { apiGet } from '../utils/api';
 
 export function AppShell() {
-  const { lang, toggleLang, theme, toggleTheme, t, isModuleHiddenForVisitor } = useApp();
+  const {
+    lang,
+    toggleLang,
+    theme,
+    toggleTheme,
+    t,
+    controlPlane,
+    isAdmin,
+    draftPreview,
+    clearDraftPreview,
+    openSecretGateway,
+    isModuleHiddenForVisitor,
+    isToolDisabledForVisitor,
+    getPageMeta
+  } = useApp();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [apiHealthy, setApiHealthy] = useState(true);
   const [quickFilter, setQuickFilter] = useState('');
+  const stealthTapRef = React.useRef({ count: 0, ts: 0 });
+  const handleUltraStealthTap = () => {
+    const now = Date.now();
+    if (now - stealthTapRef.current.ts > 2000) stealthTapRef.current.count = 0;
+    stealthTapRef.current.ts = now;
+    stealthTapRef.current.count += 1;
+    if (stealthTapRef.current.count >= 5) {
+      stealthTapRef.current.count = 0;
+      openSecretGateway();
+    }
+  };
   const [hasAdminSession, setHasAdminSession] = useState(() => {
     try {
       return Boolean(sessionStorage.getItem('cs_admin_token'));
@@ -91,7 +120,7 @@ export function AppShell() {
       .catch(() => setApiHealthy(false));
   }, []);
 
-  const navItems = [
+  const builtinItems = [
     { id: 'dashboard', to: '/app', label: t.nav.dashboard, icon: LayoutDashboard, end: true, group: 'overview' },
     { id: 'cyber-shield-lab', to: '/app/cyber-shield-lab', label: t.nav.cyberShieldLab || 'Cyber Shield Lab', icon: FlaskConical, group: 'overview' },
     { id: 'osint-engine', to: '/app/osint-engine', label: t.nav.osintEngine || 'OSINT Engine', icon: Radar, group: 'overview' },
@@ -108,7 +137,48 @@ export function AppShell() {
     { id: 'target-links', to: '/app/target-links', label: t.nav.targetLinks, icon: Share2, group: 'modules' },
     { id: 'usb-inspector', to: '/app/usb-inspector', label: t.nav.usbInspector, icon: Usb, group: 'modules' },
     { id: 'iraq-threat-map', to: '/app/iraq-threat-map', label: t.nav.iraqThreatMap, icon: Radar, group: 'modules' }
-  ].filter((item) => item.id === 'dashboard' || !isModuleHiddenForVisitor(item.id));
+  ]
+    .map((item) => {
+      const meta = getPageMeta(item.id);
+      if (!meta) return item;
+      const customLabel = lang === 'ar' ? meta.titleAr : meta.titleEn;
+      return {
+        ...item,
+        label: customLabel || item.label,
+        group: meta.group || item.group,
+        order: meta.order ?? 99,
+        disabled: meta.enabled === false
+      };
+    })
+    .filter((item) => item.id === 'dashboard' || !isModuleHiddenForVisitor(item.id))
+    .sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+
+  const dynamicCustomPageItems = (controlPlane?.customPages || [])
+    .filter((p) => p.visible !== false || (isAdmin && !draftPreview.active))
+    .map((p) => ({
+      id: p.id,
+      to: `/app/p/${p.slug}`,
+      label: lang === 'ar' ? p.titleAr || p.titleEn : p.titleEn || p.titleAr,
+      icon: Sparkles,
+      group: p.group || 'modules',
+      disabled: p.enabled === false
+    }));
+
+  const sidebarPluginItems = (controlPlane?.plugins || [])
+    .filter((plg) => plg.enabled !== false && plg.placement === 'sidebar' && plg.targetUrl)
+    .map((plg) => ({
+      id: plg.id,
+      to: plg.targetUrl.startsWith('/') ? plg.targetUrl : '/app',
+      externalHref: /^https?:\/\//i.test(plg.targetUrl) ? plg.targetUrl : null,
+      label: lang === 'ar' ? plg.nameAr || plg.nameEn : plg.nameEn || plg.nameAr,
+      icon: Puzzle,
+      group: 'modules'
+    }));
+
+  const navItems = [...builtinItems, ...dynamicCustomPageItems, ...sidebarPluginItems];
+
+  const activeModuleId = location.pathname.replace(/^\/app\/?/, '').split('/')[0] || 'dashboard';
+  const currentToolBlocked = activeModuleId !== 'dashboard' && activeModuleId !== 'p' && isToolDisabledForVisitor(activeModuleId);
 
   const filteredItems = quickFilter.trim()
     ? navItems.filter((item) => item.label.toLowerCase().includes(quickFilter.toLowerCase()))
@@ -119,9 +189,23 @@ export function AppShell() {
 
   const renderNavLink = (item) => {
     const Icon = item.icon;
+    if (item.externalHref) {
+      return (
+        <a
+          key={item.id}
+          href={item.externalHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="group flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-white/5 hover:text-blue-600 dark:hover:text-cyan-300"
+        >
+          <Icon className="w-4 h-4 shrink-0 text-purple-400" />
+          <span className="truncate">{item.label}</span>
+        </a>
+      );
+    }
     return (
       <NavLink
-        key={item.to}
+        key={item.id || item.to}
         to={item.to}
         end={item.end}
         onClick={() => setSidebarOpen(false)}
@@ -134,7 +218,10 @@ export function AppShell() {
         }
       >
         <Icon className="w-4 h-4 shrink-0" />
-        <span className="truncate">{item.label}</span>
+        <span className="truncate flex-1">{item.label}</span>
+        {item.disabled && (
+          <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono">OFF</span>
+        )}
       </NavLink>
     );
   };
@@ -189,7 +276,9 @@ export function AppShell() {
             <span className={`w-2 h-2 rounded-full ${apiHealthy ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
             {apiHealthy ? t.nav.systemStatus : (lang === 'ar' ? 'الخادم غير متصل' : 'API Offline')}
           </span>
-          <span className="font-mono">v1.0</span>
+          <span onClick={handleUltraStealthTap} className="font-mono select-none">
+            v1.0
+          </span>
         </div>
       </div>
     </div>
@@ -289,10 +378,54 @@ export function AppShell() {
           </div>
         </header>
 
+        {/* Live Draft Preview Bar (Only visible to Owner during Preview-Before-Publish) */}
+        {draftPreview.active && (
+          <div className="sticky top-16 z-20 px-4 py-2 bg-gradient-to-r from-amber-500/25 via-purple-600/30 to-cyan-500/25 border-b border-amber-400/50 backdrop-blur-xl flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100">
+            <div className="flex items-center gap-2 font-bold">
+              <Crown className="w-4 h-4 text-amber-300 shrink-0" />
+              <span>
+                {lang === 'ar'
+                  ? 'وضع المعاينة الحية قبل النشر — التغييرات تظهر لك فقط ولم تُنشر للزوار بعد'
+                  : 'LIVE DRAFT PREVIEW MODE — Changes are visible only to you and not yet published'}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={openSecretGateway}
+                className="px-3 py-1 rounded-lg bg-amber-400 text-slate-950 font-extrabold hover:brightness-110"
+              >
+                {lang === 'ar' ? 'فتح البوابة للنشر' : 'Open Gateway to Publish'}
+              </button>
+              <button
+                type="button"
+                onClick={clearDraftPreview}
+                className="px-3 py-1 rounded-lg bg-white/10 border border-white/20 text-white hover:bg-white/20"
+              >
+                {lang === 'ar' ? 'إلغاء المعاينة' : 'Exit Preview'}
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Page Body */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto flex flex-col">
           <div key={location.pathname} className="flex-1 page-enter-luxury">
-            <Outlet />
+            {currentToolBlocked ? (
+              <div className="rounded-3xl border border-amber-400/35 bg-[#070B1E]/95 p-8 text-center space-y-4">
+                <ShieldAlert className="w-10 h-10 text-amber-400 mx-auto" />
+                <h2 className="font-display text-2xl font-bold text-white">
+                  {lang === 'ar' ? 'هذه الأداة متوقفة مؤقتاً للصيانة' : 'This Tool is Temporarily Disabled'}
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-300 max-w-md mx-auto">
+                  {lang === 'ar'
+                    ? 'تم إيقاف هذه الوحدة مؤقتاً بواسطة إدارة المنصة. يرجى العودة لاحقاً.'
+                    : 'This security module has been temporarily disabled by the platform owner.'}
+                </p>
+              </div>
+            ) : (
+              <Outlet />
+            )}
           </div>
           <footer className="mt-10 pt-5 border-t border-slate-200/80 dark:border-cyan-400/15 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
             <div className="flex items-center gap-2.5 flex-wrap justify-center sm:justify-start">

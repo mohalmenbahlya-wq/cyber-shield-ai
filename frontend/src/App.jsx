@@ -29,6 +29,7 @@ import { AiAnalystPage } from './pages/AiAnalystPage';
 import { OsintEnginePage } from './pages/OsintEnginePage';
 import { IspCommandCenterPage } from './pages/IspCommandCenterPage';
 import { IraqIntegrityPage } from './pages/IraqIntegrityPage';
+import { DynamicSovereignPage } from './pages/DynamicSovereignPage';
 
 function ScrollToTop() {
   const { pathname, hash } = useLocation();
@@ -108,6 +109,7 @@ export default function App() {
             <Route path="osint-engine" element={<OsintEnginePage />} />
             <Route path="isp-command-center" element={<IspCommandCenterPage />} />
             <Route path="iraq-integrity" element={<IraqIntegrityPage />} />
+            <Route path="p/:slug" element={<DynamicSovereignPage />} />
             <Route path="digital-forensics" element={<Navigate to="/app/file-hash-analyzer" replace />} />
             <Route path="network-security" element={<Navigate to="/app/log-analyzer" replace />} />
             <Route path="router-security" element={<Navigate to="/app/ip-reputation" replace />} />

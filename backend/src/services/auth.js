@@ -30,6 +30,11 @@ function getAuthSecret() {
   return cachedSecret;
 }
 
+function getConfiguredOwnerAccessCode() {
+  const code = process.env.OWNER_ACCESS_CODE || process.env.ADMIN_ACCESS_CODE || process.env.ADMIN_PASSWORD || '';
+  return typeof code === 'string' && code.length > 0 ? code : null;
+}
+
 function getConfiguredAccessCode() {
   const code = process.env.ADMIN_ACCESS_CODE || process.env.ADMIN_PASSWORD || '';
   return typeof code === 'string' && code.length > 0 ? code : null;
@@ -89,22 +94,81 @@ export function getLoginAttemptDelayMs(failures) {
   return Math.min(failures * 350, 2000);
 }
 
-function issueAdminSessionToken() {
-  const username = (process.env.ADMIN_USERNAME || 'admin').trim() || 'admin';
-  const payload = {
-    jti: crypto.randomBytes(16).toString('hex'),
-    sub: username,
-    role: 'admin',
-    iat: Date.now(),
-    exp: Date.now() + 8 * 60 * 60 * 1000 // 8 hours
-  };
+const activeSessions = new Map(); // jti -> { jti, username, role, ip, issuedAt, expiresAt }
+
+export function listActiveAuthSessions() {
+  const now = Date.now();
+  const list = [];
+  for (const [jti, s] of activeSessions.entries()) {
+    if (now >= s.expMs || revokedTokenJtis.has(jti)) {
+      activeSessions.delete(jti);
+      continue;
+    }
+    if (minValidIssuedAtMs > 0 && s.iatMs < minValidIssuedAtMs && (!exemptKillSwitchJti || jti !== exemptKillSwitchJti)) {
+      activeSessions.delete(jti);
+      continue;
+    }
+    list.push({
+      jti: s.jti,
+      username: s.username,
+      role: s.role,
+      ip: s.ip,
+      issuedAt: s.issuedAt,
+      expiresAt: s.expiresAt
+    });
+  }
+  return list.sort((a, b) => (b.issuedAt > a.issuedAt ? 1 : -1));
+}
+
+export function revokeSessionByJti(jti) {
+  const key = String(jti || '').trim();
+  if (!key) return false;
+  const s = activeSessions.get(key);
+  revokedTokenJtis.set(key, s?.expMs || Date.now() + 8 * 60 * 60 * 1000);
+  activeSessions.delete(key);
+  return true;
+}
+
+function issueSessionToken({ role = 'admin', username, clientIp = 'unknown' } = {}) {
+  const sub =
+    username ||
+    (role === 'owner'
+      ? (process.env.OWNER_USERNAME || process.env.ADMIN_USERNAME || 'owner').trim() || 'owner'
+      : (process.env.ADMIN_USERNAME || 'admin').trim() || 'admin');
+  const iat = Date.now();
+  const exp = iat + 8 * 60 * 60 * 1000; // 8 hours
+  const jti = crypto.randomBytes(16).toString('hex');
+  const payload = { jti, sub, role, iat, exp };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const sig = crypto.createHmac('sha256', getAuthSecret()).update(encoded).digest('base64url');
+  activeSessions.set(jti, {
+    jti,
+    username: sub,
+    role,
+    ip: normalizeClientKey(clientIp),
+    iatMs: iat,
+    expMs: exp,
+    issuedAt: new Date(iat).toISOString(),
+    expiresAt: new Date(exp).toISOString()
+  });
   return {
     token: `${encoded}.${sig}`,
-    user: { username, role: 'admin' },
-    expiresAt: new Date(payload.exp).toISOString()
+    jti,
+    user: { username: sub, role },
+    expiresAt: new Date(exp).toISOString()
   };
+}
+
+function issueAdminSessionToken(clientIp = 'unknown') {
+  return issueSessionToken({ role: 'admin', clientIp });
+}
+
+export function issueOwnerSessionToken(clientIp = 'unknown') {
+  return issueSessionToken({ role: 'owner', clientIp });
+}
+
+export function issueScopedSessionToken({ role, username, clientIp = 'unknown' }) {
+  return issueSessionToken({ role, username, clientIp });
 }
 
 export function revokeAllAdminSessionsExcept(keepJti = null) {
@@ -115,6 +179,7 @@ export function revokeAllAdminSessionsExcept(keepJti = null) {
 
 export function resetSessionRevocationForTests() {
   revokedTokenJtis.clear();
+  activeSessions.clear();
   minValidIssuedAtMs = 0;
   exemptKillSwitchJti = null;
 }
@@ -212,7 +277,76 @@ export function authenticateAdminAccessCode({ accessCode, clientIp } = {}) {
   return {
     ok: true,
     statusCode: 200,
-    ...issueAdminSessionToken()
+    ...issueAdminSessionToken(clientKey)
+  };
+}
+
+export function authenticateOwnerAccessCode({ accessCode, clientIp } = {}) {
+  const expectedCode = getConfiguredOwnerAccessCode();
+  if (!expectedCode) {
+    return {
+      ok: false,
+      statusCode: 503,
+      error: 'Owner access code is not configured on the server.',
+      errorAr: 'لم يتم تهيئة رمز المالك (OWNER) على الخادم.'
+    };
+  }
+  const clientKey = normalizeClientKey(clientIp);
+  const now = Date.now();
+  const maxAttempts = getMaxAttempts();
+  const lockoutMs = getLockoutMs();
+  const state = getAttemptState(clientKey, now);
+
+  if (state.lockedUntil && now < state.lockedUntil) {
+    const retryAfterSeconds = Math.max(1, Math.ceil((state.lockedUntil - now) / 1000));
+    return {
+      ok: false,
+      statusCode: 429,
+      locked: true,
+      retryAfterSeconds,
+      attemptsRemaining: 0,
+      error: `Too many failed attempts. Try again in ${retryAfterSeconds}s.`,
+      errorAr: `تم تجاوز الحد المسموح للمحاولات الخاطئة. يرجى الانتظار ${retryAfterSeconds} ثانية.`
+    };
+  }
+
+  const candidate = typeof accessCode === 'string' ? accessCode : '';
+  const isValid = candidate.length > 0 && timingSafeEqualSecret(candidate, expectedCode);
+  if (!isValid) {
+    const failures = state.failures + 1;
+    if (failures >= maxAttempts) {
+      const lockedUntil = now + lockoutMs;
+      loginAttemptsByIp.set(clientKey, { failures, firstAttemptAt: state.firstAttemptAt || now, lockedUntil });
+      const retryAfterSeconds = Math.max(1, Math.ceil(lockoutMs / 1000));
+      return {
+        ok: false,
+        statusCode: 429,
+        locked: true,
+        retryAfterSeconds,
+        attemptsRemaining: 0,
+        delayMs: getLoginAttemptDelayMs(failures),
+        error: `Too many failed attempts. Access locked for ${retryAfterSeconds}s.`,
+        errorAr: `تم حظر الدخول مؤقتاً بسبب تكرار المحاولات الخاطئة (${retryAfterSeconds} ثانية).`
+      };
+    }
+    loginAttemptsByIp.set(clientKey, { failures, firstAttemptAt: state.firstAttemptAt || now, lockedUntil: 0 });
+    const attemptsRemaining = maxAttempts - failures;
+    return {
+      ok: false,
+      statusCode: 401,
+      locked: false,
+      attemptsRemaining,
+      delayMs: getLoginAttemptDelayMs(failures),
+      error: `Invalid Sovereign Owner credentials (${attemptsRemaining} attempts remaining).`,
+      errorAr: `بيانات المالك السيادي غير صحيحة (المحاولات المتبقية: ${attemptsRemaining}).`
+    };
+  }
+
+  loginAttemptsByIp.delete(clientKey);
+  return {
+    ok: true,
+    statusCode: 200,
+    clientKey
   };
 }
 
@@ -230,7 +364,7 @@ export function verifyAdminToken(token) {
 
   try {
     const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
-    if (!payload || payload.role !== 'admin' || Date.now() > Number(payload.exp || 0)) {
+    if (!payload || !['admin', 'owner'].includes(payload.role) || Date.now() > Number(payload.exp || 0)) {
       return null;
     }
     if (payload.jti && revokedTokenJtis.has(payload.jti)) {
@@ -257,5 +391,23 @@ export function requireAdminAuth(req, res, next) {
     return res.status(401).json({ error: 'Admin authentication required.' });
   }
   req.adminUser = user;
+  return next();
+}
+
+export function requireOwnerAuth(req, res, next) {
+  const authHeader = req.headers.authorization || '';
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const user = verifyAdminToken(bearerToken);
+  if (!user) {
+    return res.status(401).json({ error: 'Owner authentication required.', errorAr: 'مصادقة المالك مطلوبة.' });
+  }
+  if (user.role !== 'owner') {
+    return res.status(403).json({
+      error: 'Forbidden: Sovereign Super Admin Gateway is strictly restricted to the platform OWNER.',
+      errorAr: 'ممنوع: البوابة السيادية السرية مخصصة حصراً لحساب المالك (OWNER) ولا يُسمح لأي مدير آخر بالوصول إليها.'
+    });
+  }
+  req.adminUser = user;
+  req.ownerUser = user;
   return next();
 }

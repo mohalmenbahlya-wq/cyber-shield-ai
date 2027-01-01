@@ -10,11 +10,10 @@ import { apiGet } from '../utils/api';
 export function LiquidChromeHero({ lang = 'ar' }) {
   const isAr = lang === 'ar';
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
-  const { sovereignConfig, openSecretGateway, warRoomMode, setWarRoomMode, isModuleHiddenForVisitor } = useApp();
+  const { sovereignConfig, controlPlane, warRoomMode, setWarRoomMode, isModuleHiddenForVisitor } = useApp();
 
   const stageRef = useRef(null);
   const parallaxRef = useRef(null);
-  const tapStateRef = useRef({ count: 0, lastAt: 0 });
 
   const [latencyMs, setLatencyMs] = useState(null);
   const [apiOnline, setApiOnline] = useState(true);
@@ -73,25 +72,12 @@ export function LiquidChromeHero({ lang = 'ar' }) {
     }
   };
 
-  // Stealth 3-tap trigger on Shield/Eagle (zero visible button — opens Sovereign Secret Gateway!)
-  const handleStealthShieldTap = () => {
-    const now = Date.now();
-    if (now - tapStateRef.current.lastAt > 1200) {
-      tapStateRef.current.count = 0;
-    }
-    tapStateRef.current.lastAt = now;
-    tapStateRef.current.count += 1;
-    if (tapStateRef.current.count >= 3) {
-      tapStateRef.current.count = 0;
-      openSecretGateway();
-    }
-  };
-
   const scene = sovereignConfig?.scene || 'worldmap';
   const alertLevel = sovereignConfig?.alertLevel || 'normal';
   const eagleEyePulse = sovereignConfig?.eagleEyePulse !== false;
   const arcSpeed = sovereignConfig?.arcSpeed || 'normal';
   const bannerText = isAr ? sovereignConfig?.bannerTextAr : (sovereignConfig?.bannerTextEn || sovereignConfig?.bannerTextAr);
+  const customHeroBgUrl = controlPlane?.design?.customHeroBgUrl || '';
 
   const leftGlowRgba = alertLevel === 'critical' ? 'rgba(255,42,75,0.22)' : alertLevel === 'elevated' ? 'rgba(245,158,11,0.18)' : 'rgba(0,210,255,0.16)';
   const rightGlowRgba = alertLevel === 'critical' ? 'rgba(255,42,75,0.22)' : 'rgba(255,94,26,0.16)';
@@ -197,9 +183,8 @@ export function LiquidChromeHero({ lang = 'ar' }) {
                 />
               )}
 
-              {/* Layer 2: World-Map Holographic Blue-Steel Shield + Fixed Static Blue/Red Rim + Pulsing Eagle (3 rapid taps opens Stealth Gateway!) */}
+              {/* Layer 2: World-Map Holographic Blue-Steel Shield + Fixed Static Blue/Orange Rim + Pulsing Eagle */}
               <div
-                onClick={handleStealthShieldTap}
                 className="chrome-shield-float relative z-10 w-[260px] h-[260px] sm:w-[345px] sm:h-[345px] lg:w-[435px] lg:h-[435px] flex items-center justify-center shrink-0 select-none"
               >
                 {/* Calm Harmonized Blue & Orange Ambient Halo Behind Shield */}

@@ -37,7 +37,10 @@ function getModuleCategory(svc) {
 }
 
 export function DashboardPage() {
-  const { lang, t, isRTL, isModuleHiddenForVisitor } = useApp();
+  const { lang, t, isRTL, controlPlane, isModuleHiddenForVisitor } = useApp();
+  const dashboardPlugins = (controlPlane?.plugins || []).filter(
+    (p) => p.enabled !== false && p.placement === 'dashboard'
+  );
   const [data, setData] = useState(null);
   const [moduleFilter, setModuleFilter] = useState('all');
   const [showActivityConsole, setShowActivityConsole] = useState(false);
@@ -206,6 +209,56 @@ export function DashboardPage() {
             </GlowingServiceCard>
           ))}
         </div>
+        {/* Dynamic Owner-Created Plugins & Custom Modules (Zero-Code Expansion) */}
+        {dashboardPlugins.length > 0 && (
+          <div className="mt-6 space-y-3">
+            <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-amber-400">
+              <Sparkles className="w-4 h-4" />
+              <span>{lang === 'ar' ? 'الإضافات والوحدات الديناميكية المفعّلة' : 'Active Sovereign Plugins & Dynamic Modules'}</span>
+            </div>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {dashboardPlugins.map((plg) => {
+                const isExternal = /^https?:\/\//i.test(plg.targetUrl || '');
+                const cardInner = (
+                  <div className="h-full rounded-2xl border border-purple-400/35 bg-gradient-to-br from-[#090D24] via-[#100D2B] to-[#081226] p-5 flex flex-col justify-between gap-3 hover:border-amber-400/55 transition shadow-xl">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 font-bold">
+                          {plg.badge || plg.type}
+                        </span>
+                        <span className="text-[10px] text-emerald-400 font-mono">ACTIVE</span>
+                      </div>
+                      <h3 className="font-display font-bold text-base text-white">
+                        {lang === 'ar' ? plg.nameAr || plg.nameEn : plg.nameEn || plg.nameAr}
+                      </h3>
+                      {(plg.descriptionAr || plg.descriptionEn) && (
+                        <p className="text-xs text-slate-300 leading-relaxed">
+                          {lang === 'ar' ? plg.descriptionAr || plg.descriptionEn : plg.descriptionEn || plg.descriptionAr}
+                        </p>
+                      )}
+                    </div>
+                    {plg.targetUrl && (
+                      <div className="pt-2 border-t border-white/10 flex items-center justify-between text-xs font-bold text-cyan-300">
+                        <span>{lang === 'ar' ? 'فتح الإضافة' : 'Launch Module'}</span>
+                        <ArrowIcon className="w-3.5 h-3.5" />
+                      </div>
+                    )}
+                  </div>
+                );
+                if (!plg.targetUrl) return <div key={plg.id}>{cardInner}</div>;
+                return isExternal ? (
+                  <a key={plg.id} href={plg.targetUrl} target="_blank" rel="noopener noreferrer">
+                    {cardInner}
+                  </a>
+                ) : (
+                  <Link key={plg.id} to={plg.targetUrl}>
+                    {cardInner}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Collapsible Unified Operations & Quick-AI Drawer (Eliminates 3 Stacked Noisy Panels!) */}

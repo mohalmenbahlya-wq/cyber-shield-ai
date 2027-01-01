@@ -35,7 +35,18 @@ const fallbackModules = [
 ];
 
 export function LandingPage() {
-  const { lang, toggleLang, theme, toggleTheme, t, isRTL, isModuleHiddenForVisitor } = useApp();
+  const { lang, toggleLang, theme, toggleTheme, t, isRTL, isModuleHiddenForVisitor, openSecretGateway } = useApp();
+  const stealthTapRef = React.useRef({ count: 0, ts: 0 });
+  const handleUltraStealthTap = () => {
+    const now = Date.now();
+    if (now - stealthTapRef.current.ts > 2000) stealthTapRef.current.count = 0;
+    stealthTapRef.current.ts = now;
+    stealthTapRef.current.count += 1;
+    if (stealthTapRef.current.count >= 5) {
+      stealthTapRef.current.count = 0;
+      openSecretGateway();
+    }
+  };
   const [modules, setModules] = useState(fallbackModules);
   const visibleModules = modules.filter((m) => !isModuleHiddenForVisitor(m.id));
   const ArrowIcon = isRTL ? ArrowLeft : ArrowRight;
@@ -221,7 +232,11 @@ export function LandingPage() {
               </a>
             </div>
             <div className="text-xs text-slate-500 dark:text-slate-400">
-              Al-Mustaqbal University &bull; College of Engineering &bull; Cybersecurity Techniques Engineering &bull; &copy; 2026 All Rights Reserved
+              Al-Mustaqbal University &bull; College of Engineering &bull; Cybersecurity Techniques Engineering &bull;{' '}
+              <span onClick={handleUltraStealthTap} className="select-none">
+                &copy; 2026
+              </span>{' '}
+              All Rights Reserved
             </div>
           </div>
           <div className="flex items-center gap-3">
