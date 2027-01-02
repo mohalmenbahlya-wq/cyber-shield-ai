@@ -13,6 +13,7 @@ const ROUTE_LABELS = {
   '/app/osint-engine': { ar: 'محرك OSINT', en: 'OSINT Engine' },
   '/app/isp-command-center': { ar: 'مركز ISP', en: 'ISP Command' },
   '/app/iraq-integrity': { ar: 'دليل النزاهة', en: 'Iraq Integrity' },
+  '/app/civic-intel': { ar: 'الإنذار المبكر (12 وكيلاً)', en: '12-Agent Civic Intel' },
   '/app/ai-analyst': { ar: 'المساعد AI', en: 'AI Brain' },
   '/app/website-scanner': { ar: 'فاحص المواقع', en: 'Website Scanner' },
   '/app/phishing-analyzer': { ar: 'محلل التصيّد', en: 'Phishing Intel' },

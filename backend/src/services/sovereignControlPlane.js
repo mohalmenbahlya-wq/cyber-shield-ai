@@ -34,7 +34,8 @@ export const BUILTIN_PAGES_DEFAULT = [
   { id: 'incident-response', path: '/app/incident-response', group: 'modules', titleAr: 'مساعد الاستجابة للحوادث', titleEn: 'Incident Response Assistant', visible: true, enabled: true, builtin: true, order: 13 },
   { id: 'target-links', path: '/app/target-links', group: 'modules', titleAr: 'مولّد روابط الأجهزة', titleEn: 'Target Link Intelligence', visible: true, enabled: true, builtin: true, order: 14 },
   { id: 'usb-inspector', path: '/app/usb-inspector', group: 'modules', titleAr: 'فاحص أجهزة USB', titleEn: 'USB Device Inspector', visible: true, enabled: true, builtin: true, order: 15 },
-  { id: 'iraq-threat-map', path: '/app/iraq-threat-map', group: 'modules', titleAr: 'خريطة تهديدات العراق', titleEn: 'Iraq Threat Intelligence Map', visible: true, enabled: true, builtin: true, order: 16 }
+  { id: 'iraq-threat-map', path: '/app/iraq-threat-map', group: 'modules', titleAr: 'خريطة تهديدات العراق', titleEn: 'Iraq Threat Intelligence Map', visible: true, enabled: true, builtin: true, order: 16 },
+  { id: 'civic-intel', path: '/app/civic-intel', group: 'overview', titleAr: 'غرفة الاستخبارات والإنذار المبكر (12 وكيلاً)', titleEn: '12-Agent Civic Safety & Intel Orchestrator', visible: true, enabled: true, builtin: true, order: 17 }
 ];
 
 const DEFAULT_DESIGN = {

@@ -138,6 +138,7 @@ export function AppShell() {
     { id: 'osint-engine', to: '/app/osint-engine', label: t.nav.osintEngine || 'OSINT Engine', icon: Radar, group: 'overview' },
     { id: 'isp-command-center', to: '/app/isp-command-center', label: t.nav.ispCommandCenter || 'ISP Command Center', icon: Server, group: 'overview' },
     { id: 'iraq-integrity', to: '/app/iraq-integrity', label: t.nav.iraqIntegrity || 'Iraq Integrity Directory', icon: Landmark, group: 'overview' },
+    { id: 'civic-intel', to: '/app/civic-intel', label: lang === 'ar' ? 'الإنذار المبكر (12 وكيلاً)' : '12-Agent Civic Intel', icon: Radar, group: 'overview' },
     { id: 'ai-analyst', to: '/app/ai-analyst', label: t.nav.aiAnalyst || 'AI Security Brain', icon: Bot, group: 'overview' },
     { id: 'website-scanner', to: '/app/website-scanner', label: t.nav.websiteScanner, icon: Globe, group: 'modules' },
     { id: 'password-security', to: '/app/password-security', label: t.nav.passwordSecurity, icon: KeyRound, group: 'modules' },

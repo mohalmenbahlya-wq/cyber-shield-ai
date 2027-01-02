@@ -35,6 +35,8 @@ const { default: apiRouter } = await import('./routes/api.js');
 const { default: ispRouter } = await import('./routes/ispRoutes.js');
 const { default: sovereignRouter } = await import('./routes/sovereignRoutes.js');
 const { default: iraqIntegrityRouter } = await import('./routes/iraqIntegrityRoutes.js');
+const { default: civicIntelRouter } = await import('./routes/civicIntelRoutes.js');
+const { startCivicIntelScheduler } = await import('./services/civicIntel/orchestrator.js');
 const { verifyAdminToken } = await import('./services/auth.js');
 const { validateIspCookieToken } = await import('./services/ispAuth.js');
 const { setIspLiveBroadcaster } = await import('./services/ispEngine.js');
@@ -241,7 +243,10 @@ app.get('/.well-known/security.txt', (_req, res) => {
 app.use('/api/isp', ispRouter);
 app.use('/api/sovereign', sovereignRouter);
 app.use('/api/iraq-integrity', iraqIntegrityRouter);
+app.use('/api/civic-intel', civicIntelRouter);
 app.use('/api', apiRouter);
+
+startCivicIntelScheduler(15);
 
 // Serve built frontend in production with smart immutable browser caching
 const frontendDist = path.resolve(__dirname, '../../frontend/dist');
