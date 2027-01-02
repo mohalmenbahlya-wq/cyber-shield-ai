@@ -865,8 +865,8 @@ export function getOrchestrationOverviewMeta() {
     },
     apiCredentialsStatus: [
       { envVar: 'NASA_FIRMS_MAP_KEY', required: true, configured: Boolean(process.env.NASA_FIRMS_MAP_KEY), purpose: 'NASA FIRMS Satellite Thermal Anomalies (SATELLITE OPEN INTELLIGENCE)' },
-      { envVar: 'ACLED_API_KEY', required: true, configured: Boolean(process.env.ACLED_API_KEY && process.env.ACLED_EMAIL), purpose: 'ACLED Documented Conflict Data (MIDDLE EAST & IRAQ INTELLIGENCE)' },
-      { envVar: 'ACLED_EMAIL', required: true, configured: Boolean(process.env.ACLED_EMAIL), purpose: 'Registered ACLED account email' },
+      { envVar: 'ACLED_EMAIL', required: true, configured: Boolean(process.env.ACLED_EMAIL), purpose: 'Registered myACLED account email (OAuth 2.0)' },
+      { envVar: 'ACLED_PASSWORD', required: true, configured: Boolean(process.env.ACLED_PASSWORD || process.env.ACLED_API_KEY), purpose: 'Registered myACLED account password (OAuth 2.0)' },
       { envVar: 'GNEWS_API_KEY', required: true, configured: Boolean(process.env.GNEWS_API_KEY), purpose: 'Independent public news wire (Agent 04)' },
       { envVar: 'RELIEFWEB_APPNAME', required: false, configured: Boolean(process.env.RELIEFWEB_APPNAME), purpose: 'UN OCHA ReliefWeb custom app identifier (optional)' }
     ],

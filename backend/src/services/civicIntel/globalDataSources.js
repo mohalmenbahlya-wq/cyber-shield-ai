@@ -18,6 +18,7 @@
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const sourceHttpCache = new Map();
+let acledOAuthCache = { token: '', expiresAt: 0 };
 
 export const SOURCE_STATUS = Object.freeze({
   CONNECTED: 'CONNECTED',
@@ -65,8 +66,8 @@ export const GLOBAL_SOURCE_CATALOG = [
     website: 'https://acleddata.com/',
     purpose: 'Publicly documented conflict and event data for Iraq & Middle East.',
     channels: ['MIDDLE EAST INTELLIGENCE', 'IRAQ INTELLIGENCE'],
-    apiAvailability: 'Registered account API key required (ACLED_API_KEY + ACLED_EMAIL)',
-    requiredEnvVars: ['ACLED_API_KEY', 'ACLED_EMAIL'],
+    apiAvailability: 'myACLED OAuth 2.0 login required (ACLED_EMAIL + ACLED_PASSWORD)',
+    requiredEnvVars: ['ACLED_EMAIL', 'ACLED_PASSWORD'],
     dataFreshnessNote: 'Delayed publication (typically weekly curated releases, not real-time).'
   },
   {
@@ -336,21 +337,71 @@ export async function fetchGlobalDataSource(sourceId, { fetchImpl = fetch, bypas
       return { ok: true, status: SOURCE_STATUS.CONNECTED, items };
     }
 
-    // 4. ACLED (Publicly Documented Conflict & Event Data — Registered API Key + Email Required)
+    // 4. ACLED (Official myACLED OAuth 2.0 Token Authentication + Legacy API Key fallback)
     if (sourceId === 'acled') {
-      const apiKey = String(process.env.ACLED_API_KEY || '').trim();
       const email = String(process.env.ACLED_EMAIL || '').trim();
-      if (!apiKey || !email) {
+      const password = String(process.env.ACLED_PASSWORD || '').trim();
+      const legacyKey = String(process.env.ACLED_API_KEY || '').trim();
+
+      if (!email || (!password && !legacyKey)) {
         updateSourceHealth(sourceId, {
           connectionStatus: SOURCE_STATUS.WAITING_FOR_API,
-          errorStatus: 'ACLED_API_KEY and ACLED_EMAIL are required in server environment variables.',
+          errorStatus: 'ACLED_EMAIL and ACLED_PASSWORD (myACLED OAuth 2.0) are required in server env.',
           latencyMs: Date.now() - t0
         });
         return { ok: false, status: SOURCE_STATUS.WAITING_FOR_API, items: [] };
       }
-      const url = `https://api.acleddata.com/acled/read?key=${encodeURIComponent(apiKey)}&email=${encodeURIComponent(email)}&country=Iraq&limit=8`;
-      const res = await fetchSourceSafe(url, { fetchImpl, bypassCache });
+
+      let res;
+      if (password) {
+        // Official myACLED OAuth 2.0 Password Grant (cached for 23h)
+        let bearerToken = acledOAuthCache.token && Date.now() < acledOAuthCache.expiresAt ? acledOAuthCache.token : '';
+        if (!bearerToken) {
+          const tokenRes = await fetchImpl('https://acleddata.com/oauth/token', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+              'User-Agent': 'CyberShieldAI-SwarmX/2.0'
+            },
+            body: new URLSearchParams({
+              username: email,
+              password,
+              grant_type: 'password',
+              client_id: 'acled'
+            }).toString(),
+            signal: AbortSignal.timeout(8000)
+          });
+          if (!tokenRes.ok) {
+            const st = tokenRes.status === 401 || tokenRes.status === 403 ? SOURCE_STATUS.WAITING_FOR_API : SOURCE_STATUS.UNAVAILABLE;
+            updateSourceHealth(sourceId, {
+              connectionStatus: st,
+              errorStatus: `ACLED OAuth token request failed (HTTP ${tokenRes.status})`,
+              latencyMs: Date.now() - t0
+            });
+            return { ok: false, status: st, items: [], error: `OAuth HTTP ${tokenRes.status}` };
+          }
+          const tokenJson = await tokenRes.json();
+          bearerToken = String(tokenJson?.access_token || '').trim();
+          const ttlSec = Math.max(300, Number(tokenJson?.expires_in || 82800) - 600);
+          if (!bearerToken) {
+            updateSourceHealth(sourceId, { connectionStatus: SOURCE_STATUS.ERROR, errorStatus: 'ACLED OAuth returned empty access_token', latencyMs: Date.now() - t0 });
+            return { ok: false, status: SOURCE_STATUS.ERROR, items: [] };
+          }
+          acledOAuthCache = { token: bearerToken, expiresAt: Date.now() + ttlSec * 1000 };
+        }
+        const url = 'https://acleddata.com/api/acled/read?country=Iraq&limit=8';
+        res = await fetchSourceSafe(url, {
+          fetchImpl,
+          bypassCache,
+          headers: { Authorization: `Bearer ${bearerToken}` }
+        });
+      } else {
+        const url = `https://api.acleddata.com/acled/read?key=${encodeURIComponent(legacyKey)}&email=${encodeURIComponent(email)}&country=Iraq&limit=8`;
+        res = await fetchSourceSafe(url, { fetchImpl, bypassCache });
+      }
+
       if (!res.ok) {
+        if (res.authRequired) acledOAuthCache = { token: '', expiresAt: 0 };
         const st = res.authRequired ? SOURCE_STATUS.WAITING_FOR_API : res.rateLimited ? SOURCE_STATUS.RATE_LIMITED : SOURCE_STATUS.UNAVAILABLE;
         updateSourceHealth(sourceId, { connectionStatus: st, errorStatus: res.error, latencyMs: Date.now() - t0 });
         return { ok: false, status: st, items: [], error: res.error };
@@ -487,6 +538,7 @@ export function getGlobalSourcesHealth() {
 
 export function resetGlobalSourcesForTests() {
   sourceHttpCache.clear();
+  acledOAuthCache = { token: '', expiresAt: 0 };
   for (const def of GLOBAL_SOURCE_CATALOG) {
     sourceRuntime.set(def.id, {
       ...def,

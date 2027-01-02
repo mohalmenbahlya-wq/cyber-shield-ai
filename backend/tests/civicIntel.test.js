@@ -142,7 +142,14 @@ function createMockFetch({ failReliefWeb = false, failUsgs = false } = {}) {
       );
     }
 
-    if (u.includes('api.acleddata.com')) {
+    if (u.includes('acleddata.com/oauth/token')) {
+      return new Response(
+        JSON.stringify({ access_token: 'mock-acled-oauth-bearer-token', expires_in: 86400 }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (u.includes('acleddata.com/api/acled/read') || u.includes('api.acleddata.com')) {
       return new Response(
         JSON.stringify({
           success: true,
@@ -392,9 +399,11 @@ test('Full 12-Agent Orchestration Workflow, Evidence Vault Change History, Early
 
 test('6 Global Intelligence Swarm X Sources: Honest WAITING FOR API vs CONNECTED + Multi-Source Early Signal (never confirmed)', async () => {
   const prevFirms = process.env.NASA_FIRMS_MAP_KEY;
+  const prevAcledPass = process.env.ACLED_PASSWORD;
   const prevAcledKey = process.env.ACLED_API_KEY;
   const prevAcledEmail = process.env.ACLED_EMAIL;
   delete process.env.NASA_FIRMS_MAP_KEY;
+  delete process.env.ACLED_PASSWORD;
   delete process.env.ACLED_API_KEY;
   delete process.env.ACLED_EMAIL;
   resetCivicVaultForTests();
@@ -420,10 +429,10 @@ test('6 Global Intelligence Swarm X Sources: Honest WAITING FOR API vs CONNECTED
     const cisaOk = await fetchGlobalDataSource('cisa', { fetchImpl: mockFetch, bypassCache: true });
     assert.equal(cisaOk.status, SOURCE_STATUS.CONNECTED);
 
-    // 3. Configure NASA FIRMS & ACLED keys -> connect cleanly & generate Multi-Source Early Signal (confirmedEvent === false!)
+    // 3. Configure NASA FIRMS & ACLED OAuth credentials -> connect cleanly & generate Multi-Source Early Signal (confirmedEvent === false!)
     process.env.NASA_FIRMS_MAP_KEY = 'demo-firms-key';
-    process.env.ACLED_API_KEY = 'demo-acled-key';
     process.env.ACLED_EMAIL = 'analyst@cybershield.ai';
+    process.env.ACLED_PASSWORD = 'demo-acled-password';
 
     const cycle = await runFullOrchestrationCycle({ fetchImpl: mockFetch, bypassCache: true, actor: 'swarm-x-test' });
     const sources = getGlobalSourcesHealth();
@@ -437,6 +446,7 @@ test('6 Global Intelligence Swarm X Sources: Honest WAITING FOR API vs CONNECTED
     assert.ok(earlySignal.whatRemainsUncertain.includes('NOT a confirmed event'));
   } finally {
     if (prevFirms !== undefined) process.env.NASA_FIRMS_MAP_KEY = prevFirms; else delete process.env.NASA_FIRMS_MAP_KEY;
+    if (prevAcledPass !== undefined) process.env.ACLED_PASSWORD = prevAcledPass; else delete process.env.ACLED_PASSWORD;
     if (prevAcledKey !== undefined) process.env.ACLED_API_KEY = prevAcledKey; else delete process.env.ACLED_API_KEY;
     if (prevAcledEmail !== undefined) process.env.ACLED_EMAIL = prevAcledEmail; else delete process.env.ACLED_EMAIL;
   }
