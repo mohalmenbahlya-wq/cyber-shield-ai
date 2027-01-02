@@ -29,9 +29,7 @@ import { SonicReceiverPage } from './pages/SonicReceiverPage';
 import { AiAnalystPage } from './pages/AiAnalystPage';
 import { OsintEnginePage } from './pages/OsintEnginePage';
 import { IspCommandCenterPage } from './pages/IspCommandCenterPage';
-import { IraqIntegrityPage } from './pages/IraqIntegrityPage';
 import { DynamicSovereignPage } from './pages/DynamicSovereignPage';
-import { CivicIntelCenterPage } from './pages/CivicIntelCenterPage';
 
 export default function App() {
   return (
@@ -69,8 +67,6 @@ export default function App() {
             <Route path="ai-analyst" element={<AiAnalystPage />} />
             <Route path="osint-engine" element={<OsintEnginePage />} />
             <Route path="isp-command-center" element={<IspCommandCenterPage />} />
-            <Route path="iraq-integrity" element={<IraqIntegrityPage />} />
-            <Route path="civic-intel" element={<CivicIntelCenterPage />} />
             <Route path="p/:slug" element={<DynamicSovereignPage />} />
             <Route path="digital-forensics" element={<Navigate to="/app/file-hash-analyzer" replace />} />
             <Route path="network-security" element={<Navigate to="/app/log-analyzer" replace />} />

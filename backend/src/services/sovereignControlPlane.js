@@ -23,8 +23,7 @@ export const BUILTIN_PAGES_DEFAULT = [
   { id: 'cyber-shield-lab', path: '/app/cyber-shield-lab', group: 'overview', titleAr: 'المختبر السيبراني المستقل', titleEn: 'Cyber Shield Lab', visible: true, enabled: true, builtin: true, order: 2 },
   { id: 'osint-engine', path: '/app/osint-engine', group: 'overview', titleAr: 'محرك استخبارات OSINT', titleEn: 'OSINT Engine', visible: true, enabled: true, builtin: true, order: 3 },
   { id: 'isp-command-center', path: '/app/isp-command-center', group: 'overview', titleAr: 'مركز قيادة ISP / MikroTik', titleEn: 'ISP Command Center', visible: true, enabled: true, builtin: true, order: 4 },
-  { id: 'iraq-integrity', path: '/app/iraq-integrity', group: 'overview', titleAr: 'دليل النزاهة العراقي', titleEn: 'Iraq Integrity Directory', visible: true, enabled: true, builtin: true, order: 5 },
-  { id: 'ai-analyst', path: '/app/ai-analyst', group: 'overview', titleAr: 'المساعد الأمني الذكي AI', titleEn: 'AI Security Brain', visible: true, enabled: true, builtin: true, order: 6 },
+  { id: 'ai-analyst', path: '/app/ai-analyst', group: 'overview', titleAr: 'المساعد الأمني الذكي AI', titleEn: 'AI Security Brain', visible: true, enabled: true, builtin: true, order: 5 },
   { id: 'website-scanner', path: '/app/website-scanner', group: 'modules', titleAr: 'فاحص أمان المواقع + HUNTER X', titleEn: 'Website Scanner + HUNTER X', visible: true, enabled: true, builtin: true, order: 7 },
   { id: 'phishing-analyzer', path: '/app/phishing-analyzer', group: 'modules', titleAr: 'محرك استخبارات التصيّد', titleEn: 'Phishing Intelligence Engine', visible: true, enabled: true, builtin: true, order: 8 },
   { id: 'password-security', path: '/app/password-security', group: 'modules', titleAr: 'مختبر أمان كلمات المرور', titleEn: 'Password Security Lab', visible: true, enabled: true, builtin: true, order: 9 },
@@ -34,8 +33,7 @@ export const BUILTIN_PAGES_DEFAULT = [
   { id: 'incident-response', path: '/app/incident-response', group: 'modules', titleAr: 'مساعد الاستجابة للحوادث', titleEn: 'Incident Response Assistant', visible: true, enabled: true, builtin: true, order: 13 },
   { id: 'target-links', path: '/app/target-links', group: 'modules', titleAr: 'مولّد روابط الأجهزة', titleEn: 'Target Link Intelligence', visible: true, enabled: true, builtin: true, order: 14 },
   { id: 'usb-inspector', path: '/app/usb-inspector', group: 'modules', titleAr: 'فاحص أجهزة USB', titleEn: 'USB Device Inspector', visible: true, enabled: true, builtin: true, order: 15 },
-  { id: 'iraq-threat-map', path: '/app/iraq-threat-map', group: 'modules', titleAr: 'خريطة تهديدات العراق', titleEn: 'Iraq Threat Intelligence Map', visible: true, enabled: true, builtin: true, order: 16 },
-  { id: 'civic-intel', path: '/app/civic-intel', group: 'overview', titleAr: 'غرفة الاستخبارات والإنذار المبكر (12 وكيلاً)', titleEn: '12-Agent Civic Safety & Intel Orchestrator', visible: true, enabled: true, builtin: true, order: 17 }
+  { id: 'iraq-threat-map', path: '/app/iraq-threat-map', group: 'modules', titleAr: 'خريطة تهديدات العراق', titleEn: 'Iraq Threat Intelligence Map', visible: true, enabled: true, builtin: true, order: 15 }
 ];
 
 const DEFAULT_DESIGN = {

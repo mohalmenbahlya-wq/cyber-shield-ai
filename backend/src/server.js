@@ -34,9 +34,6 @@ if (fs.existsSync(envPath)) {
 const { default: apiRouter } = await import('./routes/api.js');
 const { default: ispRouter } = await import('./routes/ispRoutes.js');
 const { default: sovereignRouter } = await import('./routes/sovereignRoutes.js');
-const { default: iraqIntegrityRouter } = await import('./routes/iraqIntegrityRoutes.js');
-const { default: civicIntelRouter } = await import('./routes/civicIntelRoutes.js');
-const { startCivicIntelScheduler } = await import('./services/civicIntel/orchestrator.js');
 const { verifyAdminToken } = await import('./services/auth.js');
 const { validateIspCookieToken } = await import('./services/ispAuth.js');
 const { setIspLiveBroadcaster } = await import('./services/ispEngine.js');
@@ -144,16 +141,12 @@ const MEDIA_LARGE_PATHS = new Set([
   '/api/tools/file-hash'
 ]);
 const jsonDefault = express.json({ limit: '1mb' });
-const jsonPortrait = express.json({ limit: '5mb' });
 const jsonMedia = express.json({ limit: '16mb' });
 const jsonIspIngest = express.json({ limit: '1mb', type: () => true });
 app.use((req, res, next) => {
   const pathname = (req.path || '').toLowerCase();
   if (pathname === '/api/isp/ingest' || pathname === '/api/isp/sectors/ingest') {
     return jsonIspIngest(req, res, next);
-  }
-  if (pathname.startsWith('/api/iraq-integrity/admin/officials/') && pathname.endsWith('/portrait')) {
-    return jsonPortrait(req, res, next);
   }
   if (MEDIA_LARGE_PATHS.has(pathname)) return jsonMedia(req, res, next);
   return jsonDefault(req, res, next);
@@ -242,11 +235,7 @@ app.get('/.well-known/security.txt', (_req, res) => {
 
 app.use('/api/isp', ispRouter);
 app.use('/api/sovereign', sovereignRouter);
-app.use('/api/iraq-integrity', iraqIntegrityRouter);
-app.use('/api/civic-intel', civicIntelRouter);
 app.use('/api', apiRouter);
-
-startCivicIntelScheduler(15);
 
 // Serve built frontend in production with smart immutable browser caching
 const frontendDist = path.resolve(__dirname, '../../frontend/dist');
