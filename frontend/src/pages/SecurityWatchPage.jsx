@@ -35,6 +35,14 @@ async function watchApi(path, { method = 'GET', body } = {}) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (res.status === 401) {
+      try {
+        sessionStorage.removeItem('cs_admin_token');
+        window.dispatchEvent(new Event('cs-admin-auth-change'));
+      } catch {
+        // ignore storage errors
+      }
+    }
     const err = new Error(data.error || `Request failed (${res.status})`);
     err.status = res.status;
     throw err;
@@ -134,7 +142,16 @@ export function SecurityWatchPage() {
       setNotice(isAr ? 'تمت إضافة الموقع للمراقبة المستمرة وتنفيذ أول فحص أساسي بنجاح.' : 'Target added to 24/7 watch and baseline check completed.');
       await fetchOverview();
     } catch (err) {
-      setError(err.message);
+      if (err.status === 401) {
+        setError(
+          isAr
+            ? 'انتهت جلسة المدير (بسبب تحديث الخادم). تم فتح نافذة تسجيل الدخول — سجّل دخولك ثم أضف الموقع مباشرة.'
+            : 'Admin session expired after server update. Please sign in again and retry.'
+        );
+        openSecretGateway();
+      } else {
+        setError(err.message);
+      }
     } finally {
       setAdding(false);
     }
@@ -154,7 +171,12 @@ export function SecurityWatchPage() {
       );
       await fetchOverview();
     } catch (err) {
-      setError(err.message);
+      if (err.status === 401) {
+        setError(isAr ? 'انتهت جلسة المدير — سجّل الدخول مجدداً ثم أعد المحاولة.' : 'Admin session expired — please sign in again.');
+        openSecretGateway();
+      } else {
+        setError(err.message);
+      }
     } finally {
       setBusyId('');
     }
@@ -173,7 +195,12 @@ export function SecurityWatchPage() {
       );
       await fetchOverview();
     } catch (err) {
-      setError(err.message);
+      if (err.status === 401) {
+        setError(isAr ? 'انتهت جلسة المدير — سجّل الدخول مجدداً ثم أعد المحاولة.' : 'Admin session expired — please sign in again.');
+        openSecretGateway();
+      } else {
+        setError(err.message);
+      }
     } finally {
       setCheckingAll(false);
     }
@@ -188,7 +215,12 @@ export function SecurityWatchPage() {
       setNotice(isAr ? 'تمت إزالة الهدف من قائمة المراقبة.' : 'Target removed from 24/7 watch.');
       await fetchOverview();
     } catch (err) {
-      setError(err.message);
+      if (err.status === 401) {
+        setError(isAr ? 'انتهت جلسة المدير — سجّل الدخول مجدداً ثم أعد المحاولة.' : 'Admin session expired — please sign in again.');
+        openSecretGateway();
+      } else {
+        setError(err.message);
+      }
     } finally {
       setBusyId('');
     }
