@@ -21,6 +21,7 @@ import { GlowingServiceCard } from '../components/GlowingServiceCard';
 import { OmegaFlagshipCard } from '../components/OmegaFlagshipCard';
 import { ModuleCardArtwork } from '../components/ModuleCardArtwork';
 import { SimulatedBadge } from '../components/SimulatedBadge';
+import { CyberCommand3DGlobe } from '../components/CyberCommand3DGlobe';
 
 const MODULE_GROUPS = {
   all: { ar: 'جميع الوحدات', en: 'All Modules' },
@@ -154,6 +155,45 @@ export function DashboardPage() {
 
       {/* Signature Flagship Protocol Card */}
       <OmegaFlagshipCard lang={lang} compact />
+
+      {/* Live 3D Cyber Command & Military Vault Showcase Banner */}
+      <div className="rounded-3xl border border-cyan-400/25 bg-gradient-to-br from-[#060b1d] via-[#0b1029] to-[#080d22] p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center shadow-[0_20px_60px_rgba(0,0,0,0.45)] overflow-hidden">
+        <div className="lg:col-span-7 space-y-3">
+          <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/35 bg-cyan-500/10 px-3 py-1 text-[11px] font-mono font-bold text-cyan-300">
+            <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
+            <span>{lang === 'ar' ? 'غرفة القيادة 3D + الخزينة العسكرية' : '3D CYBER COMMAND + MILITARY VAULT'}</span>
+          </div>
+          <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+            {lang === 'ar'
+              ? 'غرفة القيادة السيبرانية ثلاثية الأبعاد والخزينة العسكرية'
+              : '3D Holographic Command Center & Zero-Knowledge Vault'}
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-2xl">
+            {lang === 'ar'
+              ? 'استكشف الكرة الأرضية التفاعلية 3D لمسارات التهديدات نحو العراق وحالة الحارس 24/7 بوضع السينما، أو استخدم الخزينة العسكرية لتقسيم الأسرار بخوارزمية Shamir GF(256) ورسائل التدمير الذاتي.'
+              : 'Explore the interactive 3D holographic globe with live Iraq threat corridors & 24/7 watch status in Cinema Mode, or enter the Military Vault for GF(256) Shamir Secret Sharing & Burn-After-Reading drops.'}
+          </p>
+          <div className="flex flex-wrap gap-2.5 pt-1">
+            <Link
+              to="/app/command-center-3d"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 px-4 py-2.5 text-xs font-extrabold text-white shadow-lg shadow-cyan-500/20 transition"
+            >
+              <span>{lang === 'ar' ? 'فتح غرفة القيادة 3D' : 'Launch 3D Command Center'}</span>
+              <ArrowIcon className="w-3.5 h-3.5" />
+            </Link>
+            <Link
+              to="/app/zero-knowledge-vault"
+              className="inline-flex items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 px-4 py-2.5 text-xs font-extrabold text-amber-200 transition"
+            >
+              <span>{lang === 'ar' ? 'الخزينة العسكرية (Shamir & Burn)' : 'Military Vault (Shamir & Burn)'}</span>
+              <ArrowIcon className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        </div>
+        <div className="lg:col-span-5 rounded-2xl border border-cyan-400/20 bg-black/35 overflow-hidden">
+          <CyberCommand3DGlobe height={240} autoRotate />
+        </div>
+      </div>
 
       {/* Organized Service Modules Grid with Clean Category Filter Pills */}
       <section className="space-y-4">

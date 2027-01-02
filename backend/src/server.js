@@ -35,6 +35,7 @@ const { default: apiRouter } = await import('./routes/api.js');
 const { default: ispRouter } = await import('./routes/ispRoutes.js');
 const { default: sovereignRouter } = await import('./routes/sovereignRoutes.js');
 const { default: securityWatchRouter } = await import('./routes/securityWatchRoutes.js');
+const { default: zkDropRouter } = await import('./routes/zkDropRoutes.js');
 const { startSecurityWatchScheduler } = await import('./services/securityWatchEngine.js');
 const { verifyAdminToken } = await import('./services/auth.js');
 const { validateIspCookieToken } = await import('./services/ispAuth.js');
@@ -238,6 +239,7 @@ app.get('/.well-known/security.txt', (_req, res) => {
 app.use('/api/isp', ispRouter);
 app.use('/api/sovereign', sovereignRouter);
 app.use('/api/security-watch', securityWatchRouter);
+app.use('/api/zk-drop', zkDropRouter);
 app.use('/api', apiRouter);
 
 startSecurityWatchScheduler(15);

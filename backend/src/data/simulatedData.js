@@ -147,6 +147,30 @@ export const serviceModules = [
       en: 'Automated 15-min uptime, TLS/SSL expiry, security header regression, and homepage defacement watch with instant Telegram alerts.',
       ar: 'مراقبة آلية كل 15 دقيقة للتوفر وشهادة SSL وتراجع ترويسات الأمان وكشف اختراق الواجهة مع إنذار تلغرام فوري.'
     }
+  },
+  {
+    id: 'zero-knowledge-vault',
+    route: '/app/zero-knowledge-vault',
+    icon: 'key-lock',
+    accent: 'amber',
+    status: 'live',
+    title: { en: 'Military Zero-Knowledge Vault & Shamir', ar: 'الخزينة العسكرية وتقسيم المفاتيح' },
+    shortDesc: {
+      en: 'Client-side GF(256) Shamir Secret Sharing, Burn-After-Reading encrypted drops (#fragment keys), and local AES-256-GCM .cshield file encryption.',
+      ar: 'تقسيم المفاتيح السرية بخوارزمية شامير GF(256) بين عدة حراس، رسائل التدمير الذاتي المشفّرة، وتشفير الملفات محلياً بـ AES-256-GCM.'
+    }
+  },
+  {
+    id: 'command-center-3d',
+    route: '/app/command-center-3d',
+    icon: 'globe-shield',
+    accent: 'cyan',
+    status: 'live',
+    title: { en: '3D Holographic Cyber Command Center', ar: 'غرفة القيادة السيبرانية 3D' },
+    shortDesc: {
+      en: 'Interactive 60 FPS 3D holographic Earth globe with live threat arcs converging on Iraq, 24/7 watch telemetry, and Cinema Mode HUD.',
+      ar: 'كرة أرضية هولوغرافية ثلاثية الأبعاد تفاعلية مع أقواس التهديدات الحية نحو العراق ومراقبة 24/7 ووضع السينما الكامل.'
+    }
   }
 ];
 

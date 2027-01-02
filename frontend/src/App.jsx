@@ -30,6 +30,9 @@ import { AiAnalystPage } from './pages/AiAnalystPage';
 import { OsintEnginePage } from './pages/OsintEnginePage';
 import { IspCommandCenterPage } from './pages/IspCommandCenterPage';
 import { SecurityWatchPage } from './pages/SecurityWatchPage';
+import { ZeroKnowledgeVaultPage } from './pages/ZeroKnowledgeVaultPage';
+import { ZkDropReceivePage } from './pages/ZkDropReceivePage';
+import { CommandCenter3DPage } from './pages/CommandCenter3DPage';
 import { DynamicSovereignPage } from './pages/DynamicSovereignPage';
 
 export default function App() {
@@ -42,6 +45,7 @@ export default function App() {
           <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/t/:token" element={<TargetConsentPage />} />
+          <Route path="/drop/:id" element={<ZkDropReceivePage />} />
           <Route path="/sonic-rx" element={<SonicReceiverPage />} />
           <Route path="/app" element={<AppShell />}>
             <Route index element={<DashboardPage />} />
@@ -69,6 +73,8 @@ export default function App() {
             <Route path="osint-engine" element={<OsintEnginePage />} />
             <Route path="isp-command-center" element={<IspCommandCenterPage />} />
             <Route path="security-watch" element={<SecurityWatchPage />} />
+            <Route path="zero-knowledge-vault" element={<ZeroKnowledgeVaultPage />} />
+            <Route path="command-center-3d" element={<CommandCenter3DPage />} />
             <Route path="p/:slug" element={<DynamicSovereignPage />} />
             <Route path="digital-forensics" element={<Navigate to="/app/file-hash-analyzer" replace />} />
             <Route path="network-security" element={<Navigate to="/app/log-analyzer" replace />} />
