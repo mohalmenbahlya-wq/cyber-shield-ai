@@ -878,6 +878,14 @@ export function startCivicIntelScheduler(intervalMinutes = 15) {
   if (schedulerTimer) return;
   const ms = Math.max(5, Number(intervalMinutes) || 15) * 60 * 1000;
   nextScheduledRunAt = new Date(Date.now() + ms).toISOString();
+
+  // Trigger an initial real background collection cycle shortly after server boot
+  // so agents & keyless public sources populate live data instead of waiting 15 minutes in IDLE!
+  const bootTimer = setTimeout(() => {
+    runFullOrchestrationCycle({ actor: 'startup-worker', ipAddress: 'internal' }).catch(() => {});
+  }, 4000);
+  bootTimer.unref?.();
+
   schedulerTimer = setInterval(() => {
     nextScheduledRunAt = new Date(Date.now() + ms).toISOString();
     runFullOrchestrationCycle({ actor: 'scheduled-worker', ipAddress: 'internal' }).catch(() => {});
