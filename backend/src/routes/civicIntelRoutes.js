@@ -15,6 +15,10 @@ import {
   getActiveEarlyWarnings,
   getOrchestrationOverviewMeta
 } from '../services/civicIntel/orchestrator.js';
+import {
+  getGlobalSourcesHealth,
+  fetchGlobalDataSource
+} from '../services/civicIntel/globalDataSources.js';
 
 const router = express.Router();
 
@@ -37,6 +41,7 @@ router.get('/overview', async (req, res) => {
       agentStates: AGENT_STATES,
       meta: getOrchestrationOverviewMeta(),
       agents: getAllAgentsStatus(),
+      globalSources: getGlobalSourcesHealth(),
       warnings: getActiveEarlyWarnings(),
       records,
       auditLogs
@@ -48,6 +53,21 @@ router.get('/overview', async (req, res) => {
 
 router.get('/agents', (_req, res) => {
   return res.json({ ok: true, agents: getAllAgentsStatus(), meta: getOrchestrationOverviewMeta() });
+});
+
+router.get('/sources', (_req, res) => {
+  return res.json({ ok: true, sources: getGlobalSourcesHealth() });
+});
+
+router.post('/sources/:sourceId/sync', requireAdminAuth, async (req, res) => {
+  try {
+    const result = await fetchGlobalDataSource(req.params.sourceId, {
+      bypassCache: Boolean(req.body?.bypassCache)
+    });
+    return res.json({ ok: true, sourceId: req.params.sourceId, result, sources: getGlobalSourcesHealth() });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ ok: false, error: err.message });
+  }
 });
 
 router.get('/warnings', (_req, res) => {

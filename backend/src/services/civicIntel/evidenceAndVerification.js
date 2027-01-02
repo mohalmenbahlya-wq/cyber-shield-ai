@@ -83,6 +83,33 @@ const SOURCE_PROFILES = {
     independence: 90,
     transparency: 93,
     directEvidence: 88
+  },
+  'firms.modaps.eosdis.nasa.gov': {
+    name: 'NASA FIRMS (VIIRS Satellite)',
+    isOfficial: true,
+    authenticity: 98,
+    historicalAccuracy: 95,
+    independence: 96,
+    transparency: 96,
+    directEvidence: 94
+  },
+  'www.easa.europa.eu': {
+    name: 'EASA (European Union Aviation Safety Agency)',
+    isOfficial: true,
+    authenticity: 97,
+    historicalAccuracy: 96,
+    independence: 94,
+    transparency: 96,
+    directEvidence: 95
+  },
+  'acleddata.com': {
+    name: 'ACLED (Armed Conflict Location & Event Data)',
+    isOfficial: false,
+    authenticity: 91,
+    historicalAccuracy: 90,
+    independence: 93,
+    transparency: 92,
+    directEvidence: 89
   }
 };
 

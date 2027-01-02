@@ -10,6 +10,11 @@ import {
   listVaultRecords,
   logCivicAudit
 } from './evidenceAndVerification.js';
+import {
+  syncAllSixGlobalDataSources,
+  getGlobalSourcesHealth,
+  resetGlobalSourcesForTests
+} from './globalDataSources.js';
 
 // =========================================================================
 // CYBER SHIELD AI — 12-AGENT CIVIC SAFETY & INTELLIGENCE ORCHESTRATION ENGINE
@@ -634,6 +639,49 @@ export async function executeAgentById(agentId, ctx = {}) {
         });
       }
 
+      // Pattern 4: Multi-Source Early Signal (Satellite Thermal Anomaly + Regional Event / Aviation Bulletin)
+      // STRICT RULE: NEVER present an early signal as a confirmed event!
+      const thermalItems = records.filter((r) => r.category === 'satellite_thermal');
+      const regionalItems = records.filter((r) =>
+        ['global_event_news', 'documented_conflict', 'humanitarian_advisory', 'aviation_safety'].includes(r.category)
+      );
+      if (thermalItems.length > 0 && regionalItems.length > 0) {
+        warnings.push({
+          id: `SIGNAL-MULTI-${checkedAt.slice(0, 10)}`,
+          severity: 'MODERATE',
+          category: 'multi_source_early_signal',
+          status: INTEL_STATUSES.DEVELOPING,
+          isEarlySignal: true,
+          confirmedEvent: false,
+          whatWasDetected: `Early Signal (Unconfirmed): Concurrent satellite thermal anomalies (${thermalItems.length} NASA FIRMS detection(s)) alongside ${regionalItems.length} independent regional safety/event report(s).`,
+          supportingSources: [
+            ...thermalItems.slice(0, 2).map((t) => ({ name: t.sourceMetadata?.sourceName || 'NASA FIRMS', url: t.originalUrl, publishedAt: t.publishedAt })),
+            ...regionalItems.slice(0, 2).map((r) => ({ name: r.sourceMetadata?.sourceName || 'Regional Source', url: r.originalUrl, publishedAt: r.publishedAt }))
+          ],
+          whyItMatters: 'Co-occurring satellite heat signatures and independent regional reports can be an early public indicator of wildfires, industrial fires, or civilian infrastructure disruptions.',
+          whatRemainsUncertain: 'This is strictly an EARLY SIGNAL, NOT a confirmed event. Satellite thermal anomalies frequently originate from routine industrial flaring or agricultural burning; ground verification is required.',
+          lastCheckedAt: checkedAt
+        });
+      }
+
+      // Pattern 5: Official EASA Aviation Safety / Airspace Bulletin
+      const aviationItems = records.filter((r) => r.category === 'aviation_safety');
+      if (aviationItems.length > 0) {
+        warnings.push({
+          id: `WARN-AVIA-${checkedAt.slice(0, 10)}`,
+          severity: 'MODERATE',
+          category: 'aviation_safety',
+          status: aviationItems[0].status,
+          isEarlySignal: false,
+          confirmedEvent: aviationItems[0].status === INTEL_STATUSES.OFFICIALLY_CONFIRMED,
+          whatWasDetected: `EASA Aviation Safety publication(s) detected: ${aviationItems.slice(0, 2).map((a) => a.title).join(' ; ')}.`,
+          supportingSources: aviationItems.slice(0, 3).map((a) => ({ name: 'EASA Aviation Safety', url: a.originalUrl, publishedAt: a.publishedAt })),
+          whyItMatters: 'Official aviation safety bulletins and airspace advisories directly affect civil flight routing and passenger safety.',
+          whatRemainsUncertain: 'Operational airline route adjustments vary by carrier and require checking live NOTAMs and airline notices.',
+          lastCheckedAt: checkedAt
+        });
+      }
+
       activeWarnings = warnings;
       setAgentStatus(agentId, {
         status: AGENT_STATES.ACTIVE,
@@ -713,12 +761,13 @@ export async function runFullOrchestrationCycle({ fetchImpl = fetch, bypassCache
   const runId = `ORCH-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
   const startedAt = new Date().toISOString();
 
-  // Phase 1: Parallel External Collectors (Agents 1-4)
-  const [a1, a2, a3, a4] = await Promise.all([
+  // Phase 1: Parallel External Collectors (Agents 1-4 + 6 Global Swarm X Data Sources)
+  const [a1, a2, a3, a4, sixSources] = await Promise.all([
     executeAgentById('agent-01-official-feeds', { fetchImpl, bypassCache }),
     executeAgentById('agent-02-seismic-weather', { fetchImpl, bypassCache }),
     executeAgentById('agent-03-cyber-advisories', { fetchImpl, bypassCache }),
-    executeAgentById('agent-04-news-wire', { fetchImpl, bypassCache })
+    executeAgentById('agent-04-news-wire', { fetchImpl, bypassCache }),
+    syncAllSixGlobalDataSources({ fetchImpl, bypassCache })
   ]);
 
   const rawItems = [
@@ -726,6 +775,7 @@ export async function runFullOrchestrationCycle({ fetchImpl = fetch, bypassCache
     ...(a2.items || []),
     ...(a3.items || []),
     ...(a4.items || []),
+    ...(sixSources.items || []),
     ...(Array.isArray(injectedItems) ? injectedItems : [])
   ];
 
@@ -814,10 +864,13 @@ export function getOrchestrationOverviewMeta() {
       sourceUnavailable: agents.filter((a) => a.status === AGENT_STATES.SOURCE_UNAVAILABLE).length
     },
     apiCredentialsStatus: [
-      { envVar: 'RELIEFWEB_APPNAME', required: false, configured: Boolean(process.env.RELIEFWEB_APPNAME), purpose: 'UN OCHA ReliefWeb custom app identifier (optional; defaults safely)' },
+      { envVar: 'NASA_FIRMS_MAP_KEY', required: true, configured: Boolean(process.env.NASA_FIRMS_MAP_KEY), purpose: 'NASA FIRMS Satellite Thermal Anomalies (SATELLITE OPEN INTELLIGENCE)' },
+      { envVar: 'ACLED_API_KEY', required: true, configured: Boolean(process.env.ACLED_API_KEY && process.env.ACLED_EMAIL), purpose: 'ACLED Documented Conflict Data (MIDDLE EAST & IRAQ INTELLIGENCE)' },
+      { envVar: 'ACLED_EMAIL', required: true, configured: Boolean(process.env.ACLED_EMAIL), purpose: 'Registered ACLED account email' },
       { envVar: 'GNEWS_API_KEY', required: true, configured: Boolean(process.env.GNEWS_API_KEY), purpose: 'Independent public news wire (Agent 04)' },
-      { envVar: 'NEWS_API_KEY', required: false, configured: Boolean(process.env.NEWS_API_KEY), purpose: 'Alternative news wire provider (Agent 04)' }
-    ]
+      { envVar: 'RELIEFWEB_APPNAME', required: false, configured: Boolean(process.env.RELIEFWEB_APPNAME), purpose: 'UN OCHA ReliefWeb custom app identifier (optional)' }
+    ],
+    globalSources: getGlobalSourcesHealth()
   };
 }
 
@@ -835,6 +888,7 @@ export function startCivicIntelScheduler(intervalMinutes = 15) {
 export function resetOrchestratorForTests() {
   fetchCache.clear();
   activeWarnings = [];
+  resetGlobalSourcesForTests();
   for (const def of AGENT_DEFINITIONS) {
     agentRuntime.set(def.id, {
       ...def,

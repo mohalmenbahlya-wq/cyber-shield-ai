@@ -20,9 +20,12 @@ import { useApp } from '../context/AppContext';
 
 const AGENT_BADGE = {
   ACTIVE: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/45',
+  CONNECTED: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/45',
   IDLE: 'bg-slate-500/20 text-slate-300 border-slate-400/35',
   'WAITING FOR API': 'bg-amber-500/20 text-amber-200 border-amber-400/45',
+  'RATE LIMITED': 'bg-amber-500/20 text-amber-200 border-amber-400/45',
   'SOURCE UNAVAILABLE': 'bg-orange-500/20 text-orange-200 border-orange-400/45',
+  UNAVAILABLE: 'bg-orange-500/20 text-orange-200 border-orange-400/45',
   ERROR: 'bg-rose-500/20 text-rose-200 border-rose-400/45'
 };
 
@@ -50,7 +53,8 @@ export function CivicIntelCenterPage() {
   const [loading, setLoading] = useState(true);
   const [runningAll, setRunningAll] = useState(false);
   const [runningAgentId, setRunningAgentId] = useState('');
-  const [activeTab, setActiveTab] = useState('agents'); // agents | warnings | vault | audit
+  const [syncingSourceId, setSyncingSourceId] = useState('');
+  const [activeTab, setActiveTab] = useState('sources'); // sources | agents | warnings | vault | audit
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [expandedVaultId, setExpandedVaultId] = useState('');
   const [notice, setNotice] = useState('');
@@ -117,7 +121,24 @@ export function CivicIntelCenterPage() {
     }
   };
 
+  const handleSyncSingleSource = async (sourceId) => {
+    const tok = getAdminToken();
+    if (!tok) return;
+    setSyncingSourceId(sourceId);
+    try {
+      await fetch(`/api/civic-intel/sources/${encodeURIComponent(sourceId)}/sync`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+        body: JSON.stringify({ bypassCache: true })
+      });
+      await loadOverview();
+    } finally {
+      setSyncingSourceId('');
+    }
+  };
+
   const agents = data?.agents || [];
+  const globalSources = data?.globalSources || data?.meta?.globalSources || [];
   const warnings = data?.warnings || [];
   const records = data?.records || [];
   const auditLogs = data?.auditLogs || [];
@@ -216,6 +237,7 @@ export function CivicIntelCenterPage() {
       {/* Tabs */}
       <div className="flex flex-wrap gap-2">
         {[
+          { id: 'sources', icon: Radar, label: isAr ? `مصادر البيانات الحقيقية (${globalSources.length})` : `REAL DATA SOURCES (${globalSources.length})` },
           { id: 'agents', icon: Cpu, label: isAr ? `الوكلاء الـ 12 (${agents.length})` : `12 Agents (${agents.length})` },
           { id: 'warnings', icon: AlertTriangle, label: isAr ? `الإنذار المبكر (${warnings.length})` : `Early Warnings (${warnings.length})` },
           { id: 'vault', icon: Database, label: isAr ? `خزنة الأدلة (${records.length})` : `Evidence Vault (${records.length})` },
@@ -240,6 +262,82 @@ export function CivicIntelCenterPage() {
           );
         })}
       </div>
+
+      {/* TAB 0: REAL DATA SOURCES PANEL (NASA FIRMS, USGS, GDELT, ACLED, EASA, CISA) */}
+      {activeTab === 'sources' && (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {globalSources.map((src) => (
+            <div key={src.id} className="rounded-2xl border border-slate-200/80 dark:border-cyan-400/20 bg-white/95 dark:bg-[#070C1F] p-4 space-y-3 shadow-lg flex flex-col justify-between">
+              <div className="space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <a
+                      href={src.website}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold text-sm text-slate-900 dark:text-white hover:text-cyan-400 inline-flex items-center gap-1"
+                    >
+                      <span>{src.name}</span>
+                      <ExternalLink className="w-3 h-3 shrink-0" />
+                    </a>
+                    <div className="flex flex-wrap gap-1 mt-1">
+                      {(src.channels || []).map((ch) => (
+                        <span key={ch} className="px-1.5 py-0.5 rounded bg-purple-500/15 border border-purple-400/30 text-[9px] font-mono text-purple-300">
+                          {ch}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded-full border text-[9px] font-extrabold whitespace-nowrap ${AGENT_BADGE[src.connectionStatus] || AGENT_BADGE.IDLE}`}>
+                    {src.connectionStatus}
+                  </span>
+                </div>
+
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{src.purpose}</p>
+
+                <div className="rounded-xl bg-slate-100 dark:bg-black/35 p-2.5 text-[11px] font-mono space-y-1" dir="ltr">
+                  <div className="text-cyan-300">API: <span className="text-slate-300">{src.apiAvailability}</span></div>
+                  <div className="text-slate-400">
+                    Last Update: <span className="text-white">{src.lastSuccessfulUpdate ? new Date(src.lastSuccessfulUpdate).toLocaleString() : 'Not synced yet'}</span>
+                  </div>
+                  {src.latestCollectedRecord ? (
+                    <a
+                      href={src.latestCollectedRecord.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block text-emerald-300 hover:underline truncate"
+                      title={src.latestCollectedRecord.title}
+                    >
+                      Latest: {src.latestCollectedRecord.title}
+                    </a>
+                  ) : (
+                    <div className="text-slate-500">Latest: None collected yet</div>
+                  )}
+                  {src.errorStatus && (
+                    <div className="text-rose-300 break-words">Error: {src.errorStatus}</div>
+                  )}
+                </div>
+
+                <div className="text-[10px] text-amber-300/90 leading-relaxed">
+                  {src.dataFreshnessNote}
+                </div>
+              </div>
+
+              {isAdmin && (
+                <button
+                  type="button"
+                  disabled={syncingSourceId === src.id}
+                  onClick={() => handleSyncSingleSource(src.id)}
+                  className="w-full py-1.5 rounded-lg border border-cyan-400/35 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 text-[11px] font-bold inline-flex items-center justify-center gap-1.5"
+                >
+                  {syncingSourceId === src.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
+                  <span>{isAr ? 'فحص ومزامنة المصدر' : 'Sync Source Now'}</span>
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* TAB 1: 12-AGENT OPERATIONAL TRANSPARENCY MATRIX */}
       {activeTab === 'agents' && (

@@ -20,6 +20,12 @@ import {
   getAllAgentsStatus,
   resetOrchestratorForTests
 } from '../src/services/civicIntel/orchestrator.js';
+import {
+  SOURCE_STATUS,
+  fetchGlobalDataSource,
+  getGlobalSourcesHealth,
+  resetGlobalSourcesForTests
+} from '../src/services/civicIntel/globalDataSources.js';
 import { authenticateAdminAccessCode, resetLoginAttemptsForTests } from '../src/services/auth.js';
 
 function createMockFetch({ failReliefWeb = false, failUsgs = false } = {}) {
@@ -109,6 +115,58 @@ function createMockFetch({ failReliefWeb = false, failUsgs = false } = {}) {
           ]
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (u.includes('firms.modaps.eosdis.nasa.gov')) {
+      return new Response(
+        'latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,confidence,version,bright_ti5,frp,daynight\n33.315,44.366,342.5,0.4,0.4,2027-01-02,0915,N,high,2.0NRT,298.1,42.8,D\n',
+        { status: 200, headers: { 'Content-Type': 'text/csv' } }
+      );
+    }
+
+    if (u.includes('api.gdeltproject.org')) {
+      return new Response(
+        JSON.stringify({
+          articles: [
+            {
+              url: 'https://gdelt-source.org/iraq-infrastructure-update',
+              title: 'Iraq Civil Defense issues industrial fire safety bulletin',
+              seendate: '20270102T093000Z',
+              domain: 'gdelt-source.org',
+              sourcecountry: 'Iraq'
+            }
+          ]
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (u.includes('api.acleddata.com')) {
+      return new Response(
+        JSON.stringify({
+          success: true,
+          data: [
+            {
+              event_id_cnty: 'IRQ99001',
+              event_date: '2027-01-01',
+              event_type: 'Protests',
+              sub_event_type: 'Peaceful protest',
+              location: 'Basra',
+              admin1: 'Basra',
+              source: 'Local Civic Monitor',
+              notes: 'Public demonstration regarding municipal utility services.'
+            }
+          ]
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (u.includes('easa.europa.eu')) {
+      return new Response(
+        `<?xml version="1.0" encoding="UTF-8"?><rss><channel><item><title>CZIB-2027-01 Middle East Airspace Safety Information</title><link>https://www.easa.europa.eu/en/domains/air-operations/czibs/2027-01</link><pubDate>Thu, 02 Jan 2027 08:00:00 GMT</pubDate><description>Updated civil aviation airspace advisory.</description></item></channel></rss>`,
+        { status: 200, headers: { 'Content-Type': 'application/rss+xml' } }
       );
     }
 
@@ -329,5 +387,57 @@ test('Full 12-Agent Orchestration Workflow, Evidence Vault Change History, Early
     if (prevDb !== undefined) process.env.DATABASE_URL = prevDb;
     if (prevAdmin !== undefined) process.env.ADMIN_ACCESS_CODE = prevAdmin; else delete process.env.ADMIN_ACCESS_CODE;
     if (prevGnews !== undefined) process.env.GNEWS_API_KEY = prevGnews;
+  }
+});
+
+test('6 Global Intelligence Swarm X Sources: Honest WAITING FOR API vs CONNECTED + Multi-Source Early Signal (never confirmed)', async () => {
+  const prevFirms = process.env.NASA_FIRMS_MAP_KEY;
+  const prevAcledKey = process.env.ACLED_API_KEY;
+  const prevAcledEmail = process.env.ACLED_EMAIL;
+  delete process.env.NASA_FIRMS_MAP_KEY;
+  delete process.env.ACLED_API_KEY;
+  delete process.env.ACLED_EMAIL;
+  resetCivicVaultForTests();
+  resetOrchestratorForTests();
+  resetGlobalSourcesForTests();
+
+  const mockFetch = createMockFetch();
+
+  try {
+    // 1. Without keys, NASA FIRMS & ACLED MUST report WAITING FOR API (NEVER CONNECTED!)
+    const firmsWait = await fetchGlobalDataSource('nasa_firms', { fetchImpl: mockFetch, bypassCache: true });
+    assert.equal(firmsWait.status, SOURCE_STATUS.WAITING_FOR_API);
+    const acledWait = await fetchGlobalDataSource('acled', { fetchImpl: mockFetch, bypassCache: true });
+    assert.equal(acledWait.status, SOURCE_STATUS.WAITING_FOR_API);
+
+    // 2. Keyless public sources (USGS, GDELT, EASA, CISA) connect & parse real data
+    const usgsOk = await fetchGlobalDataSource('usgs', { fetchImpl: mockFetch, bypassCache: true });
+    assert.equal(usgsOk.status, SOURCE_STATUS.CONNECTED);
+    const gdeltOk = await fetchGlobalDataSource('gdelt', { fetchImpl: mockFetch, bypassCache: true });
+    assert.equal(gdeltOk.status, SOURCE_STATUS.CONNECTED);
+    const easaOk = await fetchGlobalDataSource('easa', { fetchImpl: mockFetch, bypassCache: true });
+    assert.equal(easaOk.status, SOURCE_STATUS.CONNECTED);
+    const cisaOk = await fetchGlobalDataSource('cisa', { fetchImpl: mockFetch, bypassCache: true });
+    assert.equal(cisaOk.status, SOURCE_STATUS.CONNECTED);
+
+    // 3. Configure NASA FIRMS & ACLED keys -> connect cleanly & generate Multi-Source Early Signal (confirmedEvent === false!)
+    process.env.NASA_FIRMS_MAP_KEY = 'demo-firms-key';
+    process.env.ACLED_API_KEY = 'demo-acled-key';
+    process.env.ACLED_EMAIL = 'analyst@cybershield.ai';
+
+    const cycle = await runFullOrchestrationCycle({ fetchImpl: mockFetch, bypassCache: true, actor: 'swarm-x-test' });
+    const sources = getGlobalSourcesHealth();
+    assert.equal(sources.length, 6);
+    assert.equal(sources.filter((s) => s.connectionStatus === SOURCE_STATUS.CONNECTED).length, 6);
+
+    const earlySignal = cycle.warnings.find((w) => w.category === 'multi_source_early_signal');
+    assert.ok(earlySignal, 'Expected multi-source early signal combining NASA FIRMS + regional reports');
+    assert.equal(earlySignal.isEarlySignal, true);
+    assert.equal(earlySignal.confirmedEvent, false, 'Early signal MUST NEVER be presented as a confirmed event!');
+    assert.ok(earlySignal.whatRemainsUncertain.includes('NOT a confirmed event'));
+  } finally {
+    if (prevFirms !== undefined) process.env.NASA_FIRMS_MAP_KEY = prevFirms; else delete process.env.NASA_FIRMS_MAP_KEY;
+    if (prevAcledKey !== undefined) process.env.ACLED_API_KEY = prevAcledKey; else delete process.env.ACLED_API_KEY;
+    if (prevAcledEmail !== undefined) process.env.ACLED_EMAIL = prevAcledEmail; else delete process.env.ACLED_EMAIL;
   }
 });
