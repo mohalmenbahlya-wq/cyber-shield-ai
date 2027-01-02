@@ -27,6 +27,7 @@ import {
   Puzzle,
   Crown,
   ShieldAlert,
+  Radio,
   ArrowLeft,
   ArrowRight
 } from 'lucide-react';
@@ -136,6 +137,7 @@ export function AppShell() {
     { id: 'cyber-shield-lab', to: '/app/cyber-shield-lab', label: t.nav.cyberShieldLab || 'Cyber Shield Lab', icon: FlaskConical, group: 'overview' },
     { id: 'osint-engine', to: '/app/osint-engine', label: t.nav.osintEngine || 'OSINT Engine', icon: Radar, group: 'overview' },
     { id: 'isp-command-center', to: '/app/isp-command-center', label: t.nav.ispCommandCenter || 'ISP Command Center', icon: Server, group: 'overview' },
+    { id: 'security-watch', to: '/app/security-watch', label: lang === 'ar' ? 'الحارس المستمر 24/7' : '24/7 Security Watch', icon: Radio, group: 'overview' },
     { id: 'ai-analyst', to: '/app/ai-analyst', label: t.nav.aiAnalyst || 'AI Security Brain', icon: Bot, group: 'overview' },
     { id: 'website-scanner', to: '/app/website-scanner', label: t.nav.websiteScanner, icon: Globe, group: 'modules' },
     { id: 'password-security', to: '/app/password-security', label: t.nav.passwordSecurity, icon: KeyRound, group: 'modules' },

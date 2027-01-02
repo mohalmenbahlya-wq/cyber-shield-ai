@@ -11,7 +11,11 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  CheckCircle2
+  CheckCircle2,
+  ShieldAlert,
+  Cpu,
+  Smartphone,
+  FileWarning
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { apiPost } from '../utils/api';
@@ -128,13 +132,13 @@ export function FileHashAnalyzerPage() {
               </h1>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-300">
                 <Radio className="w-3 h-3 animate-pulse" />
-                <span>{lang === 'ar' ? 'SHA-256 + CIRCL + AlienVault OTX' : 'SHA-256 + CIRCL + OTX LIVE'}</span>
+                <span>{lang === 'ar' ? 'تحليل APK / PDF / سكربتات + VirusTotal' : 'APK / PDF / SCRIPT TRIAGE + VT'}</span>
               </span>
             </div>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
               {lang === 'ar'
-                ? 'حساب فوري لبصمة SHA-256 في الذاكرة (بدون حفظ الملفات) والتحقق المباشر عبر مصادر استخبارات التهديدات.'
-                : 'Compute SHA-256/SHA-1/MD5 in memory (zero disk storage) and verify hashes against live Threat Intelligence.'}
+                ? 'تحليل ساكن آمن 100% للملفات وتطبيقات الأندرويد APK وملفات PDF والسكربتات (بدون تشغيل أو حفظ) مع فحص البصمة عبر VirusTotal وCIRCL وOTX.'
+                : '100% safe in-memory static triage for APK, PDF, Office & scripts (zero execution, zero disk storage) + SHA-256 verification via VirusTotal, CIRCL & OTX.'}
             </p>
           </div>
 
@@ -283,6 +287,110 @@ export function FileHashAnalyzerPage() {
                     ? 'هذه البصمة تطابق ملف الاختبار القياسي الآمن EICAR المستخدم لاختبار برامج الحماية.'
                     : 'Matches the harmless EICAR standard antivirus test file signature.'}
                 </span>
+              </div>
+            )}
+
+            {result.staticTriage && (
+              <div className="rounded-2xl border border-purple-400/30 bg-gradient-to-br from-[#070B1E] via-[#0B0F28] to-[#120A26] p-4 sm:p-5 text-white space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Cpu className="w-5 h-5 text-cyan-300" />
+                    <h2 className="font-display font-bold text-sm sm:text-base">
+                      {lang === 'ar' ? 'التحليل الساكن العميق للملف (Static Malware Triage)' : 'Deep Static File Triage (Zero Execution)'}
+                    </h2>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap font-mono text-xs">
+                    <span className="px-2.5 py-1 rounded-full bg-white/10 text-cyan-200 border border-cyan-400/30">
+                      {result.staticTriage.detectedLabel}
+                    </span>
+                    <span className="px-2.5 py-1 rounded-full bg-white/10 text-purple-200 border border-purple-400/30">
+                      Entropy: {result.staticTriage.entropy}/8.0
+                    </span>
+                    <span
+                      className={`px-3 py-1 rounded-full font-extrabold uppercase border ${
+                        result.staticTriage.riskScore >= 60
+                          ? 'bg-rose-500/25 text-rose-200 border-rose-400/50'
+                          : result.staticTriage.riskScore >= 30
+                            ? 'bg-amber-500/20 text-amber-200 border-amber-400/45'
+                            : 'bg-emerald-500/20 text-emerald-200 border-emerald-400/45'
+                      }`}
+                    >
+                      Risk: {result.staticTriage.riskScore}/100 ({result.staticTriage.riskTier})
+                    </span>
+                  </div>
+                </div>
+
+                {/* Android APK Summary */}
+                {result.staticTriage.apkDetails && (
+                  <div className="rounded-xl border border-cyan-400/25 bg-black/35 p-3.5 space-y-2 text-xs">
+                    <div className="flex items-center gap-2 font-bold text-cyan-300">
+                      <Smartphone className="w-4 h-4" />
+                      <span>
+                        {lang === 'ar'
+                          ? `تحليل حزمة أندرويد APK (${result.staticTriage.apkDetails.totalEntries} ملف داخلي • DEX: ${result.staticTriage.apkDetails.dexCount} • موقّع: ${result.staticTriage.apkDetails.hasSignature ? 'نعم' : 'لا'})`
+                          : `Android APK Inspection (${result.staticTriage.apkDetails.totalEntries} entries • DEX: ${result.staticTriage.apkDetails.dexCount} • Signed: ${result.staticTriage.apkDetails.hasSignature ? 'Yes' : 'No'})`}
+                      </span>
+                    </div>
+                    {result.staticTriage.apkDetails.dangerousPermissions.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {result.staticTriage.apkDetails.dangerousPermissions.map((p) => (
+                          <span
+                            key={p.permission}
+                            title={lang === 'ar' ? p.ar : p.en}
+                            className={`px-2 py-0.5 rounded-lg border font-mono text-[10px] font-bold ${
+                              p.severity === 'Critical'
+                                ? 'bg-rose-500/25 text-rose-200 border-rose-400/50'
+                                : p.severity === 'High'
+                                  ? 'bg-orange-500/20 text-orange-200 border-orange-400/45'
+                                  : 'bg-amber-500/15 text-amber-200 border-amber-400/40'
+                            }`}
+                          >
+                            {p.permission.replace('android.permission.', '')}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Findings List */}
+                {result.staticTriage.findings.length === 0 ? (
+                  <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">
+                    {lang === 'ar'
+                      ? 'لم تُرصد مؤشرات خبيثة بنيوية (انتحال امتداد / سكربتات PDF / صلاحيات تجسس APK / أوامر مشفّرة).'
+                      : 'No structural static malware indicators detected in this file.'}
+                  </div>
+                ) : (
+                  <div className="grid gap-2">
+                    {result.staticTriage.findings.map((f) => (
+                      <div key={f.id} className="rounded-xl border border-white/10 bg-black/35 p-3 flex items-start gap-2.5 text-xs">
+                        <ShieldAlert className={`w-4 h-4 shrink-0 mt-0.5 ${f.severity === 'Critical' || f.severity === 'High' ? 'text-rose-400' : 'text-amber-400'}`} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-white">{f.title[lang] || f.title.en}</span>
+                            <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-white/10 text-amber-200">+{f.points}</span>
+                          </div>
+                          <div className="font-mono text-[11px] text-cyan-200/80 mt-0.5 break-all" dir="ltr">{f.evidence}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Extracted IOCs (Defanged URLs & Public IPs) */}
+                {(result.staticTriage.extractedIocs?.urls?.length > 0 || result.staticTriage.extractedIocs?.publicIps?.length > 0) && (
+                  <div className="rounded-xl border border-white/10 bg-black/40 p-3 space-y-1.5 text-[11px] font-mono" dir="ltr">
+                    <div className="text-amber-300 font-bold">
+                      Extracted IOCs ({result.staticTriage.extractedIocs.urls.length} URLs • {result.staticTriage.extractedIocs.publicIps.length} Public IPs)
+                    </div>
+                    {result.staticTriage.extractedIocs.publicIps.length > 0 && (
+                      <div className="text-rose-200">IPs: {result.staticTriage.extractedIocs.publicIps.join(', ')}</div>
+                    )}
+                    {result.staticTriage.extractedIocs.urls.slice(0, 6).map((u, i) => (
+                      <div key={i} className="text-cyan-200 truncate">{u.defanged}</div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 

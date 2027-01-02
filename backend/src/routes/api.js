@@ -92,6 +92,7 @@ import {
   checkPhishingRateLimit,
   listPhishingScanHistory
 } from '../services/phishing/phishingEngine.js';
+import { runBrandLookalikeHunt } from '../services/phishing/brandHunter.js';
 import {
   getAiProvidersStatus,
   runCyberShieldAiChat,
@@ -986,6 +987,21 @@ router.get('/tools/phishing-url/history', async (req, res) => {
     return res.json({ ok: true, history });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+router.post('/tools/brand-hunter', async (req, res) => {
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const limit = checkPhishingRateLimit(clientIp);
+  if (!limit.ok) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    return res.status(429).json({ error: `Rate limit exceeded. Try again in ${limit.retryAfterSeconds}s.` });
+  }
+  try {
+    const result = await runBrandLookalikeHunt(req.body?.domain);
+    return res.json({ ok: true, ...result });
+  } catch (err) {
+    return res.status(err.statusCode || 502).json({ ok: false, error: err.message || 'Brand domain hunt failed.' });
   }
 });
 

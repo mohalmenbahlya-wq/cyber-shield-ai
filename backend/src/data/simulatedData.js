@@ -135,6 +135,18 @@ export const serviceModules = [
       en: 'Multi-source Username, Image (EXIF/dHash, no face recognition), Email (DNS/SPF/DMARC/breach names), AI briefing & PDF dossier.',
       ar: 'استخبارات اسم المستخدم والصور (بدون تعرف على الوجوه) والبريد الإلكتروني وبحث متعدد المصادر مع تحليل AI وتقارير PDF.'
     }
+  },
+  {
+    id: 'security-watch',
+    route: '/app/security-watch',
+    icon: 'radar-pulse',
+    accent: 'emerald',
+    status: 'live',
+    title: { en: '24/7 Continuous Security Watch', ar: 'الحارس المستمر 24/7' },
+    shortDesc: {
+      en: 'Automated 15-min uptime, TLS/SSL expiry, security header regression, and homepage defacement watch with instant Telegram alerts.',
+      ar: 'مراقبة آلية كل 15 دقيقة للتوفر وشهادة SSL وتراجع ترويسات الأمان وكشف اختراق الواجهة مع إنذار تلغرام فوري.'
+    }
   }
 ];
 

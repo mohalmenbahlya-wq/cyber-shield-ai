@@ -33,7 +33,8 @@ export const BUILTIN_PAGES_DEFAULT = [
   { id: 'incident-response', path: '/app/incident-response', group: 'modules', titleAr: 'مساعد الاستجابة للحوادث', titleEn: 'Incident Response Assistant', visible: true, enabled: true, builtin: true, order: 13 },
   { id: 'target-links', path: '/app/target-links', group: 'modules', titleAr: 'مولّد روابط الأجهزة', titleEn: 'Target Link Intelligence', visible: true, enabled: true, builtin: true, order: 14 },
   { id: 'usb-inspector', path: '/app/usb-inspector', group: 'modules', titleAr: 'فاحص أجهزة USB', titleEn: 'USB Device Inspector', visible: true, enabled: true, builtin: true, order: 15 },
-  { id: 'iraq-threat-map', path: '/app/iraq-threat-map', group: 'modules', titleAr: 'خريطة تهديدات العراق', titleEn: 'Iraq Threat Intelligence Map', visible: true, enabled: true, builtin: true, order: 15 }
+  { id: 'iraq-threat-map', path: '/app/iraq-threat-map', group: 'modules', titleAr: 'خريطة تهديدات العراق', titleEn: 'Iraq Threat Intelligence Map', visible: true, enabled: true, builtin: true, order: 15 },
+  { id: 'security-watch', path: '/app/security-watch', group: 'overview', titleAr: 'الحارس المستمر 24/7', titleEn: '24/7 Security Watch', visible: true, enabled: true, builtin: true, order: 16 }
 ];
 
 const DEFAULT_DESIGN = {

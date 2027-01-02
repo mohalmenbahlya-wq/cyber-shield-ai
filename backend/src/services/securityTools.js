@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import { runAdvancedPhishingAnalysis } from './phishing/phishingEngine.js';
+import { runStaticFileTriage } from './staticFileTriage.js';
 
 // Shared short-lived cache for Feodo C2 public feed
 let feodoCache = { ips: null, raw: null, fetchedAt: 0, error: null };
@@ -223,14 +224,20 @@ export async function analyzeFileHash({ fileBuffer, fileName, fileSize, sha256In
     });
   }
 
+  const staticTriage =
+    fileBuffer && Buffer.isBuffer(fileBuffer) && fileBuffer.length > 0
+      ? runStaticFileTriage({ fileBuffer, fileName })
+      : null;
+
   return {
-    tool: 'File Hash Analyzer',
+    tool: 'File Hash & Static Malware Triage Analyzer',
     analyzedAt: new Date().toISOString(),
     sourceType,
     fileName: fileName || null,
     fileSizeBytes: fileSize ?? (fileBuffer ? fileBuffer.length : null),
     hashes: { sha256, sha1, md5 },
     isEicarTestHash: isEicar,
+    staticTriage,
     tiSources
   };
 }

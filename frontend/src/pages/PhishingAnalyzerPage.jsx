@@ -105,6 +105,12 @@ export function PhishingAnalyzerPage() {
   const { lang } = useApp();
   const isAr = lang === 'ar';
 
+  const [pageMode, setPageMode] = useState('url'); // 'url' | 'brand'
+  const [brandDomain, setBrandDomain] = useState('');
+  const [brandLoading, setBrandLoading] = useState(false);
+  const [brandError, setBrandError] = useState('');
+  const [brandResult, setBrandResult] = useState(null);
+
   const [url, setUrl] = useState('');
   const [forceRefresh, setForceRefresh] = useState(false);
   const [result, setResult] = useState(null);
@@ -131,6 +137,25 @@ export function PhishingAnalyzerPage() {
 
   const toggleIndicator = (id) => {
     setExpandedInds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const handleBrandHunt = async (e) => {
+    e?.preventDefault();
+    setBrandError('');
+    if (!brandDomain.trim()) {
+      setBrandError(isAr ? 'يرجى إدخال اسم النطاق (مثلاً uomus.edu.iq).' : 'Enter a target domain (e.g., uomus.edu.iq).');
+      return;
+    }
+    setBrandLoading(true);
+    setBrandResult(null);
+    try {
+      const res = await apiPost('/tools/brand-hunter', { domain: brandDomain.trim() });
+      setBrandResult(res);
+    } catch (err) {
+      setBrandError(err.message || 'Brand domain hunt failed.');
+    } finally {
+      setBrandLoading(false);
+    }
   };
 
   const handleAnalyze = async (e, overrideUrl = null) => {
@@ -335,6 +360,167 @@ export function PhishingAnalyzerPage() {
 
   return (
     <div className="space-y-5">
+      {/* Top Dual-Mode Switcher: URL Phishing Intelligence vs Brand & Lookalike Domain Hunter */}
+      <div className="inline-flex flex-wrap gap-1.5 p-1.5 rounded-2xl bg-slate-100 dark:bg-[#060B1E] border border-slate-200 dark:border-cyan-400/25">
+        <button
+          type="button"
+          onClick={() => setPageMode('url')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition ${
+            pageMode === 'url'
+              ? 'bg-gradient-to-r from-cyan-500 to-purple-600 text-white shadow'
+              : 'text-slate-600 dark:text-slate-300 hover:text-cyan-400'
+          }`}
+        >
+          <Link2 className="w-3.5 h-3.5" />
+          <span>{isAr ? 'فحص رابط مشبوه (8 مراحل)' : 'Phishing URL Analyzer'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setPageMode('brand')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition ${
+            pageMode === 'brand'
+              ? 'bg-gradient-to-r from-amber-400 via-purple-600 to-cyan-500 text-white shadow'
+              : 'text-slate-600 dark:text-slate-300 hover:text-amber-300'
+          }`}
+        >
+          <Globe className="w-3.5 h-3.5" />
+          <span>{isAr ? 'رادار النطاقات المنتحلة وحماية المؤسسات' : 'Brand & Lookalike Domain Hunter'}</span>
+        </button>
+      </div>
+
+      {pageMode === 'brand' ? (
+        <div className="space-y-5">
+          <form
+            onSubmit={handleBrandHunt}
+            className="rounded-3xl border border-amber-400/30 bg-white/95 dark:bg-[#060A1D] dark:bg-gradient-to-b dark:from-[#0C102B] dark:to-[#050816] p-5 sm:p-6 shadow-2xl space-y-4"
+          >
+            <div className="space-y-1">
+              <h1 className="font-display text-xl sm:text-3xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2.5">
+                <Globe className="w-6 h-6 text-amber-400" />
+                <span>{isAr ? 'رادار النطاقات المنتحلة وحماية العلامة التجارية' : 'Brand & Lookalike Domain Hunter'}</span>
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+                {isAr
+                  ? 'فحص DNS حقيقي لأكثر من 30 نطاقاً متشابهاً ومنتحلاً (Typosquatting / Homoglyphs) + مراقبة شهادات SSL (`crt.sh`) + تدقيق حماية البريد المؤسسي (SPF / DMARC / BIMI / MTA-STS).'
+                  : 'Live DNS hunt across 30+ typosquatting/homoglyph lookalike domains + Certificate Transparency (crt.sh) + full institutional email anti-spoofing audit (SPF/DMARC/BIMI/MTA-STS).'}
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <input
+                type="text"
+                value={brandDomain}
+                onChange={(e) => setBrandDomain(e.target.value)}
+                placeholder="uomus.edu.iq"
+                dir="ltr"
+                className="flex-1 px-4 py-3.5 rounded-xl bg-slate-100 dark:bg-[#0B122B] border border-slate-200 dark:border-amber-400/30 font-mono text-sm text-slate-900 dark:text-cyan-50"
+              />
+              <button
+                type="submit"
+                disabled={brandLoading}
+                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-purple-600 to-cyan-500 text-white font-extrabold text-sm hover:brightness-110 disabled:opacity-60"
+              >
+                {brandLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+                <span>{brandLoading ? (isAr ? 'جاري فحص DNS...' : 'Hunting DNS...') : isAr ? 'بدء صيد النطاقات المنتحلة' : 'Hunt Lookalike Domains'}</span>
+              </button>
+            </div>
+            {brandError && (
+              <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-400 font-medium">{brandError}</div>
+            )}
+          </form>
+
+          {brandResult && (
+            <div className="space-y-4">
+              <div className="grid sm:grid-cols-3 gap-3 text-center font-mono">
+                <div className="rounded-2xl border border-cyan-400/25 bg-[#070B1E] p-4">
+                  <div className="text-2xl font-extrabold text-cyan-300">{brandResult.candidatesChecked}</div>
+                  <div className="text-xs text-slate-400">{isAr ? 'نطاقات مشابهة تم فحصها عبر DNS' : 'Lookalike Candidates Checked'}</div>
+                </div>
+                <div className="rounded-2xl border border-rose-400/35 bg-[#070B1E] p-4">
+                  <div className="text-2xl font-extrabold text-rose-400">{brandResult.registeredLookalikesCount}</div>
+                  <div className="text-xs text-slate-400">{isAr ? 'نطاقات مسجلة فعلياً على الإنترنت' : 'Live Registered Lookalikes'}</div>
+                </div>
+                <div className="rounded-2xl border border-amber-400/35 bg-[#070B1E] p-4">
+                  <div className="text-2xl font-extrabold text-amber-300">{brandResult.emailAndDnsPosture?.readinessScore ?? 0}/100</div>
+                  <div className="text-xs text-slate-400">{isAr ? 'جاهزية حماية البريد المؤسسي' : 'Email Anti-Spoofing Readiness'}</div>
+                </div>
+              </div>
+
+              {/* Email Anti-Spoofing Checklist */}
+              <div className="rounded-2xl border border-white/10 bg-[#070B1E] p-5 space-y-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-bold text-cyan-300 uppercase">
+                    {isAr ? `تدقيق حماية البريد والشهادات لنطاق ${brandResult.rootDomain}` : `Email & Certificate Posture (${brandResult.rootDomain})`}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => downloadJsonReport(`brand-hunt-${brandResult.rootDomain}`, brandResult)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white/10 text-cyan-200 font-bold"
+                  >
+                    <FileDown className="w-3.5 h-3.5" />
+                    <span>JSON</span>
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 font-mono">
+                  {[
+                    { k: 'SPF', ok: brandResult.emailAndDnsPosture?.spf?.present, sub: brandResult.emailAndDnsPosture?.spf?.strict ? '-all' : 'soft' },
+                    { k: 'DMARC', ok: brandResult.emailAndDnsPosture?.dmarc?.present, sub: brandResult.emailAndDnsPosture?.dmarc?.policy },
+                    { k: 'BIMI', ok: brandResult.emailAndDnsPosture?.bimi?.present, sub: brandResult.emailAndDnsPosture?.bimi?.present ? 'Active' : 'Missing' },
+                    { k: 'MTA-STS', ok: brandResult.emailAndDnsPosture?.mtaSts?.present, sub: brandResult.emailAndDnsPosture?.mtaSts?.present ? 'Active' : 'Missing' },
+                    { k: 'CAA', ok: brandResult.emailAndDnsPosture?.caa?.present, sub: `${brandResult.emailAndDnsPosture?.caa?.count || 0} rec` }
+                  ].map((item) => (
+                    <div key={item.k} className={`rounded-xl border p-3 text-center ${item.ok ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200' : 'border-amber-400/30 bg-amber-500/10 text-amber-200'}`}>
+                      <div className="font-extrabold">{item.k}</div>
+                      <div className="text-[10px] mt-0.5">{item.sub}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Registered Lookalikes Table */}
+              <div className="rounded-2xl border border-white/10 bg-[#070B1E] p-5 space-y-3">
+                <h3 className="text-xs font-bold text-rose-300 uppercase">
+                  {isAr ? `النطاقات المنتحلة المسجلة فعلياً (${brandResult.registeredLookalikesCount})` : `Live Registered Lookalike Domains (${brandResult.registeredLookalikesCount})`}
+                </h3>
+                {brandResult.registeredLookalikes.length === 0 ? (
+                  <div className="text-xs text-emerald-300 py-3">{isAr ? 'لم تُرصد نطاقات منتحلة مسجّلة ضمن قائمة الفحص الحالية.' : 'No live registered lookalikes detected in current scan set.'}</div>
+                ) : (
+                  <div className="grid gap-2 font-mono text-xs" dir="ltr">
+                    {brandResult.registeredLookalikes.map((lk) => (
+                      <div key={lk.domain} className="rounded-xl bg-black/40 border border-rose-400/25 p-3 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="font-bold text-white">{lk.domain}</span>{' '}
+                          <span className="px-2 py-0.5 rounded bg-purple-500/20 text-purple-200 text-[10px]">{lk.technique}</span>
+                          <div className="text-[11px] text-slate-400 mt-0.5">
+                            IPs: {lk.ips.join(', ') || 'None'} {lk.canReceiveEmail ? `• MX: ${lk.mxHosts.slice(0, 2).join(', ')}` : ''}
+                          </div>
+                        </div>
+                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${lk.riskLevel === 'High' ? 'bg-rose-500/25 text-rose-200' : 'bg-amber-500/20 text-amber-200'}`}>
+                          {lk.riskLevel}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Certificate Transparency Subdomains */}
+              {brandResult.certificateTransparency?.subdomains?.length > 0 && (
+                <div className="rounded-2xl border border-white/10 bg-[#070B1E] p-5 space-y-2.5">
+                  <h3 className="text-xs font-bold text-cyan-300 uppercase">
+                    {isAr ? `النطاقات الفرعية المرصودة في شهادات SSL (crt.sh: ${brandResult.certificateTransparency.subdomains.length})` : `SSL Certificate Transparency Subdomains (${brandResult.certificateTransparency.subdomains.length})`}
+                  </h3>
+                  <div className="flex flex-wrap gap-1.5 font-mono text-[11px]" dir="ltr">
+                    {brandResult.certificateTransparency.subdomains.map((s) => (
+                      <span key={s} className="px-2.5 py-1 rounded-lg bg-cyan-500/10 border border-cyan-400/25 text-cyan-200">{s}</span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
       {/* Executive Header + Input Shell */}
       <form
         onSubmit={handleAnalyze}
@@ -1081,6 +1267,8 @@ export function PhishingAnalyzerPage() {
             )}
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );
