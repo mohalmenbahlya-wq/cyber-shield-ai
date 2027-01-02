@@ -141,6 +141,7 @@ export function AppShell() {
     { id: 'security-watch', to: '/app/security-watch', label: lang === 'ar' ? 'الحارس المستمر 24/7' : '24/7 Security Watch', icon: Radio, group: 'overview' },
     { id: 'command-center-3d', to: '/app/command-center-3d', label: lang === 'ar' ? 'غرفة القيادة 3D' : '3D Command Center', icon: Globe2, group: 'overview' },
     { id: 'zero-knowledge-vault', to: '/app/zero-knowledge-vault', label: lang === 'ar' ? 'الخزينة العسكرية' : 'Zero-Knowledge Vault', icon: Lock, group: 'overview' },
+    { id: 'edr-agent', to: '/app/edr-agent', label: lang === 'ar' ? 'وكيل الحماية الحي EDR' : 'Live EDR Agent', icon: ShieldAlert, group: 'overview' },
     { id: 'ai-analyst', to: '/app/ai-analyst', label: t.nav.aiAnalyst || 'AI Security Brain', icon: Bot, group: 'overview' },
     { id: 'website-scanner', to: '/app/website-scanner', label: t.nav.websiteScanner, icon: Globe, group: 'modules' },
     { id: 'password-security', to: '/app/password-security', label: t.nav.passwordSecurity, icon: KeyRound, group: 'modules' },

@@ -33,6 +33,7 @@ import { SecurityWatchPage } from './pages/SecurityWatchPage';
 import { ZeroKnowledgeVaultPage } from './pages/ZeroKnowledgeVaultPage';
 import { ZkDropReceivePage } from './pages/ZkDropReceivePage';
 import { CommandCenter3DPage } from './pages/CommandCenter3DPage';
+import { EdrAgentPage } from './pages/EdrAgentPage';
 import { DynamicSovereignPage } from './pages/DynamicSovereignPage';
 
 export default function App() {
@@ -75,6 +76,7 @@ export default function App() {
             <Route path="security-watch" element={<SecurityWatchPage />} />
             <Route path="zero-knowledge-vault" element={<ZeroKnowledgeVaultPage />} />
             <Route path="command-center-3d" element={<CommandCenter3DPage />} />
+            <Route path="edr-agent" element={<EdrAgentPage />} />
             <Route path="p/:slug" element={<DynamicSovereignPage />} />
             <Route path="digital-forensics" element={<Navigate to="/app/file-hash-analyzer" replace />} />
             <Route path="network-security" element={<Navigate to="/app/log-analyzer" replace />} />

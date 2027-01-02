@@ -171,6 +171,18 @@ export const serviceModules = [
       en: 'Interactive 60 FPS 3D holographic Earth globe with live threat arcs converging on Iraq, 24/7 watch telemetry, and Cinema Mode HUD.',
       ar: 'كرة أرضية هولوغرافية ثلاثية الأبعاد تفاعلية مع أقواس التهديدات الحية نحو العراق ومراقبة 24/7 ووضع السينما الكامل.'
     }
+  },
+  {
+    id: 'edr-agent',
+    route: '/app/edr-agent',
+    icon: 'cpu-shield',
+    accent: 'emerald',
+    status: 'live',
+    title: { en: 'Live EDR Host Agent (Windows & Linux)', ar: 'وكيل الحماية الحي EDR للأجهزة' },
+    shortDesc: {
+      en: '1-line Windows PowerShell & Linux Bash agent streaming live processes, foreign TCP connections, failed logins, and Telegram threat alerts.',
+      ar: 'وكيل حماية حي بسطر واحد للويندوز ولينكس يبث العمليات والاتصالات الخارجية ومحاولات الاختراق مع إنذار تلغرام فوري.'
+    }
   }
 ];
 

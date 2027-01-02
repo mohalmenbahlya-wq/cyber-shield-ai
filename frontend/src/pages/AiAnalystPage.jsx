@@ -51,6 +51,29 @@ export function AiAnalystPage() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+
+  // Autonomous Multi-Tool Investigator Mode
+  const [aiMode, setAiMode] = useState('chat'); // 'chat' | 'investigator'
+  const [invQuery, setInvQuery] = useState('');
+  const [invLoading, setInvLoading] = useState(false);
+  const [invError, setInvError] = useState('');
+  const [invResult, setInvResult] = useState(null);
+
+  const runInvestigator = async (e) => {
+    e.preventDefault();
+    if (!invQuery.trim() || invLoading) return;
+    setInvLoading(true);
+    setInvError('');
+    setInvResult(null);
+    try {
+      const data = await apiPost('/ai-analyst/investigate', { query: invQuery.trim(), lang });
+      setInvResult(data);
+    } catch (err) {
+      setInvError(err.message);
+    } finally {
+      setInvLoading(false);
+    }
+  };
   const [copiedIdx, setCopiedIdx] = useState(-1);
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [speakingIdx, setSpeakingIdx] = useState(-1);
@@ -225,6 +248,127 @@ export function AiAnalystPage() {
 
   return (
     <div className="max-w-4xl mx-auto flex flex-col min-h-[calc(100vh-11rem)]">
+      {/* Mode Switcher: AI Chat vs Autonomous Multi-Tool Investigator */}
+      <div className="flex flex-wrap items-center gap-2 mb-4">
+        <button
+          type="button"
+          onClick={() => setAiMode('chat')}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold border transition ${
+            aiMode === 'chat'
+              ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200'
+              : 'border-slate-300/60 dark:border-white/10 bg-white/60 dark:bg-white/5 text-slate-600 dark:text-slate-300'
+          }`}
+        >
+          <Bot className="w-3.5 h-3.5" />
+          <span>{isAr ? 'المحادثة الذكية والمكالمة الصوتية' : 'AI Chat & Voice Call'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setAiMode('investigator')}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold border transition ${
+            aiMode === 'investigator'
+              ? 'border-amber-400/60 bg-gradient-to-r from-amber-500/20 to-purple-600/20 text-amber-200 shadow-[0_0_20px_rgba(245,158,11,0.2)]'
+              : 'border-slate-300/60 dark:border-white/10 bg-white/60 dark:bg-white/5 text-slate-600 dark:text-slate-300'
+          }`}
+        >
+          <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+          <span>{isAr ? 'المحقق السيبراني المستقل (يشغّل الأدوات الحقيقية)' : 'Autonomous Tool-Calling Investigator'}</span>
+        </button>
+      </div>
+
+      {aiMode === 'investigator' && (
+        <div className="space-y-5 pb-10">
+          <div className="rounded-3xl border border-amber-400/30 bg-gradient-to-br from-[#071026] via-[#0d112d] to-[#140d26] p-5 sm:p-6 space-y-4 shadow-xl">
+            <div>
+              <div className="text-[11px] font-mono font-bold text-amber-300 uppercase tracking-wider">
+                AUTONOMOUS SOC ORCHESTRATOR • LIVE TOOL CALLING
+              </div>
+              <h2 className="text-xl font-extrabold text-white mt-1">
+                {isAr ? 'المحقق السيبراني المستقل المتحكم بأدوات المنصة' : 'Autonomous Multi-Tool Cyber Investigator'}
+              </h2>
+              <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                {isAr
+                  ? 'اكتب أي رابط أو نطاق أو عنوان IP (أو عدة أهداف معاً في جملة واحدة)، وسيستخرج الوكيل الأهداف تلقائياً ويشغّل محرك التصيد + رادار النطاقات المنتحلة + فاحص سمعة IP بالتوازي ويعطيك خلاصة موثّقة بدون هلوسة.'
+                  : 'Enter any URL, domain, or IP (or multiple targets together). The agent automatically extracts artifacts, runs Phishing Intel + Brand Hunter + IP Reputation in parallel, and synthesizes an evidence-grounded dossier.'}
+              </p>
+            </div>
+
+            <form onSubmit={runInvestigator} className="space-y-3">
+              <textarea
+                rows={3}
+                value={invQuery}
+                onChange={(e) => setInvQuery(e.target.value)}
+                placeholder={
+                  isAr
+                    ? 'مثال: حققلي في uomus.edu.iq وافحص الرابط https://uomus.edu.iq والعنوان 1.1.1.1'
+                    : 'Example: Investigate uomus.edu.iq, https://uomus.edu.iq, and 1.1.1.1'
+                }
+                className="w-full rounded-2xl border border-white/15 bg-black/45 p-3.5 text-sm text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={invLoading || !invQuery.trim()}
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 px-5 py-2.5 text-xs font-extrabold text-slate-950 shadow-lg transition disabled:opacity-45"
+              >
+                {invLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                {invLoading
+                  ? (isAr ? 'جارٍ تشغيل أدوات المنصة وربط الأدلة...' : 'Executing live tools & correlating...')
+                  : (isAr ? 'بدء التحقيق الآلي المتكامل' : 'Launch Autonomous Investigation')}
+              </button>
+            </form>
+
+            {invError && (
+              <div className="rounded-xl border border-rose-500/40 bg-rose-950/40 px-4 py-3 text-xs text-rose-200">
+                {invError}
+              </div>
+            )}
+          </div>
+
+          {invResult && (
+            <div className="space-y-4">
+              <div className="rounded-3xl border border-cyan-400/30 bg-[#081024] p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs text-cyan-300 font-bold">{invResult.caseId}</span>
+                    <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-mono font-bold text-amber-300">
+                      Risk: {invResult.overallRiskScore}/100 ({invResult.verdict})
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-slate-400">
+                    {isAr ? `الأدوات المنفّذة: ${invResult.toolsSucceeded}/${invResult.toolsExecuted}` : `Tools succeeded: ${invResult.toolsSucceeded}/${invResult.toolsExecuted}`}
+                  </span>
+                </div>
+                <div className="text-sm text-slate-100 whitespace-pre-wrap leading-relaxed">
+                  {invResult.aiBriefing}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {(invResult.steps || []).map((st, idx) => (
+                  <div key={idx} className="rounded-2xl border border-white/10 bg-[#0a132b] p-4 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-extrabold text-cyan-200 truncate">
+                        {isAr ? st.labelAr : st.labelEn}
+                      </div>
+                      <span className="font-mono text-[10px] text-slate-400 shrink-0">{st.durationMs}ms</span>
+                    </div>
+                    {st.status === 'error' ? (
+                      <div className="text-xs text-rose-300">{st.error}</div>
+                    ) : (
+                      <pre className="rounded-xl bg-black/45 p-2.5 text-[11px] font-mono text-slate-300 overflow-x-auto" dir="ltr">
+                        {JSON.stringify(st.summary, null, 2)}
+                      </pre>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {aiMode === 'chat' && (
+      <>
       {/* Ultra-Clean Single-Row Studio Toolbar */}
       <div className="relative flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200/80 dark:border-white/10">
         <div className="flex items-center gap-3 min-w-0">
@@ -628,6 +772,8 @@ export function AiAnalystPage() {
             : 'CYBER SHIELD AI • Defensive guidance only • Text, Voice & Live Call'}
         </p>
       </div>
+      </>
+      )}
 
       <VoiceCallOverlay
         open={callOpen}

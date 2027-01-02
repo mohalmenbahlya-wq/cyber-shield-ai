@@ -93,6 +93,7 @@ import {
   listPhishingScanHistory
 } from '../services/phishing/phishingEngine.js';
 import { runBrandLookalikeHunt } from '../services/phishing/brandHunter.js';
+import { runAutonomousInvestigation } from '../services/aiInvestigator.js';
 import {
   getAiProvidersStatus,
   runCyberShieldAiChat,
@@ -1564,6 +1565,24 @@ router.post('/osint/pdf', async (req, res) => {
     return res.send(pdfBuffer);
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Failed to generate OSINT PDF dossier.' });
+  }
+});
+
+router.post('/ai-analyst/investigate', async (req, res) => {
+  const clientIp = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress;
+  const limit = checkAiRateLimit(clientIp);
+  if (!limit.ok) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    return res.status(429).json({ ok: false, error: `Rate limit reached. Retry in ${limit.retryAfterSeconds}s.` });
+  }
+  try {
+    const result = await runAutonomousInvestigation({
+      query: req.body?.query,
+      lang: req.body?.lang === 'en' ? 'en' : 'ar'
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ ok: false, error: err.message || 'Investigation failed.' });
   }
 });
 

@@ -15,6 +15,7 @@ const ROUTE_LABELS = {
   '/app/security-watch': { ar: 'الحارس المستمر 24/7', en: '24/7 Security Watch' },
   '/app/command-center-3d': { ar: 'غرفة القيادة 3D', en: '3D Command Center' },
   '/app/zero-knowledge-vault': { ar: 'الخزينة العسكرية', en: 'Zero-Knowledge Vault' },
+  '/app/edr-agent': { ar: 'وكيل الحماية الحي EDR', en: 'Live EDR Agent' },
   '/app/ai-analyst': { ar: 'المساعد AI', en: 'AI Brain' },
   '/app/website-scanner': { ar: 'فاحص المواقع', en: 'Website Scanner' },
   '/app/phishing-analyzer': { ar: 'محلل التصيّد', en: 'Phishing Intel' },

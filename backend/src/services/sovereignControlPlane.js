@@ -36,7 +36,8 @@ export const BUILTIN_PAGES_DEFAULT = [
   { id: 'iraq-threat-map', path: '/app/iraq-threat-map', group: 'modules', titleAr: 'خريطة تهديدات العراق', titleEn: 'Iraq Threat Intelligence Map', visible: true, enabled: true, builtin: true, order: 15 },
   { id: 'security-watch', path: '/app/security-watch', group: 'overview', titleAr: 'الحارس المستمر 24/7', titleEn: '24/7 Security Watch', visible: true, enabled: true, builtin: true, order: 16 },
   { id: 'command-center-3d', path: '/app/command-center-3d', group: 'overview', titleAr: 'غرفة القيادة السيبرانية 3D', titleEn: '3D Command Center', visible: true, enabled: true, builtin: true, order: 17 },
-  { id: 'zero-knowledge-vault', path: '/app/zero-knowledge-vault', group: 'overview', titleAr: 'الخزينة العسكرية وتقسيم المفاتيح', titleEn: 'Zero-Knowledge Vault', visible: true, enabled: true, builtin: true, order: 18 }
+  { id: 'zero-knowledge-vault', path: '/app/zero-knowledge-vault', group: 'overview', titleAr: 'الخزينة العسكرية وتقسيم المفاتيح', titleEn: 'Zero-Knowledge Vault', visible: true, enabled: true, builtin: true, order: 18 },
+  { id: 'edr-agent', path: '/app/edr-agent', group: 'overview', titleAr: 'وكيل الحماية الحي EDR', titleEn: 'Live EDR Agent', visible: true, enabled: true, builtin: true, order: 19 }
 ];
 
 const DEFAULT_DESIGN = {
